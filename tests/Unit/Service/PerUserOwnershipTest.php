@@ -1688,9 +1688,13 @@ final class PerUserOwnershipTest extends TestCase {
 	 * Alice's file waits in the error folder for its first task; she moves it back, and the answer
 	 * of the second upload never comes. The record follows the first task and the content: the
 	 * document of the first task gets her as its owner, with no note of a document that several
-	 * users' uploads found.
+	 * users' uploads found. The record without a task looks on for a newer document of the content:
+	 * Paperless-ngx 3.x imports the second upload as a second document, which gets her as its owner
+	 * a run later; Paperless-ngx 2.x refuses it as a duplicate, and the record ends after 30 days
+	 * with the note that its upload created no document.
 	 */
-	public function testAFurtherUploadWithoutAnAnswerWhilePaperlessStillQueuesTheFirstTaskGivesTheDocumentItsOwner(): void {
+	#[DataProvider('secondDocuments')]
+	public function testAFurtherUploadWithoutAnAnswerWhilePaperlessStillQueuesTheFirstTaskGivesTheDocumentItsOwner(bool $second): void {
 		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
 		$this->sync([]);
 		$this->clock->advance(86400);
@@ -1710,6 +1714,34 @@ final class PerUserOwnershipTest extends TestCase {
 
 		$this->assertTheDocumentIsAlices($report);
 		self::assertSame([], array_filter($this->errorsOf($report, 'alice'), static fn (string $error): bool => str_contains($error, 'more than one user')));
+		self::assertSame([''], $this->tasksOfAlicesRecords());
+		if ($second) {
+			$this->paperless->originals[hash('sha256', '%PDF-alice')] = [77, 78];
+			$this->clock->advance(300);
+
+			$report = $this->sync([$this->document(77, self::ALICE), $this->document(78, self::ACCOUNT)]);
+
+			self::assertContains([78, self::ALICE], $this->paperless->ownerChanges);
+			self::assertContains('[alice] EXPORT P78: ' . $this->path(78), $report->actions);
+			self::assertNotContains('[paperless] EXPORT P78: ' . $this->path(78), $report->actions);
+			self::assertSame([], $this->state->allUploads());
+			return;
+		}
+		$this->clock->advance(30 * 86400);
+
+		$report = $this->sync([$this->document(77, self::ALICE)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it'], $this->errorsOf($report, 'alice'));
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/**
+	 * Whether Paperless imports a further upload of a content as a second document, as 3.x does.
+	 *
+	 * @return array<string, array{bool}>
+	 */
+	public static function secondDocuments(): array {
+		return ['Paperless-ngx 2.x' => [false], 'Paperless-ngx 3.x' => [true]];
 	}
 
 	/**

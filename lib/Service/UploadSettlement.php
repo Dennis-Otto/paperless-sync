@@ -29,6 +29,9 @@ use Psr\Log\LoggerInterface;
  *   its own, so that every document that one of them creates gets its owner. A task that
  *   Paperless no longer lists leaves its content to the user's record of that content without a
  *   task, when there is one, and its record ends.
+ * - A document that a task of the user names is that task's: the user's record without a task
+ *   takes its ID as its own and looks on for a newer one, as Paperless-ngx 3.x imports a
+ *   further upload as a second document.
  * - A document that no task names, which the records of two users find, or which one user's
  *   record finds by its content and another user's task names, gets neither owner, and both
  *   reports name it, until someone in Paperless gives it its owner, which ends both records.
@@ -124,9 +127,17 @@ final class UploadSettlement {
 		foreach ($candidates as [$record, $owner, $document, $byTask]) {
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
-			// A document that a task of the same user names is that task's, which gives it its owner,
-			// whichever of the two records comes first.
-			if (!$byTask && (($named[$document] ?? $user) !== $user || $finders[$document] > 1)) {
+			// A document that a task of the same user names is that task's, which gives it its owner. The
+			// record without a task looks on for a newer document of its content, as its own upload may
+			// still create one: Paperless-ngx 3.x imports a duplicate as a second document.
+			if (!$byTask && ($named[$document] ?? null) === $user) {
+				$finders[$document]--;
+				if (!$this->dryRun) {
+					$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), '', ['known_id' => $document]);
+				}
+				continue;
+			}
+			if (!$byTask && (isset($named[$document]) || $finders[$document] > 1)) {
 				try {
 					$current = $this->ownerOf($document, $documents);
 				} catch (\Throwable $exception) {
