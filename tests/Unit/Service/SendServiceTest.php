@@ -1058,7 +1058,7 @@ final class SendServiceTest extends TestCase {
 	 * @return array<string, int|string|null>
 	 */
 	private function record(string $path): array {
-		$record = $this->state->findUpload(self::SENDER, hash('sha256', 'Synthetic content of ' . $path));
+		$record = $this->state->findUploads(self::SENDER, hash('sha256', 'Synthetic content of ' . $path))[0] ?? null;
 		self::assertNotNull($record, "The upload of {$path} has no record.");
 
 		return $record;

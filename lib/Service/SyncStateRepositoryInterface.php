@@ -91,26 +91,31 @@ interface SyncStateRepositoryInterface {
 	/**
 	 * Every record of an upload of per-user ownership that has not ended, the oldest first: its
 	 * user, its source, inbox or send, the path of its file, the SHA-256 and the MD5 of its content,
-	 * the highest ID of a document with that content before its first upload, the ID of its task
-	 * once Paperless names it, '' until then or after a lost answer, and the times of its last
-	 * attempt and of its start, created_at, as UploadRecords explains.
+	 * the highest ID of a document with that content before the first upload of the content, the
+	 * ID of its task once Paperless names it, '' until then or after a lost answer, and the times
+	 * of its last attempt and of the start of the first upload, created_at, as UploadRecords
+	 * explains. A user has a record for each task of the uploads of a content, and at most one
+	 * without a task.
 	 *
 	 * @return list<array<string, int|string|null>>
 	 */
 	public function allUploads(): array;
 
-	/** @return array<string, int|string|null>|null the record of an upload of this content by this user */
-	public function findUpload(string $userId, string $sha256): ?array;
+	/** @return list<array<string, int|string|null>> the records of the uploads of this content by this user, the oldest first */
+	public function findUploads(string $userId, string $sha256): array;
 
 	/**
-	 * Saves the values of the record of an upload, a new one with the defaults for the others. The
-	 * time of its start, created_at, is that of the first save: a later one keeps it.
+	 * Saves the values of the record of the upload of this content with this task, '' for the
+	 * record without one, a new one with the defaults for the others; a task_id among the values
+	 * gives the record that task. The time of its start, created_at, is that of the first save: a
+	 * later one keeps it.
 	 *
 	 * @param array<string, int|string|null> $values
 	 */
-	public function saveUpload(string $userId, string $sha256, array $values): void;
+	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void;
 
-	public function deleteUpload(string $userId, string $sha256): void;
+	/** Ends the record of the upload of this content with this task, '' for the record without one. */
+	public function deleteUpload(string $userId, string $sha256, string $taskId): void;
 
 	/**
 	 * Deletes every state of a user whom Nextcloud deleted: the exports of their archive, the

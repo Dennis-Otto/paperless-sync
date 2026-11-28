@@ -17,10 +17,12 @@ use OCA\PaperlessSync\Model\PerUserScope;
  * owner of every upload, and nothing in Paperless ties a task to the client that uploaded its
  * file, so the app keeps a record of each upload, from right before it until its document has its
  * owner: also after the file has left the inbox, after an answer that never came, after a send
- * that gave up, and when Paperless finishes the task more than a day late. A user has one record
- * for each content, which a further upload of that content takes over; it keeps the highest ID of
- * a document with the content from the search before its first upload, and the task of the upload
- * once Paperless names it.
+ * that gave up, and when Paperless finishes the task more than a day late. A user has a record for
+ * each task of an upload of a content, so that a further upload of the content, such as a file
+ * moved back from the error folder or sent again, never replaces a task that Paperless may still
+ * work on, and at most one record of the content without a task, which a further upload takes
+ * over. Each record of a content keeps the highest ID of a document with the content from the
+ * search before its first upload, and the start of that upload.
  *
  * A record holds the documents of the account, as WaitingUploads explains, while it is open:
  *
@@ -29,7 +31,8 @@ use OCA\PaperlessSync\Model\PerUserScope;
  *
  * After that, each run still looks for its document until FOLLOW after its start, without holding
  * any other, and UploadSettlement gives the document that it finds its owner. A record ends when
- * its document has its owner, when its task ended without one, or after FOLLOW.
+ * its document has its owner, when its task ended without one, or after FOLLOW; the other records
+ * of its content go on until their own end.
  *
  * Only the uploads of a user whose user of Paperless is another than the account get a record:
  * single ownership, and a user whose documents stay with the account anyway, save none.
@@ -66,36 +69,41 @@ final class UploadRecords {
 	}
 
 	/**
-	 * Saves the record of an upload right before it: a new one with $knownId, the highest ID of a
-	 * document with the content from the search before it, or the record of an earlier upload of
-	 * the content, which keeps its first ID and its start. The answer is whether the record is new,
-	 * so that a refusal of Paperless, after which it has nothing of the upload, ends it again.
+	 * Saves the record of an upload right before it, without a task until started() names one. The
+	 * first upload of a content keeps $knownId, the highest ID of a document with the content from
+	 * the search before it; a further one takes the first ID and the start of the earlier records
+	 * of the content, and the record without a task, when there is one, after an answer that never
+	 * came. The answer is whether the record is new, so that a refusal of Paperless, after which it
+	 * has nothing of the upload, ends it again, while the records of the earlier uploads go on.
 	 */
 	public static function begin(SyncStateRepositoryInterface $state, string $user, string $source, string $path, DocumentFingerprint $content, int $knownId, int $now): bool {
-		$new = $state->findUpload($user, $content->sha256) === null;
-		$state->saveUpload($user, $content->sha256, [
+		$records = $state->findUploads($user, $content->sha256);
+		$new = self::withoutTask($records) === null;
+		$first = $records[0] ?? ['known_id' => $knownId, 'created_at' => $now];
+		$state->saveUpload($user, $content->sha256, '', [
 			'source' => $source,
 			'path' => $path,
 			'md5' => $content->md5,
-			'task_id' => '',
 			'last_attempt_at' => $now,
-		] + ($new ? ['known_id' => $knownId, 'created_at' => $now] : []));
+		] + ($new ? ['known_id' => (int)($first['known_id'] ?? 0), 'created_at' => (int)($first['created_at'] ?? 0)] : []));
 
 		return $new;
 	}
 
 	/**
-	 * Whether the record of an earlier upload of this content has no task, after an answer that
+	 * Whether the user's records of this content have one without a task, after an answer that
 	 * never came or a task that Paperless no longer lists. While such a record holds, the content
-	 * waits, as LostAnswerException explains. After that, the upload that goes again leaves the
+	 * waits, as LostAnswerException explains. After that, the upload that goes again leaves that
 	 * record to its content: started() isn't called, so that a document that the earlier upload
 	 * still creates gets its owner, also when Paperless refuses the new upload as a duplicate of it.
+	 * The records of the content with a task follow their tasks either way.
 	 *
-	 * @param array<string, int|string|null>|null $record
+	 * @param list<array<string, int|string|null>> $records
 	 * @throws LostAnswerException while the record holds
 	 */
-	public static function lostAnswer(?array $record, int $now): bool {
-		if ($record === null || ($record['task_id'] ?? '') !== '') {
+	public static function lostAnswer(array $records, int $now): bool {
+		$record = self::withoutTask($records);
+		if ($record === null) {
 			return false;
 		}
 		if (self::holds($record, $now)) {
@@ -105,9 +113,25 @@ final class UploadRecords {
 		return true;
 	}
 
-	/** Paperless named the task of the upload, which the record follows from now on. */
+	/** Paperless named the task of the upload, which its record follows from now on, beside the tasks of the earlier uploads. */
 	public static function started(SyncStateRepositoryInterface $state, string $user, DocumentFingerprint $content, string $taskId): void {
-		$state->saveUpload($user, $content->sha256, ['task_id' => $taskId]);
+		$state->saveUpload($user, $content->sha256, '', ['task_id' => $taskId]);
+	}
+
+	/**
+	 * The record without a task among these, or null for none.
+	 *
+	 * @param list<array<string, int|string|null>> $records
+	 * @return array<string, int|string|null>|null
+	 */
+	public static function withoutTask(array $records): ?array {
+		foreach ($records as $record) {
+			if (($record['task_id'] ?? '') === '') {
+				return $record;
+			}
+		}
+
+		return null;
 	}
 
 	/**

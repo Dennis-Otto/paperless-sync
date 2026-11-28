@@ -423,7 +423,7 @@ final class ImportPlannerTest extends TestCase {
 		$this->storage->files[$path] = '%PDF-a';
 		$this->state->imports[$path] = ['path' => $path, 'etag' => hash('sha256', '%PDF-a'), 'status' => 'pending', 'task_id' => 'task-1', 'submitted_at' => TestClock::START - self::DAY];
 		if ($knownId !== null) {
-			$this->state->saveUpload(TestStorage::USER, hash('sha256', '%PDF-a'), ['known_id' => $knownId, 'task_id' => 'task-1', 'created_at' => TestClock::START - self::DAY]);
+			$this->state->saveUpload(TestStorage::USER, hash('sha256', '%PDF-a'), '', ['known_id' => $knownId, 'task_id' => 'task-1', 'created_at' => TestClock::START - self::DAY]);
 		}
 		$this->paperless->accountId = 1;
 		$this->paperless->originals[hash('md5', '%PDF-a')] = 9;

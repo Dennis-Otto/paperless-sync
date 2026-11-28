@@ -52,7 +52,7 @@ final class UserDeletedListenerTest extends TestCase {
 			$this->state->saveExport($user, 1, ['path' => "Documents/Paperless/{$user}.pdf"]);
 			$this->state->saveImport($user, "Documents/Paperless/Inbox/{$user}.pdf", ['etag' => 'e1']);
 			$this->state->saveSend($user, 42, ['path' => "Scans/{$user}.pdf"]);
-			$this->state->saveUpload($user, 'sha-1', ['path' => "Scans/{$user}.pdf"]);
+			$this->state->saveUpload($user, 'sha-1', '', ['path' => "Scans/{$user}.pdf"]);
 		}
 	}
 
@@ -68,8 +68,8 @@ final class UserDeletedListenerTest extends TestCase {
 
 		self::assertSame(['bob = Bob', 'Max Muster = bob'], [$this->settings['user_tags'], $this->settings['user_map']]);
 		self::assertSame(['bob'], $this->config->tagArchives());
-		self::assertSame([[], [], null, null], [$this->state->allExports('Katja'), $this->state->allImports('Katja'), $this->state->findSend('Katja', 42), $this->state->findUpload('Katja', 'sha-1')]);
-		self::assertNotNull($this->state->findUpload('bob', 'sha-1'), 'The records of the uploads of the others stay.');
+		self::assertSame([[], [], null, null], [$this->state->allExports('Katja'), $this->state->allImports('Katja'), $this->state->findSend('Katja', 42), $this->state->findUploads('Katja', 'sha-1')[0] ?? null]);
+		self::assertNotNull($this->state->findUploads('bob', 'sha-1')[0] ?? null, 'The records of the uploads of the others stay.');
 		self::assertSame(['bob', TestStateRepository::OWNER], $this->state->exportOwners());
 		self::assertNotNull($this->state->findSend('bob', 42));
 		self::assertSame([], $this->notifications);

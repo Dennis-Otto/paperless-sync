@@ -41,8 +41,8 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	 */
 	public array $sends = [];
 	/**
-	 * The records of the uploads, by "user/SHA-256", in the order of their first save, with the
-	 * defaults of a new one as SyncStateRepository writes them.
+	 * The records of the uploads, by "user/SHA-256/task", in the order of their first save, with
+	 * the defaults of a new one as SyncStateRepository writes them.
 	 *
 	 * @var array<string, array<string, int|string|null>>
 	 */
@@ -163,31 +163,38 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 		return array_values($this->uploads);
 	}
 
-	public function findUpload(string $userId, string $sha256): ?array {
-		return $this->uploads[$userId . '/' . $sha256] ?? null;
+	public function findUploads(string $userId, string $sha256): array {
+		return array_values(array_filter($this->uploads, static fn (array $upload): bool => $upload['user_id'] === $userId && $upload['sha256'] === $sha256));
 	}
 
-	public function saveUpload(string $userId, string $sha256, array $values): void {
-		$existing = $this->uploads[$userId . '/' . $sha256] ?? null;
+	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
+		$key = $userId . '/' . $sha256 . '/' . $taskId;
+		$existing = $this->uploads[$key] ?? null;
 		if ($existing !== null) {
 			// The start of a record stays.
 			unset($values['created_at']);
 		}
-		$this->uploads[$userId . '/' . $sha256] = array_merge($existing ?? [
+		$record = array_merge($existing ?? [
 			'user_id' => $userId,
 			'sha256' => $sha256,
 			'source' => 'inbox',
 			'path' => '',
 			'md5' => '',
 			'known_id' => 0,
-			'task_id' => '',
+			'task_id' => $taskId,
 			'last_attempt_at' => 0,
 			'created_at' => 0,
 		], $values);
+		// A record that gets another task keeps its place among the others, as its row does.
+		$renamed = [];
+		foreach ($existing !== null ? $this->uploads : $this->uploads + [$key => $record] as $at => $upload) {
+			$renamed[$at === $key ? $userId . '/' . $sha256 . '/' . (string)$record['task_id'] : $at] = $at === $key ? $record : $upload;
+		}
+		$this->uploads = $renamed;
 	}
 
-	public function deleteUpload(string $userId, string $sha256): void {
-		unset($this->uploads[$userId . '/' . $sha256]);
+	public function deleteUpload(string $userId, string $sha256, string $taskId): void {
+		unset($this->uploads[$userId . '/' . $sha256 . '/' . $taskId]);
 	}
 
 	public function deleteOwner(string $userId): int {

@@ -189,7 +189,7 @@ final class SendService {
 				// The record comes first: also an upload whose answer never comes may create the document.
 				$recorded = UploadRecords::owner($scope, $paperless) !== null;
 				// After an answer that never came, the file waits for a day, and then the record follows its content.
-				$lost = $recorded && UploadRecords::lostAnswer($this->state->findUpload($userId, $content->sha256), $now);
+				$lost = $recorded && UploadRecords::lostAnswer($this->state->findUploads($userId, $content->sha256), $now);
 				if ($recorded) {
 					$newRecord = UploadRecords::begin($this->state, $userId, UploadRecords::SEND, $path, $content, $knownContent->found, $now) ? $content->sha256 : null;
 				}
@@ -228,7 +228,7 @@ final class SendService {
 			if ($exception->permanent) {
 				// Paperless refused the file, so this upload created nothing.
 				if ($newRecord !== null) {
-					$this->state->deleteUpload($userId, $newRecord);
+					$this->state->deleteUpload($userId, $newRecord, '');
 				}
 				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_REFUSED, null, $exception->getMessage());
 				return true;

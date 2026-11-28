@@ -244,24 +244,29 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	}
 
 	/** @psalm-suppress MixedReturnTypeCoercion */
-	public function findUpload(string $userId, string $sha256): ?array {
+	public function findUploads(string $userId, string $sha256): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::UPLOAD_TABLE)
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
-			->andWhere($query->expr()->eq('sha256', $query->createNamedParameter($sha256)));
+			->andWhere($query->expr()->eq('sha256', $query->createNamedParameter($sha256)))
+			->orderBy('id');
 		$result = $query->executeQuery();
-		$row = $result->fetchAssociative();
+		$rows = [];
+		while (($row = $result->fetchAssociative()) !== false) {
+			$rows[] = $this->normalizeRow($row);
+		}
 		$result->closeCursor();
 
-		return is_array($row) ? $this->normalizeRow($row) : null;
+		return $rows;
 	}
 
-	public function saveUpload(string $userId, string $sha256, array $values): void {
+	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
 		$now = $this->timeFactory->getTime();
 		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'created_at']));
 		$values['updated_at'] = $now;
-		if ($this->findUpload($userId, $sha256) === null) {
+		$id = $this->uploadId($userId, $sha256, $taskId);
+		if ($id === null) {
 			$this->insert(self::UPLOAD_TABLE, array_merge([
 				'user_id' => $userId,
 				'sha256' => $sha256,
@@ -269,7 +274,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 				'path' => '',
 				'md5' => '',
 				'known_id' => 0,
-				'task_id' => '',
+				'task_id' => $taskId,
 				'last_attempt_at' => 0,
 				'created_at' => $now,
 			], $values));
@@ -278,11 +283,14 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		// The start of a record stays.
 		unset($values['created_at']);
 
-		$this->update(self::UPLOAD_TABLE, $values, ['user_id' => $userId, 'sha256' => $sha256]);
+		$this->update(self::UPLOAD_TABLE, $values, ['id' => $id]);
 	}
 
-	public function deleteUpload(string $userId, string $sha256): void {
-		$this->delete(self::UPLOAD_TABLE, ['user_id' => $userId, 'sha256' => $sha256]);
+	public function deleteUpload(string $userId, string $sha256, string $taskId): void {
+		$id = $this->uploadId($userId, $sha256, $taskId);
+		if ($id !== null) {
+			$this->delete(self::UPLOAD_TABLE, ['id' => $id]);
+		}
 	}
 
 	public function deleteOwner(string $userId): int {
@@ -349,6 +357,21 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		}
 
 		return $query->executeStatement();
+	}
+
+	/**
+	 * The ID of the row of the record of the upload of this content with this task, or null for
+	 * none. The task decides in PHP: a database such as Oracle stores '' as NULL, which no
+	 * comparison with '' finds.
+	 */
+	private function uploadId(string $userId, string $sha256, string $taskId): ?int {
+		foreach ($this->findUploads($userId, $sha256) as $record) {
+			if ((string)($record['task_id'] ?? '') === $taskId) {
+				return (int)($record['id'] ?? 0);
+			}
+		}
+
+		return null;
 	}
 
 	/** @param array<string, mixed> $row @return array<string, int|string|null> */

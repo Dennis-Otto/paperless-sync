@@ -19,7 +19,8 @@ use OCP\Migration\SimpleMigrationStep;
  * its document has its owner, also after the state of its file has gone: whose upload it is, from
  * the inbox or from Send to Paperless, the path of the file, the checksums of its content, the
  * highest ID of a document with that content before the first upload, the task of the upload once
- * Paperless names it, and the time of its last attempt. A user has one record for each content.
+ * Paperless names it, and the time of its last attempt. A user had one record for each content,
+ * until Version000210Date20261128000000 gave each task a record of its own.
  *
  * The record proves a lost upload by the ID of its document, without the clocks, so the time of
  * the first upload that the imports and the sent files keep since Version000190Date20261123000000
