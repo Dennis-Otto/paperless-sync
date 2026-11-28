@@ -101,6 +101,13 @@ final class UploadSettlement {
 		$finders = [];
 		/** @var array<int, string> $named the documents that a task names, with the user of that task */
 		$named = [];
+		/** @var array<string, string> $followedTasks the tasks that a record follows, with its content, to which no split upload of another content can tie its parts */
+		$followedTasks = [];
+		foreach ($records as $record) {
+			if (($record['task_id'] ?? '') !== '') {
+				$followedTasks[(string)$record['task_id']] = self::contentOf($record);
+			}
+		}
 		// The records of the parts of a split upload are settled in the same run, after the records that found them.
 		$queue = $records;
 		while ($queue !== []) {
@@ -146,7 +153,7 @@ final class UploadSettlement {
 					$finders[$document] = ($finders[$document] ?? 0) + 1;
 				}
 			}
-			$queue = $this->followParts($splits, $reports, $report, $documents, $account, $hold);
+			$queue = $this->followParts($splits, $followedTasks, $reports, $report, $documents, $account, $hold);
 		}
 		foreach ($candidates as [$record, $owner, $document, $byTask]) {
 			$user = (string)($record['user_id'] ?? '');
@@ -249,18 +256,20 @@ final class UploadSettlement {
 	 * Hands the records of the uploads that Paperless split by their barcodes over to the tasks of
 	 * their parts: a record for each part, with the start and the content of the upload, which the
 	 * run settles next, while the record of the upload ends. The parts are the upload's for sure
-	 * when Paperless numbered them from 0 on, each once, and no split upload of another user may
-	 * have queued one of them, as both have a file of the same name. Otherwise the record of the
+	 * when Paperless numbered them from 0 on, each once, no split upload of another user may
+	 * have queued one of them, as both have a file of the same name, and no record already follows
+	 * one of them for another content, as the part of an earlier upload of that name. Otherwise the record of the
 	 * upload stays and holds the documents of the account, and the report names the parts, until
 	 * the documents of all of them have an owner other than the account, which someone in Paperless
 	 * gave them.
 	 *
 	 * @param list<array{array<string, int|string|null>, list<array{taskId: string, fileName: string, part: int}>}> $splits
+	 * @param array<string, string> $followedTasks the tasks that a record follows, with its content, to which the run adds those of the parts
 	 * @param array<array-key, SyncReport> $reports
 	 * @param list<array<string, mixed>> $documents
 	 * @return list<array<string, int|string|null>> the records of the parts
 	 */
-	private function followParts(array $splits, array $reports, SyncReport $report, array $documents, ?int $account, bool &$hold): array {
+	private function followParts(array $splits, array &$followedTasks, array $reports, SyncReport $report, array $documents, ?int $account, bool &$hold): array {
 		/** @var array<string, array<string, true>> $claims the users whose split uploads may have queued each task of a part, each as "u" and its ID */
 		$claims = [];
 		foreach ($splits as [$record, $parts]) {
@@ -272,8 +281,9 @@ final class UploadSettlement {
 		foreach ($splits as [$record, $parts]) {
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
-			if (self::tied($parts, $claims)) {
+			if (self::tied($parts, $claims, $followedTasks, self::contentOf($record))) {
 				foreach ($parts as $part) {
+					$followedTasks[$part['taskId']] = self::contentOf($record);
 					$followed[] = ['task_id' => $part['taskId']] + $record;
 					if (!$this->dryRun) {
 						$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at'])));
@@ -304,14 +314,17 @@ final class UploadSettlement {
 
 	/**
 	 * Whether the parts of a split upload are the upload's for sure: Paperless numbered them from 0
-	 * on, each once, and no other user's split upload may have queued one of them.
+	 * on, each once, no other user's split upload may have queued one of them, and no record of
+	 * another content already follows one of them.
 	 *
 	 * @param list<array{taskId: string, fileName: string, part: int}> $parts
 	 * @param array<string, array<string, true>> $claims
+	 * @param array<string, string> $followedTasks the tasks that a record follows, with its content
+	 * @param string $content the content of the split upload, as "user/SHA-256"
 	 */
-	private static function tied(array $parts, array $claims): bool {
+	private static function tied(array $parts, array $claims, array $followedTasks, string $content): bool {
 		foreach ($parts as $index => $part) {
-			if ($part['part'] !== $index || count($claims[$part['taskId']] ?? []) !== 1) {
+			if ($part['part'] !== $index || count($claims[$part['taskId']] ?? []) !== 1 || ($followedTasks[$part['taskId']] ?? $content) !== $content) {
 				return false;
 			}
 		}

@@ -395,7 +395,10 @@ final class ImportExecutor {
 			} elseif (!$this->dryRun) {
 				$this->state->saveImport($this->config->targetUser, $path, ['etag' => $action->etag, 'status' => 'success', 'last_error' => null]);
 			}
-			$this->report->uploadSucceeded($path, $action->document);
+			// The record of an upload that Paperless split reports it with its parts, as UploadSettlement settles it.
+			if (!$action->split || UploadRecords::owner($this->scope, $this->paperless) === null) {
+				$this->report->uploadSucceeded($path, $action->document);
+			}
 		} elseif (!$this->dryRun) {
 			$this->state->deleteImport($this->config->targetUser, $path);
 		}
