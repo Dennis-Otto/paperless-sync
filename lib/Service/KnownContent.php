@@ -142,7 +142,8 @@ final class KnownContent {
 
 	/** Whether the user's record of an upload of this content keeps a lower ID than that of the document: without a record, nothing proves an upload. */
 	private function newerThanItsRecord(int $id, DocumentFingerprint $content, string $user): bool {
-		$record = $this->state->findUpload($user, $content->sha256);
+		// Every record of a content keeps the first ID of the content.
+		$record = $this->state->findUploads($user, $content->sha256)[0] ?? null;
 
 		return $record !== null && $id > (int)($record['known_id'] ?? 0);
 	}

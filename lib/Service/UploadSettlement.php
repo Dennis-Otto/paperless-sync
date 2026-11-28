@@ -21,12 +21,17 @@ use Psr\Log\LoggerInterface;
  *
  * - A task that ended with a document gives that document its owner, as the inbox and Send to
  *   Paperless do; while Paperless refuses the owner for a reason that may pass, the record waits.
- * - A task that ended without a document ends the record.
+ * - A task that ended without a document ends its record.
  * - A record without a task, after an answer that never came or a task that Paperless no longer
  *   lists, looks for its content: a document of the account with that content and a higher ID
  *   than the record's is the upload's, as Paperless numbers its documents in ascending order.
- * - A document that no task names, which the records of two users find, gets neither owner, and
- *   both reports name it, until someone in Paperless gives it its owner, which ends both records.
+ * - Each task of the further uploads of a content has a record of its own, which is settled on
+ *   its own, so that every document that one of them creates gets its owner. A task that
+ *   Paperless no longer lists leaves its content to the user's record of that content without a
+ *   task, when there is one, and its record ends.
+ * - A document that no task names, which the records of two users find, or which one user's
+ *   record finds by its content and another user's task names, gets neither owner, and both
+ *   reports name it, until someone in Paperless gives it its owner, which ends both records.
  * - A record ends when its document has its owner, and after UploadRecords::FOLLOW, which the
  *   report names when no document appeared.
  *
@@ -64,12 +69,21 @@ final class UploadSettlement {
 		}
 		$account = $this->paperless->accountId();
 		$knownContent = new KnownContent($this->paperless, $this->state);
+		/** @var array<string, true> $withoutTask the contents of each user that a record without a task follows, by "user/SHA-256" */
+		$withoutTask = [];
+		foreach ($records as $record) {
+			if (($record['task_id'] ?? '') === '') {
+				$withoutTask[self::contentOf($record)] = true;
+			}
+		}
+		/** @var array<string, true> $expired the contents whose records ended after FOLLOW, so that the report names each once */
+		$expired = [];
 		$hold = false;
 		/** @var list<array{array<string, int|string|null>, int, int, bool}> $candidates the record, its user of Paperless, its document and whether its task named it */
 		$candidates = [];
 		/** @var array<int, int> $finders how many records found each document by its content */
 		$finders = [];
-		/** @var array<int, true> $named the documents that a task names */
+		/** @var array<int, string> $named the documents that a task names, with the user of that task */
 		$named = [];
 		foreach ($records as $record) {
 			$user = (string)($record['user_id'] ?? '');
@@ -77,7 +91,11 @@ final class UploadSettlement {
 			$owner = $this->owners->paperlessUserOf($user);
 			if (UploadRecords::ended($record, $this->now)) {
 				$this->end($record);
-				($reports[$user] ?? $report)->error(new RunError('Import %s: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it', [$path]), null, $path);
+				// The records of a content share their start, so they end in the same run, which the report names once.
+				if (!isset($expired[self::contentOf($record)])) {
+					$expired[self::contentOf($record)] = true;
+					($reports[$user] ?? $report)->error(new RunError('Import %s: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it', [$path]), null, $path);
+				}
 				continue;
 			}
 			// The user has no user of Paperless any more, or the account is theirs: their documents stay with the account.
@@ -86,7 +104,7 @@ final class UploadSettlement {
 				continue;
 			}
 			try {
-				$found = $this->documentOf($record, $knownContent);
+				$found = $this->documentOf($record, $knownContent, $withoutTask);
 			} catch (\Throwable $exception) {
 				$hold = true;
 				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
@@ -98,7 +116,7 @@ final class UploadSettlement {
 			[$document, $byTask] = $found;
 			$candidates[] = [$record, $owner, $document, $byTask];
 			if ($byTask) {
-				$named[$document] = true;
+				$named[$document] = $user;
 			} else {
 				$finders[$document] = ($finders[$document] ?? 0) + 1;
 			}
@@ -106,7 +124,9 @@ final class UploadSettlement {
 		foreach ($candidates as [$record, $owner, $document, $byTask]) {
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
-			if (!$byTask && (isset($named[$document]) || $finders[$document] > 1)) {
+			// A document that a task of the same user names is that task's, which gives it its owner,
+			// whichever of the two records comes first.
+			if (!$byTask && (($named[$document] ?? $user) !== $user || $finders[$document] > 1)) {
 				try {
 					$current = $this->ownerOf($document, $documents);
 				} catch (\Throwable $exception) {
@@ -145,13 +165,15 @@ final class UploadSettlement {
 	 * with its content. A task that ended without a document ends the record, and one that Paperless
 	 * still lists unfinished keeps it waiting. A task that Paperless no longer lists, or that
 	 * ended without naming its document, leaves the record to its content, as after an answer that
-	 * never came.
+	 * never came; when another record of the user already follows that content, that one looks for
+	 * it, and this one ends.
 	 *
-	 * @param array<string, int|string|null> $record
+	 * @param array<string, int|string|null> $record which then has no task when its content takes the task's place
+	 * @param array<string, true> $withoutTask the contents of each user that a record without a task follows
 	 * @return array{int, bool}|null the document and whether its task named it, or null for none
 	 * @throws \Throwable when Paperless can't answer for the task or the search
 	 */
-	private function documentOf(array $record, KnownContent $knownContent): ?array {
+	private function documentOf(array &$record, KnownContent $knownContent, array &$withoutTask): ?array {
 		$taskId = (string)($record['task_id'] ?? '');
 		if ($taskId !== '') {
 			$task = $this->paperless->taskStatus($taskId);
@@ -166,9 +188,15 @@ final class UploadSettlement {
 			if (!$succeeded && $task['listed']) {
 				return null;
 			}
-			if (!$this->dryRun) {
-				$this->state->saveUpload((string)($record['user_id'] ?? ''), (string)($record['sha256'] ?? ''), ['task_id' => '']);
+			if (isset($withoutTask[self::contentOf($record)])) {
+				$this->end($record);
+				return null;
 			}
+			$withoutTask[self::contentOf($record)] = true;
+			if (!$this->dryRun) {
+				$this->state->saveUpload((string)($record['user_id'] ?? ''), (string)($record['sha256'] ?? ''), $taskId, ['task_id' => '']);
+			}
+			$record['task_id'] = '';
 		}
 
 		$document = $knownContent->newer(UploadRecords::content($record), (int)($record['known_id'] ?? 0));
@@ -281,7 +309,16 @@ final class UploadSettlement {
 	/** @param array<string, int|string|null> $record */
 	private function end(array $record): void {
 		if (!$this->dryRun) {
-			$this->state->deleteUpload((string)($record['user_id'] ?? ''), (string)($record['sha256'] ?? ''));
+			$this->state->deleteUpload((string)($record['user_id'] ?? ''), (string)($record['sha256'] ?? ''), (string)($record['task_id'] ?? ''));
 		}
+	}
+
+	/**
+	 * The user and the content of a record, which the user's other records of the content share.
+	 *
+	 * @param array<string, int|string|null> $record
+	 */
+	private static function contentOf(array $record): string {
+		return (string)($record['user_id'] ?? '') . '/' . (string)($record['sha256'] ?? '');
 	}
 }

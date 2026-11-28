@@ -406,7 +406,7 @@ final class ImportExecutorTest extends TestCase {
 		$this->executor->apply(self::upload());
 
 		$sha256 = hash('sha256', self::CONTENT);
-		self::assertSame([TestStorage::USER . '/' . $sha256 => [
+		self::assertSame([TestStorage::USER . '/' . $sha256 . '/' => [
 			'user_id' => TestStorage::USER,
 			'sha256' => $sha256,
 			'source' => UploadRecords::INBOX,
@@ -431,7 +431,7 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame(['a.pdf'], $this->paperless->uploadAttempts);
 		self::assertSame(
 			['known_id' => 0, 'task_id' => '', 'last_attempt_at' => TestClock::START + 86400, 'created_at' => TestClock::START],
-			array_intersect_key($this->state->uploads[TestStorage::USER . '/' . $sha256], array_flip(['known_id', 'task_id', 'last_attempt_at', 'created_at'])),
+			array_intersect_key($this->state->uploads[TestStorage::USER . '/' . $sha256 . '/'], array_flip(['known_id', 'task_id', 'last_attempt_at', 'created_at'])),
 			'A later upload, a day after the lost answer, keeps the first ID and the start, and leaves the record to its content.',
 		);
 	}
@@ -445,7 +445,7 @@ final class ImportExecutorTest extends TestCase {
 
 		$this->executor->apply(self::upload());
 
-		self::assertSame([12, 'task-1'], [$this->state->uploads[TestStorage::USER . '/' . hash('sha256', self::CONTENT)]['known_id'], $this->state->uploads[TestStorage::USER . '/' . hash('sha256', self::CONTENT)]['task_id']]);
+		self::assertSame([[12, 'task-1']], array_map(static fn (array $record): array => [$record['known_id'], $record['task_id']], $this->state->findUploads(TestStorage::USER, hash('sha256', self::CONTENT))));
 	}
 
 	/**
@@ -487,16 +487,34 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame([], $this->state->uploads);
 	}
 
-	/** A refusal of a further upload keeps the record of the earlier one, which may still have created the document. */
-	public function testARefusalKeepsTheRecordOfAnEarlierUpload(): void {
+	/**
+	 * A refusal of a further upload keeps the records of the earlier ones, which may still have
+	 * created the document: the record without a task that the upload took over after a lost
+	 * answer, and the record of an earlier task, beside which the refused upload leaves none.
+	 *
+	 * @return array<string, array{string, list<array{string, int, int}>}>
+	 */
+	public static function earlierRecords(): array {
+		return [
+			'after an answer that never came' => ['', [['', TestClock::START, TestClock::START - 86400]]],
+			'with a task' => ['task-0', [['task-0', TestClock::START - 86400, TestClock::START - 86400]]],
+		];
+	}
+
+	/** @param list<array{string, int, int}> $records */
+	#[DataProvider('earlierRecords')]
+	public function testARefusalKeepsTheRecordOfAnEarlierUpload(string $task, array $records): void {
 		$this->arrange(false, [], 3);
 		$this->recorded();
+		if ($task !== '') {
+			$this->state->saveUpload(TestStorage::USER, hash('sha256', self::CONTENT), '', ['task_id' => $task]);
+		}
 		$this->paperless->uploadException = new PaperlessUploadException('Paperless refused the file: HTTP 400', true, 400);
 
 		$this->executor->apply(self::upload(attempts: 1));
 
 		self::assertSame('rejected', $this->state->imports[self::FILE]['status']);
-		self::assertSame([TestClock::START, TestClock::START - 86400], [$this->state->uploads[TestStorage::USER . '/' . hash('sha256', self::CONTENT)]['last_attempt_at'], $this->state->uploads[TestStorage::USER . '/' . hash('sha256', self::CONTENT)]['created_at']]);
+		self::assertSame($records, array_map(static fn (array $record): array => [$record['task_id'], $record['last_attempt_at'], $record['created_at']], $this->state->findUploads(TestStorage::USER, hash('sha256', self::CONTENT))));
 	}
 
 	/** Without the owner of the document, the run can't tell whose it is, so the file waits. */
@@ -756,7 +774,7 @@ final class ImportExecutorTest extends TestCase {
 		$this->paperless->accountId = 1;
 		$this->paperless->originals[hash('sha256', self::CONTENT)] = 9;
 		$this->paperless->documents[] = self::accountDocument();
-		$this->state->saveUpload(TestStorage::USER, hash('sha256', '%PDF-old'), ['known_id' => 0, 'created_at' => TestClock::START - 3600]);
+		$this->state->saveUpload(TestStorage::USER, hash('sha256', '%PDF-old'), '', ['known_id' => 0, 'created_at' => TestClock::START - 3600]);
 
 		$this->executor->apply(self::upload(attempts: 1));
 
@@ -1227,7 +1245,7 @@ final class ImportExecutorTest extends TestCase {
 
 	/** The record of an earlier upload of the content of the file by $user a day ago, which keeps $knownId from the search before it, and which no longer holds the file. */
 	private function recorded(int $knownId = 0, string $user = TestStorage::USER): void {
-		$this->state->saveUpload($user, hash('sha256', self::CONTENT), ['path' => self::FILE, 'md5' => hash('md5', self::CONTENT), 'known_id' => $knownId, 'last_attempt_at' => TestClock::START - 86400, 'created_at' => TestClock::START - 86400]);
+		$this->state->saveUpload($user, hash('sha256', self::CONTENT), '', ['path' => self::FILE, 'md5' => hash('md5', self::CONTENT), 'known_id' => $knownId, 'last_attempt_at' => TestClock::START - 86400, 'created_at' => TestClock::START - 86400]);
 	}
 
 	/**

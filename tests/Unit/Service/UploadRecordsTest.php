@@ -60,18 +60,20 @@ final class UploadRecordsTest extends TestCase {
 
 	/**
 	 * Only a record without a task tells of an answer that never came: while it holds, the content
-	 * waits, and after that its next upload leaves the record to its content.
+	 * waits, also beside the record of a task of an earlier upload, and after that its next upload
+	 * leaves the record to its content.
 	 */
 	public function testAnUploadAfterALostAnswerWaitsForADay(): void {
 		$lost = ['task_id' => '', 'created_at' => self::START, 'last_attempt_at' => self::START];
+		$task = ['task_id' => 'task-1'] + $lost;
 
-		self::assertFalse(UploadRecords::lostAnswer(null, self::START));
-		self::assertFalse(UploadRecords::lostAnswer(['task_id' => 'task-1'] + $lost, self::START));
-		self::assertTrue(UploadRecords::lostAnswer($lost, self::START + self::DAY));
+		self::assertFalse(UploadRecords::lostAnswer([], self::START));
+		self::assertFalse(UploadRecords::lostAnswer([$task], self::START));
+		self::assertTrue(UploadRecords::lostAnswer([$task, $lost], self::START + self::DAY));
 		$this->expectException(LostAnswerException::class);
 		$this->expectExceptionMessage('An earlier upload of this content got no answer from Paperless, which may still create its document, so the file waits up to a day before it goes up again');
 
-		UploadRecords::lostAnswer($lost, self::START + self::DAY - 1);
+		UploadRecords::lostAnswer([$task, $lost], self::START + self::DAY - 1);
 	}
 
 	/** The checksums of a record are those of the content that it follows. */
@@ -108,25 +110,63 @@ final class UploadRecordsTest extends TestCase {
 		self::assertSame($owner, UploadRecords::owner($user !== null ? new PerUserScope($owners, $user) : null, $paperless));
 	}
 
-	/** A further upload of the content takes the record over: it keeps its first ID and its start, and follows the new task. */
-	public function testAFurtherUploadKeepsTheFirstIdAndTheStart(): void {
+	/**
+	 * A further upload of the content gets a record of its own, with the first ID and the start of
+	 * the first upload, and follows its own task: the task of the earlier upload keeps its record.
+	 */
+	public function testAFurtherUploadKeepsTheTaskOfTheFirstBesideItsOwn(): void {
 		$state = new TestStateRepository();
 		$content = new DocumentFingerprint('sha', 'md5');
 
 		self::assertTrue(UploadRecords::begin($state, 'alice', UploadRecords::INBOX, 'Eingang/a.pdf', $content, 12, self::START));
 		UploadRecords::started($state, 'alice', $content, 'task-1');
-		self::assertFalse(UploadRecords::begin($state, 'alice', UploadRecords::SEND, 'Scans/a.pdf', $content, 77, self::START + 60));
+		self::assertTrue(UploadRecords::begin($state, 'alice', UploadRecords::SEND, 'Scans/a.pdf', $content, 77, self::START + 60), 'The further upload has a record of its own, which a refusal ends.');
+		UploadRecords::started($state, 'alice', $content, 'task-2');
 
 		self::assertSame([
-			'user_id' => 'alice',
-			'sha256' => 'sha',
-			'source' => UploadRecords::SEND,
-			'path' => 'Scans/a.pdf',
-			'md5' => 'md5',
-			'known_id' => 12,
-			'task_id' => '',
-			'last_attempt_at' => self::START + 60,
-			'created_at' => self::START,
-		], $state->findUpload('alice', 'sha'));
+			[
+				'user_id' => 'alice',
+				'sha256' => 'sha',
+				'source' => UploadRecords::INBOX,
+				'path' => 'Eingang/a.pdf',
+				'md5' => 'md5',
+				'known_id' => 12,
+				'task_id' => 'task-1',
+				'last_attempt_at' => self::START,
+				'created_at' => self::START,
+			],
+			[
+				'user_id' => 'alice',
+				'sha256' => 'sha',
+				'source' => UploadRecords::SEND,
+				'path' => 'Scans/a.pdf',
+				'md5' => 'md5',
+				'known_id' => 12,
+				'task_id' => 'task-2',
+				'last_attempt_at' => self::START + 60,
+				'created_at' => self::START,
+			],
+		], $state->findUploads('alice', 'sha'));
+	}
+
+	/**
+	 * After an answer that never came, a further upload takes over the record without a task: it
+	 * keeps that record's first ID and start, and the record of an earlier task stays as it is.
+	 */
+	public function testAFurtherUploadTakesOverTheRecordWithoutATask(): void {
+		$state = new TestStateRepository();
+		$content = new DocumentFingerprint('sha', 'md5');
+		UploadRecords::begin($state, 'alice', UploadRecords::INBOX, 'Eingang/a.pdf', $content, 12, self::START);
+		UploadRecords::started($state, 'alice', $content, 'task-1');
+		UploadRecords::begin($state, 'alice', UploadRecords::INBOX, 'Eingang/a.pdf', $content, 12, self::START + 60);
+
+		self::assertFalse(UploadRecords::begin($state, 'alice', UploadRecords::SEND, 'Scans/a.pdf', $content, 77, self::START + 120));
+
+		self::assertSame(
+			[['task-1', 'Eingang/a.pdf', self::START, 12, self::START], ['', 'Scans/a.pdf', self::START + 120, 12, self::START]],
+			array_map(static fn (array $record): array => [$record['task_id'], $record['path'], $record['last_attempt_at'], $record['known_id'], $record['created_at']], $state->findUploads('alice', 'sha')),
+		);
+		self::assertSame(['', 'md5'], [UploadRecords::withoutTask($state->findUploads('alice', 'sha'))['task_id'] ?? null, UploadRecords::withoutTask($state->findUploads('alice', 'sha'))['md5'] ?? null]);
+		self::assertNull(UploadRecords::withoutTask([['task_id' => 'task-1']]));
 	}
 }

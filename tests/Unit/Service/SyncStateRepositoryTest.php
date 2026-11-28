@@ -354,10 +354,10 @@ final class SyncStateRepositoryTest extends TestCase {
 
 	/** A new record of an upload starts with the defaults, at the time that its caller gives, and only its own columns count. */
 	public function testANewRecordOfAnUploadStartsWithItsDefaults(): void {
-		$this->repository->saveUpload('alice', 'sha-a', ['path' => 'Eingang/scan.pdf', 'md5' => 'md5-a', 'known_id' => 12, 'created_at' => TestClock::START - 60, 'user_id' => 'intruder', 'not_a_column' => 'x']);
+		$this->repository->saveUpload('alice', 'sha-a', '', ['path' => 'Eingang/scan.pdf', 'md5' => 'md5-a', 'known_id' => 12, 'created_at' => TestClock::START - 60, 'user_id' => 'intruder', 'not_a_column' => 'x']);
 
 		self::assertSame(['insert'], $this->statements);
-		self::assertSame([
+		self::assertSame([[
 			'id' => 1,
 			'user_id' => 'alice',
 			'sha256' => 'sha-a',
@@ -369,36 +369,48 @@ final class SyncStateRepositoryTest extends TestCase {
 			'last_attempt_at' => 0,
 			'created_at' => TestClock::START - 60,
 			'updated_at' => TestClock::START,
-		], $this->repository->findUpload('alice', 'sha-a'));
-		self::assertNull($this->repository->findUpload('bob', 'sha-a'));
-		self::assertNull($this->repository->findUpload('alice', 'sha-b'));
+		]], $this->repository->findUploads('alice', 'sha-a'));
+		self::assertSame([], $this->repository->findUploads('bob', 'sha-a'));
+		self::assertSame([], $this->repository->findUploads('alice', 'sha-b'));
 	}
 
 	/** Without a time of its start, a record starts now. */
 	public function testARecordWithoutATimeOfItsStartStartsNow(): void {
-		$this->repository->saveUpload('alice', 'sha-a', []);
+		$this->repository->saveUpload('alice', 'sha-a', '', []);
 
-		self::assertSame(TestClock::START, $this->repository->findUpload('alice', 'sha-a')['created_at'] ?? null);
+		self::assertSame(TestClock::START, $this->repository->findUploads('alice', 'sha-a')[0]['created_at'] ?? null);
 	}
 
-	/** A further attempt changes the record and keeps its start; records are listed in the order of their start, and one ends alone. */
+	/**
+	 * A record keeps its start, and its task once Paperless names it; a further upload of the
+	 * content gets a record of its own beside it. Records are listed in the order of their start,
+	 * and each ends alone.
+	 */
 	public function testARecordOfAnUploadKeepsItsStartAndEndsAlone(): void {
-		$this->repository->saveUpload('alice', 'sha-a', ['path' => 'Eingang/a.pdf', 'created_at' => TestClock::START]);
-		$this->repository->saveUpload('bob', 'sha-a', ['path' => 'Eingang/b.pdf', 'created_at' => TestClock::START]);
+		$this->repository->saveUpload('alice', 'sha-a', '', ['path' => 'Eingang/a.pdf', 'created_at' => TestClock::START]);
+		$this->repository->saveUpload('bob', 'sha-a', '', ['path' => 'Eingang/b.pdf', 'created_at' => TestClock::START]);
 		$this->clock->advance(60);
 
-		$this->repository->saveUpload('alice', 'sha-a', ['source' => 'send', 'task_id' => 'task-1', 'last_attempt_at' => TestClock::START + 60, 'created_at' => TestClock::START + 60]);
+		$this->repository->saveUpload('alice', 'sha-a', '', ['source' => 'send', 'task_id' => 'task-1', 'last_attempt_at' => TestClock::START + 60, 'created_at' => TestClock::START + 60]);
+		$this->repository->saveUpload('alice', 'sha-a', '', ['path' => 'Eingang/again.pdf', 'created_at' => TestClock::START]);
+		$this->repository->saveUpload('alice', 'sha-a', 'task-1', ['last_attempt_at' => TestClock::START + 120]);
 
-		self::assertSame(['insert', 'insert', 'update'], $this->statements);
+		self::assertSame(['insert', 'insert', 'update', 'insert', 'update'], $this->statements);
 		self::assertSame(
-			['source' => 'send', 'path' => 'Eingang/a.pdf', 'task_id' => 'task-1', 'last_attempt_at' => TestClock::START + 60, 'created_at' => TestClock::START, 'updated_at' => TestClock::START + 60],
-			array_intersect_key($this->repository->findUpload('alice', 'sha-a') ?? [], array_flip(['source', 'path', 'task_id', 'last_attempt_at', 'created_at', 'updated_at'])),
+			[
+				['source' => 'send', 'path' => 'Eingang/a.pdf', 'task_id' => 'task-1', 'last_attempt_at' => TestClock::START + 120, 'created_at' => TestClock::START, 'updated_at' => TestClock::START + 60],
+				['source' => 'inbox', 'path' => 'Eingang/again.pdf', 'task_id' => '', 'last_attempt_at' => 0, 'created_at' => TestClock::START, 'updated_at' => TestClock::START + 60],
+			],
+			array_map(static fn (array $record): array => array_intersect_key($record, array_flip(['source', 'path', 'task_id', 'last_attempt_at', 'created_at', 'updated_at'])), $this->repository->findUploads('alice', 'sha-a')),
 		);
-		self::assertSame(['Eingang/a.pdf', 'Eingang/b.pdf'], array_column($this->repository->allUploads(), 'path'));
+		self::assertSame(['Eingang/a.pdf', 'Eingang/b.pdf', 'Eingang/again.pdf'], array_column($this->repository->allUploads(), 'path'));
 
-		$this->repository->deleteUpload('alice', 'sha-a');
+		$this->repository->deleteUpload('alice', 'sha-a', 'task-1');
+		$this->repository->deleteUpload('alice', 'sha-a', 'task-9');
 
-		self::assertSame(['bob'], array_column($this->repository->allUploads(), 'user_id'));
+		self::assertSame(['bob', 'alice'], array_column($this->repository->allUploads(), 'user_id'));
+		self::assertSame([''], array_column($this->repository->findUploads('alice', 'sha-a'), 'task_id'));
+		self::assertSame(['insert', 'insert', 'update', 'insert', 'update', 'delete'], $this->statements, 'A record that is missing deletes nothing.');
 	}
 
 	/** A user whom Nextcloud deleted leaves no state behind for a new account with the same ID, and the others keep theirs. */
@@ -410,8 +422,8 @@ final class SyncStateRepositoryTest extends TestCase {
 		$this->repository->saveImport('bob', 'Eingang/scan.pdf', ['etag' => 'e2']);
 		$this->repository->saveSend('alice', 42, ['path' => 'Steuer/beleg.pdf']);
 		$this->repository->saveSend('bob', 42, ['path' => 'Steuer/beleg.pdf']);
-		$this->repository->saveUpload('alice', 'sha-a', ['path' => 'Eingang/scan.pdf']);
-		$this->repository->saveUpload('bob', 'sha-a', ['path' => 'Eingang/scan.pdf']);
+		$this->repository->saveUpload('alice', 'sha-a', '', ['path' => 'Eingang/scan.pdf']);
+		$this->repository->saveUpload('bob', 'sha-a', '', ['path' => 'Eingang/scan.pdf']);
 
 		self::assertSame(5, $this->repository->deleteOwner('alice'));
 

@@ -762,7 +762,7 @@ final class PerUserOwnershipTest extends TestCase {
 			self::assertNotContains(self::INBOX . '/scan.pdf', array_keys($this->filesOf('alice')), 'The file went to the error folder.');
 		} else {
 			self::assertSame('retry', $import['status'] ?? null, 'The file goes up again.');
-			self::assertSame(TestClock::START, $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['created_at'] ?? null, 'The record of its upload stays.');
+			self::assertSame(TestClock::START, $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['created_at'] ?? null, 'The record of its upload stays.');
 			self::assertArrayHasKey(self::INBOX . '/scan.pdf', $this->filesOf('alice'));
 		}
 	}
@@ -1100,8 +1100,8 @@ final class PerUserOwnershipTest extends TestCase {
 	public function testADocumentThatATaskNamesStaysThatTasks(): void {
 		$sha256 = hash('sha256', '%PDF-same');
 		$record = ['source' => 'inbox', 'path' => self::INBOX . '/scan.pdf', 'md5' => md5('%PDF-same'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START];
-		$this->state->saveUpload('alice', $sha256, ['task_id' => 'task-1'] + $record);
-		$this->state->saveUpload('bob', $sha256, ['task_id' => ''] + $record);
+		$this->state->saveUpload('alice', $sha256, '', ['task_id' => 'task-1'] + $record);
+		$this->state->saveUpload('bob', $sha256, '', ['task_id' => ''] + $record);
 		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
 		$this->paperless->originals[$sha256] = 77;
 		$this->clock->advance(300);
@@ -1110,8 +1110,8 @@ final class PerUserOwnershipTest extends TestCase {
 
 		$this->assertTheDocumentIsAlices($report);
 		self::assertSame([], $this->errorsOf($report, 'bob'));
-		self::assertNotNull($this->state->findUpload('bob', $sha256), 'Bob\'s record looks on.');
-		self::assertNull($this->state->findUpload('alice', $sha256));
+		self::assertNotNull($this->state->findUploads('bob', $sha256)[0] ?? null, 'Bob\'s record looks on.');
+		self::assertNull($this->state->findUploads('alice', $sha256)[0] ?? null);
 	}
 
 	/**
@@ -1148,7 +1148,7 @@ final class PerUserOwnershipTest extends TestCase {
 		$this->sync([]);
 
 		self::assertSame(['scan.pdf', 'scan.pdf'], $this->paperless->uploadAttempts);
-		self::assertSame('', $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['task_id'] ?? null, 'The record follows the content.');
+		self::assertSame('', $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['task_id'] ?? null, 'The record follows the content.');
 		$this->paperless->originals[hash('sha256', '%PDF-alice')] = 77;
 		$this->paperless->tasks['task-1'] = ['status' => 'FAILURE', 'message' => 'scan.pdf: Not consuming scan.pdf: It is a duplicate of Strom August (#77).'];
 		$this->clock->advance(300);
@@ -1179,7 +1179,7 @@ final class PerUserOwnershipTest extends TestCase {
 		$send->process();
 
 		self::assertSame(['receipt.pdf', 'receipt.pdf'], $this->paperless->uploadAttempts);
-		self::assertSame('', $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['task_id'] ?? null);
+		self::assertSame('', $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['task_id'] ?? null);
 	}
 
 	/** Paperless can't answer the search of a record: the run holds the documents of the account, and says why. */
@@ -1312,7 +1312,7 @@ final class PerUserOwnershipTest extends TestCase {
 		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-same';
 		$this->sync([]);
 		unset($this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf']);
-		$this->state->saveUpload('bob', hash('sha256', '%PDF-same'), ['md5' => hash('md5', '%PDF-same'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-same'), '', ['md5' => hash('md5', '%PDF-same'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
 		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
 		$this->paperless->originals[hash('sha256', '%PDF-same')] = 77;
 		$this->clock->advance(300);
@@ -1363,7 +1363,7 @@ final class PerUserOwnershipTest extends TestCase {
 
 	/** The records of a user who has no user of Paperless any more end, as their documents stay with the account. */
 	public function testARecordOfAUserWithoutAUserOfPaperlessEnds(): void {
-		$this->state->saveUpload('carol', hash('sha256', '%PDF-carol'), ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('carol', hash('sha256', '%PDF-carol'), '', ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
 
 		$report = $this->sync([$this->document(5, self::ACCOUNT)]);
 
@@ -1462,7 +1462,7 @@ final class PerUserOwnershipTest extends TestCase {
 
 		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
 
-		self::assertSame([[], 77], [$this->paperless->ownerChanges, $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['known_id'] ?? null]);
+		self::assertSame([[], 77], [$this->paperless->ownerChanges, $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['known_id'] ?? null]);
 		self::assertContains('[paperless] EXPORT P77: ' . $this->path(77), $report->actions);
 	}
 
@@ -1492,10 +1492,10 @@ final class PerUserOwnershipTest extends TestCase {
 	 * one without a document leave the records after them to be settled in the same run.
 	 */
 	public function testEachRecordIsSettledOnItsOwn(): void {
-		$this->state->saveUpload('bob', hash('sha256', '%PDF-old'), ['created_at' => TestClock::START - 31 * 86400, 'last_attempt_at' => TestClock::START - 31 * 86400]);
-		$this->state->saveUpload('carol', hash('sha256', '%PDF-carol'), ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
-		$this->state->saveUpload('bob', hash('sha256', '%PDF-bob'), ['task_id' => 'task-8', 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
-		$this->state->saveUpload('bob', hash('sha256', '%PDF-gone'), ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-old'), '', ['created_at' => TestClock::START - 31 * 86400, 'last_attempt_at' => TestClock::START - 31 * 86400]);
+		$this->state->saveUpload('carol', hash('sha256', '%PDF-carol'), '', ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-bob'), '', ['task_id' => 'task-8', 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-gone'), '', ['created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
 		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
 		$this->sync([]);
 		unset($this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf']);
@@ -1523,11 +1523,11 @@ final class PerUserOwnershipTest extends TestCase {
 
 		$this->service->run(true);
 
-		self::assertSame('task-1', $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['task_id'] ?? null);
+		self::assertSame('task-1', $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['task_id'] ?? null);
 
 		$this->sync([]);
 
-		self::assertSame('', $this->state->findUpload('alice', hash('sha256', '%PDF-alice'))['task_id'] ?? null);
+		self::assertSame('', $this->state->findUploads('alice', hash('sha256', '%PDF-alice'))[0]['task_id'] ?? null);
 	}
 
 	/** Paperless may give the owner of a document as a string of digits: the document of the account gets its owner all the same. */
@@ -1543,14 +1543,263 @@ final class PerUserOwnershipTest extends TestCase {
 
 	/** The report names the uploads of each user once, since the first of them. */
 	public function testTheReportNamesEachUserWithTheirFirstUpload(): void {
-		$this->state->saveUpload('alice', hash('sha256', '%PDF-later'), ['task_id' => 'task-8', 'created_at' => TestClock::START + 60, 'last_attempt_at' => TestClock::START + 60]);
-		$this->state->saveUpload('alice', hash('sha256', '%PDF-first'), ['task_id' => 'task-9', 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
-		$this->state->saveUpload('bob', hash('sha256', '%PDF-bob'), ['task_id' => 'task-7', 'created_at' => TestClock::START + 120, 'last_attempt_at' => TestClock::START + 120]);
+		$this->state->saveUpload('alice', hash('sha256', '%PDF-later'), '', ['task_id' => 'task-8', 'created_at' => TestClock::START + 60, 'last_attempt_at' => TestClock::START + 60]);
+		$this->state->saveUpload('alice', hash('sha256', '%PDF-first'), '', ['task_id' => 'task-9', 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-bob'), '', ['task_id' => 'task-7', 'created_at' => TestClock::START + 120, 'last_attempt_at' => TestClock::START + 120]);
 		$this->clock->advance(300);
 
 		$report = $this->sync([]);
 
 		self::assertContains(['type' => SyncReport::TYPE_UPLOADS_WAITING, 'values' => ['uploads' => 'alice (2026-08-28 10:00 UTC), bob (2026-08-28 10:02 UTC)', 'count' => 2]], $report->entries);
+	}
+
+	/**
+	 * The second task of a further upload of the same content: Paperless-ngx 2.x refuses it as a
+	 * duplicate of the first upload's document, 3.x creates a second document.
+	 *
+	 * @return array<string, array{array<string, int|string|null>, list<int>}>
+	 */
+	public static function secondTasks(): array {
+		return [
+			'Paperless-ngx 2.x refuses the second upload as a duplicate' => [['status' => 'FAILURE', 'message' => 'scan.pdf: Not consuming scan.pdf: It is a duplicate of Strom August (#77).'], [77]],
+			'Paperless-ngx 3.x creates a second document' => [['status' => 'SUCCESS', 'message' => '', 'documentId' => 78], [77, 78]],
+		];
+	}
+
+	/**
+	 * Paperless still queues the task of alice's upload a day later, so her file moves to the error
+	 * folder; she moves it back, and it goes up again before Paperless gets to the first task. The
+	 * record follows both tasks: each document that they create gets her as its owner. On 2.x, the
+	 * run that sees both tasks ended judges the second as a duplicate while the account still owns
+	 * the first one's document, so the moved-back file goes to the error folder again, and the same
+	 * run gives her the document.
+	 *
+	 * @param array<string, int|string|null> $second
+	 * @param list<int> $documents
+	 */
+	#[DataProvider('secondTasks')]
+	public function testAFileMovedBackWhilePaperlessStillQueuesItsFirstTaskGetsTheDocumentsOfBothTasks(array $second, array $documents): void {
+		$actions = $this->moveBackWhileTheFirstTaskWaits();
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['task-2'] = $second;
+		$this->paperless->originals[hash('sha256', '%PDF-alice')] = $documents[count($documents) - 1];
+		$this->clock->advance(300);
+
+		$actions = [...$actions, ...$this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), $documents))->actions];
+
+		$this->assertTheDocumentsAreAlices($documents, $actions);
+		self::assertSame([], $this->state->allUploads(), 'Both tasks ended, and so did the record.');
+		if (count($documents) === 1) {
+			self::assertArrayHasKey('Dokumente/Paperless/Fehler/scan (2).pdf', $this->filesOf('alice'), 'On 2.x the moved-back file ends in the error folder as a duplicate, beside the note of its first stay.');
+		} else {
+			self::assertArrayNotHasKey(self::INBOX . '/scan.pdf', $this->filesOf('alice'));
+			self::assertArrayNotHasKey('Dokumente/Paperless/Fehler/scan (2).pdf', $this->filesOf('alice'));
+		}
+	}
+
+	/**
+	 * Paperless still queues the second task too a day after the moved-back file went up, so that
+	 * file moves to the error folder as well; then the worker creates the document of the first
+	 * task, and that of the second in the same run or a run later. The record follows both tasks
+	 * until each has ended.
+	 *
+	 * @return array<string, array{array<string, int|string|null>, list<int>, bool}>
+	 */
+	public static function lateSecondTasks(): array {
+		[$duplicate, $second] = array_values(array_map(static fn (array $case): array => $case[0], self::secondTasks()));
+
+		return [
+			'3.x, both tasks end between the same two runs' => [$second, [77, 78], true],
+			'3.x, the second task ends a run after the first' => [$second, [77, 78], false],
+			'2.x, the second task fails as a duplicate a run after the first' => [$duplicate, [77], false],
+		];
+	}
+
+	/**
+	 * @param array<string, int|string|null> $second
+	 * @param list<int> $documents
+	 */
+	#[DataProvider('lateSecondTasks')]
+	public function testARecordFollowsTheSecondTaskWhilePaperlessStillQueuesIt(array $second, array $documents, bool $sameRun): void {
+		$sha256 = hash('sha256', '%PDF-alice');
+		$actions = $this->moveBackWhileTheFirstTaskWaits();
+		$this->clock->advance(86400);
+		$actions = [...$actions, ...$this->sync([])->actions];
+		self::assertArrayHasKey('Dokumente/Paperless/Fehler/scan (2).pdf', $this->filesOf('alice'), 'The moved-back file ended as well, beside the note of its first stay.');
+		self::assertSame(['task-1', 'task-2'], $this->tasksOfAlicesRecords());
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->originals[$sha256] = 77;
+		if ($sameRun) {
+			$this->paperless->tasks['task-2'] = $second;
+			$this->paperless->originals[$sha256] = 78;
+		}
+		$this->clock->advance(300);
+		$actions = [...$actions, ...$this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), $sameRun ? $documents : [77]))->actions];
+		if (!$sameRun) {
+			self::assertSame(['task-2'], $this->tasksOfAlicesRecords(), 'The record still follows the second task.');
+			$this->paperless->tasks['task-2'] = $second;
+			$this->paperless->originals[$sha256] = $documents[count($documents) - 1];
+			$this->clock->advance(300);
+			$actions = [...$actions, ...$this->sync(array_map(fn (int $id): array => $this->document($id, $this->ownerOf($id)), $documents))->actions];
+		}
+		$this->clock->advance(7 * 86400);
+
+		$actions = [...$actions, ...$this->sync(array_map(fn (int $id): array => $this->document($id, $this->ownerOf($id)), $documents))->actions];
+
+		$this->assertTheDocumentsAreAlices($documents, $actions);
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/**
+	 * Paperless had not finished the task of a file that alice sent a day after the upload, so the
+	 * send ended; she sends the file again an hour later, before Paperless gets to the first task.
+	 * The record follows both tasks, on both lines of Paperless.
+	 *
+	 * @param array<string, int|string|null> $second
+	 * @param list<int> $documents
+	 */
+	#[DataProvider('secondTasks')]
+	public function testAFileSentAgainWhilePaperlessStillQueuesItsFirstTaskGetsTheDocumentsOfBothTasks(array $second, array $documents): void {
+		$send = $this->sendService();
+		$this->queueSend('Scans/receipt.pdf', '%PDF-alice');
+		$send->process();
+		$this->clock->advance(86400);
+		$send->process();
+		self::assertSame([], $this->state->allSends(), 'The send ended a day after the upload.');
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->clock->advance(3600);
+		$this->queueSend('Scans/receipt.pdf', '%PDF-alice');
+		$send->process();
+		self::assertSame(['receipt.pdf', 'receipt.pdf'], $this->paperless->uploadAttempts);
+		self::assertSame(['task-1', 'task-2'], $this->tasksOfAlicesRecords());
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['task-2'] = $second;
+		$this->paperless->originals[hash('sha256', '%PDF-alice')] = $documents[count($documents) - 1];
+		$this->clock->advance(300);
+		$send->process();
+
+		$actions = $this->sync(array_map(fn (int $id): array => $this->document($id, $this->ownerOf($id)), $documents))->actions;
+
+		$this->assertTheDocumentsAreAlices($documents, $actions);
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/**
+	 * Alice's file waits in the error folder for its first task; she moves it back, and the answer
+	 * of the second upload never comes. The record follows the first task and the content: the
+	 * document of the first task gets her as its owner, with no note of a document that several
+	 * users' uploads found.
+	 */
+	public function testAFurtherUploadWithoutAnAnswerWhilePaperlessStillQueuesTheFirstTaskGivesTheDocumentItsOwner(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->clock->advance(86400);
+		$this->sync([]);
+		unset($this->storage->filesOfOthers['alice']['Dokumente/Paperless/Fehler/scan.pdf']);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->paperless->uploadFailures['scan.pdf'] = new RuntimeException('Paperless did not answer in time');
+		$this->clock->advance(3600);
+		$this->sync([]);
+		$this->paperless->uploadFailures = [];
+		self::assertSame(['task-1', ''], $this->tasksOfAlicesRecords());
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->originals[hash('sha256', '%PDF-alice')] = 77;
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
+
+		$this->assertTheDocumentIsAlices($report);
+		self::assertSame([], array_filter($this->errorsOf($report, 'alice'), static fn (string $error): bool => str_contains($error, 'more than one user')));
+	}
+
+	/**
+	 * Paperless no longer lists the first task of a record while the record already follows the
+	 * content of a further upload whose answer never came: the task ends, and the record that
+	 * follows the content goes on alone.
+	 */
+	public function testALostTaskLeavesTheContentToTheRecordThatFollowsIt(): void {
+		$sha256 = hash('sha256', '%PDF-alice');
+		$record = ['source' => 'inbox', 'path' => self::INBOX . '/scan.pdf', 'md5' => md5('%PDF-alice'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START];
+		$this->state->saveUpload('alice', $sha256, 'task-1', $record);
+		$this->state->saveUpload('alice', $sha256, '', $record);
+		$this->paperless->tasks['task-1'] = ['status' => 'PENDING', 'message' => '', 'listed' => false];
+		$this->clock->advance(300);
+
+		$this->sync([]);
+
+		self::assertSame([''], $this->tasksOfAlicesRecords());
+		$this->paperless->originals[$sha256] = 77;
+		$this->clock->advance(300);
+
+		$this->assertTheDocumentIsAlices($this->sync([$this->document(77, self::ACCOUNT)]));
+	}
+
+	/**
+	 * Neither task of two uploads of one content created a document within 30 days: both records
+	 * end in the same run, the report says it once, and nothing stays held.
+	 */
+	public function testTheRecordsOfTheTasksOfOneContentEndTogetherAfter30Days(): void {
+		$sha256 = hash('sha256', '%PDF-alice');
+		$record = ['source' => 'inbox', 'path' => self::INBOX . '/scan.pdf', 'md5' => md5('%PDF-alice'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START];
+		$this->state->saveUpload('alice', $sha256, 'task-1', $record);
+		$this->state->saveUpload('alice', $sha256, 'task-2', ['last_attempt_at' => TestClock::START + 86400] + $record);
+		$this->clock->advance(30 * 86400);
+
+		$report = $this->sync([$this->document(5, self::ACCOUNT)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it'], $this->errorsOf($report, 'alice'));
+		self::assertSame([], $this->state->allUploads());
+		self::assertContains('[paperless] EXPORT P5: ' . $this->path(5), $report->actions);
+	}
+
+	/**
+	 * Alice's file goes up, Paperless still queues its task a day later, so the file moves to the
+	 * error folder; she moves it back, and it goes up again an hour later with a task of its own.
+	 *
+	 * @return list<string> the actions of the runs
+	 */
+	private function moveBackWhileTheFirstTaskWaits(): array {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$actions = $this->sync([])->actions;
+		$this->clock->advance(86400);
+		$actions = [...$actions, ...$this->sync([])->actions];
+		self::assertArrayHasKey('Dokumente/Paperless/Fehler/scan.pdf', $this->filesOf('alice'));
+		unset($this->storage->filesOfOthers['alice']['Dokumente/Paperless/Fehler/scan.pdf']);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		// The double names a task after the number of the names that it got, so the second upload gets one of its own.
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->clock->advance(3600);
+		$actions = [...$actions, ...$this->sync([])->actions];
+		self::assertSame(['scan.pdf', 'scan.pdf'], $this->paperless->uploadAttempts);
+		self::assertSame(['task-1', 'task-2'], $this->tasksOfAlicesRecords(), 'The record still follows the first task.');
+
+		return $actions;
+	}
+
+	/** @return list<string> the tasks that alice's records of %PDF-alice follow, '' for the content alone */
+	private function tasksOfAlicesRecords(): array {
+		return array_map(static fn (array $record): string => (string)($record['task_id'] ?? ''), $this->state->findUploads('alice', hash('sha256', '%PDF-alice')));
+	}
+
+	/**
+	 * The documents got alice as their owner, and only her archive has them: no run exported them
+	 * to the target user.
+	 *
+	 * @param list<int> $documents
+	 * @param list<string> $actions the actions of every run
+	 */
+	private function assertTheDocumentsAreAlices(array $documents, array $actions): void {
+		foreach ($documents as $id) {
+			self::assertContains([$id, self::ALICE], $this->paperless->ownerChanges);
+			self::assertContains("[alice] EXPORT P{$id}: " . $this->path($id), $actions);
+			self::assertNotContains("[paperless] EXPORT P{$id}: " . $this->path($id), $actions);
+			self::assertArrayNotHasKey($this->path($id), $this->storage->files, 'The archive of the target user never gets it.');
+		}
+	}
+
+	/** The owner of a document as Paperless has it now: alice once a run gave it to her, else the account. */
+	private function ownerOf(int $id): int {
+		return in_array([$id, self::ALICE], $this->paperless->ownerChanges, true) ? self::ALICE : self::ACCOUNT;
 	}
 
 	/** The upload whose answer got lost, of alice's file scan.pdf with the content %PDF-alice: Paperless may have it. */
