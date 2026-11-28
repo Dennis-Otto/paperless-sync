@@ -679,8 +679,9 @@ class Handler(BaseHTTPRequestHandler):
                     "media_filename": f"0000123_v{VERSION_ID}.txt",
                     "archive_media_filename": None,
                 })
-        elif match := re.fullmatch(r"/api/documents/(123|124|5\d\d)/(download|metadata)/", parsed.path):
-            # P123, P124, and the documents of the uploads, which the scenario per-user lists.
+        elif match := re.fullmatch(r"/api/documents/(123|124|5\d\d|15\d\d)/(download|metadata)/", parsed.path):
+            # P123, P124, the documents of the uploads and those of the parts of a split upload,
+            # which the scenario per-user lists.
             data = document_content(int(match.group(1)))
             if match.group(2) == "download":
                 with LOCK:
