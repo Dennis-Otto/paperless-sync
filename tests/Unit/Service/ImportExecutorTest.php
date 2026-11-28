@@ -981,6 +981,31 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame([], $this->report->errorMessages);
 	}
 
+	/**
+	 * An upload that Paperless split by its barcodes names no document: the record of the upload
+	 * gives each part its owner and reports the split with its parts, so the report names neither
+	 * an error nor a second success of the file.
+	 */
+	public function testAnUploadThatPaperlessSplitLeavesTheOwnersToItsRecord(): void {
+		$this->arrange(false, [], 5);
+
+		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, null, true, false, true));
+
+		self::assertSame([[], []], [$this->paperless->ownerChanges, $this->report->errorMessages]);
+		self::assertSame(1, $this->report->importsSucceeded);
+		self::assertSame([], array_values(array_filter($this->report->actions, static fn (string $action): bool => str_contains($action, 'IMPORT SUCCESS'))));
+	}
+
+	/** In single ownership, an upload that Paperless split by its barcodes has no record, so the executor reports its success. */
+	public function testAnUploadThatPaperlessSplitInSingleOwnershipReportsItsSuccess(): void {
+		$this->arrange(false);
+
+		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, null, true, false, true));
+
+		self::assertContains('IMPORT SUCCESS: ' . self::FILE, $this->report->actions);
+		self::assertSame(1, $this->report->importsSucceeded);
+	}
+
 	#[DataProvider('documentsOfOthers')]
 	public function testOnlyTheDocumentOfTheUploadGetsAnOwner(ImportSucceeded $action): void {
 		$this->arrange(false, [], 5);

@@ -2290,6 +2290,14 @@ scenario_per_user() {
 	assert_trashed e2e-owner 'owner-letter.pdf' "${TMP_DIR}/trash-before-per-user-sent.txt"
 	SENT_DOCUMENT="$(json_value ownerChanges 0 document < "${TMP_DIR}/mock-owner-changes.json")"
 	assert_json per-user-sent "${TMP_DIR}/per-user-sent.json" "${SENT_DOCUMENT}"
+	# Paperless splits an upload of e2e-owner by its barcodes: the task of the upload names no
+	# document, and the tasks of its two parts create one each, which gets e2e-owner as its owner
+	# and reaches the archive of e2e-owner alone.
+	dav_upload e2e-owner 'Documents/Paperless/Inbox/letters.pdf' '%PDF-1.4 Synthetic letters of e2e-owner'
+	sync_run false "${TMP_DIR}/per-user-split-upload.json"
+	control /control/task-of/letters.pdf/split >/dev/null
+	sync_run false "${TMP_DIR}/per-user-split.json"
+	assert_json per-user-split "${TMP_DIR}/per-user-split.json"
 	# Paperless-ngx 2.x knows a document only by the MD5 of its original. A copy of P124 in the
 	# inbox of e2e-other, whose document it is, ends as imported as P124 once the original of P124
 	# has the SHA-256 of the file; the same copy in the inbox of e2e-owner, for whom P124 is the

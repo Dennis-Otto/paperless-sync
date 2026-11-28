@@ -21,6 +21,7 @@ use OCA\PaperlessSync\Service\PathTemplateService;
 use OCA\PaperlessSync\Service\SendService;
 use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\Service\SyncService;
+use OCA\PaperlessSync\Service\UploadSettlement;
 use OCA\PaperlessSync\Service\UserTimeZones;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\RecordedActivities;
@@ -1782,6 +1783,305 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it'], $this->errorsOf($report, 'alice'));
 		self::assertSame([], $this->state->allUploads());
 		self::assertContains('[paperless] EXPORT P5: ' . $this->path(5), $report->actions);
+	}
+
+	/**
+	 * The names of a file that Paperless splits by its barcodes, and of its parts: Paperless names
+	 * them after the stem of the name as it cleaned it, which the client reads from the task.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function namesOfSplitUploads(): array {
+		return [
+			'a name that Paperless keeps' => ['scan.pdf', 'scan'],
+			'a name that Paperless cleans' => ['Scan: August?.pdf', 'Scan August'],
+		];
+	}
+
+	/**
+	 * Paperless splits alice's upload by its barcodes: the task of the upload names no document, and
+	 * the tasks of its parts create 77 and 78, one in the run after the split and one a run later,
+	 * while a third fails. Each part's document gets alice as its owner, her report says that
+	 * Paperless split the upload, the record of the upload follows the tasks of the parts until each
+	 * has ended, and the target user's archive never gets a part.
+	 */
+	#[DataProvider('namesOfSplitUploads')]
+	public function testEachPartOfAnUploadThatPaperlessSplitsByBarcodesGetsItsOwner(string $name, string $stem): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$name}"] = '%PDF-alice';
+		$actions = $this->sync([])->actions;
+		$this->splitIntoParts('task-1', $stem, 3);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 77 created', 'documentId' => 77];
+		$this->paperless->tasks['part-2'] = ['status' => 'FAILURE', 'message' => "{$stem}_document_2.pdf: Not consuming {$stem}_document_2.pdf: It is a duplicate of Strom August (#5)."];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+		$actions = [...$actions, ...$report->actions];
+
+		self::assertContains('[alice] IMPORT SUCCESS: ' . self::INBOX . "/{$name}: split by its barcodes into 3 documents", $report->actions);
+		self::assertContains(['type' => 'import-success', 'path' => self::INBOX . "/{$name}", 'values' => ['parts' => 3], 'user' => 'alice'], $report->entries);
+		self::assertSame(['part-1'], $this->tasksOfAlicesRecords(), 'The record follows the part that Paperless still works on.');
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[paperless] EXPORT P78: ' . $this->path(78), $report->actions, 'The account\'s documents stay where they are while a part may still create its document.');
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 78 created', 'documentId' => 78];
+		$this->clock->advance(300);
+
+		$actions = [...$actions, ...$this->sync([$this->document(77, self::ALICE), $this->document(78, self::ACCOUNT)])->actions];
+		$this->clock->advance(86400);
+		$actions = [...$actions, ...$this->sync([$this->document(77, self::ALICE), $this->document(78, self::ALICE)])->actions];
+
+		$this->assertTheDocumentsAreAlices([77, 78], $actions);
+		self::assertSame([], $this->state->allUploads());
+		self::assertSame(['task-1'], $this->paperless->partsAsked, 'The app looks for the parts once, and the tasks of the parts, which named their documents, ask nothing more.');
+		self::assertNotContains('[alice] IMPORT SUCCESS: ' . self::INBOX . "/{$name}", $actions, 'The report names the success of the file once, with its parts.');
+	}
+
+	/**
+	 * A record of bob already follows a task among the parts that Paperless lists for alice's split
+	 * upload of the same name, as the part of his earlier upload: alice's parts can't be told apart
+	 * from his, so they get no owner and stay held, while bob's record gives his part its owner.
+	 */
+	public function testPartsAmongWhichARecordOfAnotherUploadFollowsOneGetNoOwner(): void {
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-bob'), 'part-1', ['source' => 'inbox', 'path' => self::INBOX . '/scan.pdf', 'md5' => md5('%PDF-bob'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+
+		self::assertSame([[78, self::BOB]], $this->paperless->ownerChanges);
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless split the upload by its barcodes, and its parts scan_document_0.pdf, scan_document_1.pdf can\'t be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner'], $this->errorsOf($report, 'alice'));
+		self::assertSame(['task-1'], $this->tasksOfAlicesRecords());
+		self::assertNotContains('[paperless] EXPORT P77: ' . $this->path(77), $report->actions);
+	}
+
+	/**
+	 * A record of alice's own content already follows a task of the parts of her split upload, as
+	 * after a run that stopped while it handed the upload over: the parts are still hers, and each
+	 * part's document gets her as its owner.
+	 */
+	public function testPartsOfWhichTheUploadsOwnContentAlreadyFollowsOneGetTheirOwner(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->state->saveUpload('alice', hash('sha256', '%PDF-alice'), 'part-0', ['source' => 'inbox', 'path' => self::INBOX . '/scan.pdf', 'md5' => md5('%PDF-alice'), 'created_at' => TestClock::START, 'last_attempt_at' => TestClock::START]);
+		$this->splitIntoParts('task-1', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+
+		$this->assertTheDocumentsAreAlices([77, 78], $report->actions);
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/** Paperless splits a file that alice sent to Paperless from Files: each part's document gets her as its owner. */
+	public function testEachPartOfASentFileThatPaperlessSplitsByBarcodesGetsItsOwner(): void {
+		$this->queueSend('Scans/receipt.pdf', '%PDF-alice');
+		$this->sendService()->process();
+		$this->splitIntoParts('task-1', 'receipt', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+
+		$this->assertTheDocumentsAreAlices([77, 78], $report->actions);
+		self::assertContains('[alice] IMPORT SUCCESS: Scans/receipt.pdf: split by its barcodes into 2 documents', $report->actions);
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/** An upload that Paperless doesn't split asks nothing more of Paperless than its task. */
+	public function testAnUploadThatPaperlessDoesNotSplitAsksForNoParts(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 77 created', 'documentId' => 77];
+		$this->clock->advance(300);
+
+		$this->assertTheDocumentIsAlices($this->sync([$this->document(77, self::ACCOUNT)]));
+		self::assertSame([], $this->paperless->partsAsked);
+	}
+
+	/**
+	 * The tasks of the parts that the app can't tie to one upload: two users' uploads of the same
+	 * name that Paperless split at the same time, or parts of another upload of that name among
+	 * the parts of alice's.
+	 *
+	 * @return array<string, array{\Closure(self): void, list<string>}>
+	 */
+	public static function partsThatCantBeToldApart(): array {
+		return [
+			'two users\' uploads of the same name' => [static function (self $test): void {
+				// The double names a task after the number of the names that it got, so bob's upload gets one of its own.
+				$test->paperless->uploads['another-upload.pdf'] = '';
+				$test->storage->filesOfOthers['bob'][self::INBOX . '/scan.pdf'] = '%PDF-bob';
+				$test->sync([]);
+				$test->splitIntoParts('task-1', 'scan', 2);
+				$test->paperless->tasks['task-2'] = ['status' => 'SUCCESS', 'message' => UploadSettlement::SPLIT];
+				$test->paperless->parts['task-2'] = $test->paperless->parts['task-1'];
+			}, ['alice', 'bob']],
+			'parts of another upload of the same name' => [static function (self $test): void {
+				$test->splitIntoParts('task-1', 'scan', 2);
+				$test->paperless->parts['task-1'][] = ['taskId' => 'other-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0];
+				usort($test->paperless->parts['task-1'], static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
+			}, ['alice']],
+		];
+	}
+
+	/**
+	 * Parts that the app can't tie to one upload get no owner: the documents of the account stay
+	 * where they are, and the report of each user names the parts, until someone in Paperless gives
+	 * them their owner, which ends the records.
+	 *
+	 * @param \Closure(self): void $arrange
+	 * @param list<string> $users
+	 */
+	#[DataProvider('partsThatCantBeToldApart')]
+	public function testPartsThatCantBeToldApartGetNoOwnerAndStayHeld(\Closure $arrange, array $users): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$arrange($this);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		// The part of the other upload failed, as a duplicate, so it has no document to wait for.
+		$this->paperless->tasks['other-0'] = ['status' => 'FAILURE', 'message' => 'scan_document_0.pdf: Not consuming scan_document_0.pdf: It is a duplicate of Strom August (#5).'];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(5, self::ACCOUNT), $this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT), $this->document(79, self::ACCOUNT)]);
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([], array_values(array_filter($report->actions, static fn (string $action): bool => str_contains($action, 'EXPORT'))), 'The documents of the account stay where they are.');
+		foreach ($users as $user) {
+			self::assertCount(1, array_filter($this->errorsOf($report, $user), static fn (string $error): bool => str_starts_with($error, 'Import ' . self::INBOX . '/scan.pdf: Paperless split the upload by its barcodes, and its parts scan_document_0.pdf, ') && str_ends_with($error, ' can\'t be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner')), "The report of {$user} names the parts.");
+		}
+		self::assertSame(['task-1'], $this->tasksOfAlicesRecords());
+		$this->clock->advance(86400);
+
+		// A day later, the documents of the account still stay where they are.
+		self::assertNotContains('[paperless] EXPORT P77: ' . $this->path(77), $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT), $this->document(79, self::ACCOUNT)])->actions);
+		$this->clock->advance(300);
+
+		// Someone in Paperless gives every part its owner: the records end, and nothing waits any more.
+		$report = $this->sync([$this->document(5, self::ACCOUNT), $this->document(77, self::ALICE), $this->document(78, self::BOB), $this->document(79, self::DAVE)]);
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([], $this->state->allUploads());
+		self::assertSame([], [...$this->errorsOf($report, 'alice'), ...$this->errorsOf($report, 'bob')]);
+		self::assertContains('[paperless] EXPORT P5: ' . $this->path(5), $report->actions);
+		self::assertContains('[alice] EXPORT P77: ' . $this->path(77), $report->actions);
+	}
+
+	/**
+	 * Paperless split alice's upload, but lists no task of its parts: the record holds the
+	 * documents of the account and says so, up to 30 days after the upload; after that, a document
+	 * of the account goes to the target user again.
+	 */
+	public function testASplitUploadWithoutTheTasksOfItsPartsHoldsTheDocumentsOfTheAccountFor30Days(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => UploadSettlement::SPLIT];
+		$this->clock->advance(86400);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload'], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[paperless] EXPORT P77: ' . $this->path(77), $report->actions);
+		$this->clock->advance(29 * 86400);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it'], $this->errorsOf($report, 'alice'));
+		self::assertContains('[paperless] EXPORT P77: ' . $this->path(77), $report->actions);
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/**
+	 * The task of a part that Paperless never finishes: its record holds the documents of the
+	 * account up to 30 days after the upload, and then ends, so that nothing is held for good.
+	 */
+	public function testTheRecordOfAPartEnds30DaysAfterTheUpload(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 1);
+		$this->clock->advance(300);
+		$this->sync([]);
+		self::assertSame(['part-0'], $this->tasksOfAlicesRecords());
+		$this->clock->advance(29 * 86400);
+
+		self::assertNotContains('[paperless] EXPORT P77: ' . $this->path(77), $this->sync([$this->document(77, self::ACCOUNT)])->actions);
+		$this->clock->advance(86400);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
+
+		self::assertContains('[paperless] EXPORT P77: ' . $this->path(77), $report->actions);
+		self::assertSame([], $this->state->allUploads());
+	}
+
+	/** Paperless can't list its tasks: the record of the split upload stays, and the run holds the documents of the account and says why. */
+	public function testASplitUploadWaitsWhilePaperlessCantListItsTasks(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 1);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->partsException = new RuntimeException('Paperless answered with HTTP 500');
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(5, self::ACCOUNT), $this->document(77, self::ACCOUNT)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless answered with HTTP 500'], $this->errorsOf($report, 'alice'));
+		self::assertSame([], array_values(array_filter($report->actions, static fn (string $action): bool => str_contains($action, 'EXPORT'))));
+		self::assertSame(['task-1'], $this->tasksOfAlicesRecords());
+		$this->paperless->partsException = null;
+		$this->clock->advance(300);
+
+		$this->assertTheDocumentIsAlices($this->sync([$this->document(5, self::ACCOUNT), $this->document(77, self::ACCOUNT)]));
+	}
+
+	/**
+	 * Parts that the app can't tie to one upload, of which Paperless can't name a task or the owner
+	 * of a document: the records stay, and the run holds the documents of the account and says why.
+	 */
+	public function testPartsThatCantBeToldApartWaitWhilePaperlessCantAnswer(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 1);
+		$this->paperless->parts['task-1'][] = ['taskId' => 'other-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0];
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->documentException = new RuntimeException('Paperless answered with HTTP 500');
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(5, self::ACCOUNT)]);
+
+		self::assertSame(['Import ' . self::INBOX . '/scan.pdf: Paperless answered with HTTP 500'], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[paperless] EXPORT P5: ' . $this->path(5), $report->actions);
+		self::assertSame(['task-1'], $this->tasksOfAlicesRecords());
+	}
+
+	/** A dry-run shows each part's document with alice and changes nothing in Paperless or in the records. */
+	public function testADryRunShowsThePartsOfASplitUploadWithTheirUser(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		unset($this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf']);
+		$this->paperless->documents = [$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)];
+		$this->paperless->contents = [77 => '%PDF-content', 78 => '%PDF-content'];
+
+		$report = $this->service->run(true);
+
+		self::assertContains('[alice] EXPORT P77: ' . $this->path(77), $report->actions);
+		self::assertContains('[alice] EXPORT P78: ' . $this->path(78), $report->actions);
+		self::assertSame([[], ['task-1']], [$this->paperless->ownerChanges, $this->tasksOfAlicesRecords()]);
+	}
+
+	/** Paperless ends the task of the upload with the split by barcodes, and lists the tasks part-0, part-1 … of its parts. */
+	private function splitIntoParts(string $taskId, string $stem, int $count): void {
+		$this->paperless->tasks[$taskId] = ['status' => 'SUCCESS', 'message' => UploadSettlement::SPLIT];
+		$this->paperless->parts[$taskId] = array_map(static fn (int $part): array => ['taskId' => "part-{$part}", 'fileName' => "{$stem}_document_{$part}.pdf", 'part' => $part], range(0, $count - 1));
 	}
 
 	/**

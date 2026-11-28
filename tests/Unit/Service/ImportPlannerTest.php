@@ -152,6 +152,14 @@ final class ImportPlannerTest extends TestCase {
 				['files' => ['a.pdf'], 'imports' => ['a.pdf' => ['status' => 'pending']], 'tasks' => ['task-1' => ['status' => 'SUCCESS', 'message' => '', 'documentId' => 7]]],
 				['succeeded a.pdf as P7'],
 			],
+			'a task that ended with the split of its upload by barcodes, which names no document' => [
+				['files' => ['a.pdf'], 'imports' => ['a.pdf' => ['status' => 'pending']], 'tasks' => ['task-1' => ['status' => 'SUCCESS', 'message' => 'Barcode splitting complete!']]],
+				['succeeded a.pdf, split by barcodes'],
+			],
+			'a task that named its document though its message speaks of a split' => [
+				['files' => ['a.pdf'], 'imports' => ['a.pdf' => ['status' => 'pending']], 'tasks' => ['task-1' => ['status' => 'SUCCESS', 'message' => 'Barcode splitting complete!', 'documentId' => 7]]],
+				['succeeded a.pdf as P7'],
+			],
 			'a task that succeeded for a file that changed since its upload' => [
 				['files' => ['a.pdf'], 'imports' => ['a.pdf' => ['status' => 'pending', 'changed' => true]], 'tasks' => ['task-1' => ['status' => 'SUCCEEDED', 'message' => '']]],
 				['succeeded a.pdf, changed since'],
@@ -643,7 +651,8 @@ final class ImportPlannerTest extends TestCase {
 			$action instanceof ImportSucceeded => 'succeeded ' . self::below($action->context->path)
 				. ($action->sameContent ? '' : ', changed since')
 				. ($action->document !== null ? " as P{$action->document}" : '')
-				. ($action->lostUpload ? ', the lost upload' : ''),
+				. ($action->lostUpload ? ', the lost upload' : '')
+				. ($action->split ? ', split by barcodes' : ''),
 			$action instanceof ImportFailed => 'failed ' . self::below($action->context->path) . ' -> '
 				. substr($action->destination, strlen('Dokumente/Paperless/')) . ": {$action->reason}"
 				. ($action->unfinished !== '' ? " ({$action->unfinished})" : '')

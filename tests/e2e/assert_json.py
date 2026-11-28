@@ -838,6 +838,15 @@ elif mode in ("per-user", "per-user-sent"):
     for entry in payload["entries"]:
         if entry["type"] == "remove-reassigned" and entry.get("user") != "sync-target":
             raise AssertionError(f"{mode}: a copy left the archive of another user than the target user: {entry!r}")
+elif mode == "per-user-split":
+    # Paperless split the upload of e2e-owner by its barcodes: the report says so, and the document
+    # of each of the two parts became that of e2e-owner and went into their archive alone.
+    split = [entry for entry in payload.get("entries", []) if entry.get("type") == "import-success" and (entry.get("values") or {}).get("parts") == 2]
+    if payload.get("errors") != 0 or [(entry.get("user"), entry.get("path")) for entry in split] != [("e2e-owner", "Documents/Paperless/Inbox/letters.pdf")]:
+        raise AssertionError(f"{mode}: the report doesn't say that Paperless split the upload of e2e-owner: {payload!r}")
+    exports = sorted((entry.get("user"), entry.get("document")) for entry in payload["entries"] if entry["type"] == "export")
+    if len(exports) != 2 or any(user != "e2e-owner" or document <= 500 for user, document in exports):
+        raise AssertionError(f"{mode}: the run exported {exports!r} instead of the two parts to e2e-owner")
 elif mode == "mock-owner-changes":
     # The document of the file of the inbox of e2e-owner became that of e2e-owner in Paperless.
     changes = payload.get("ownerChanges")

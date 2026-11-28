@@ -830,6 +830,12 @@
 		"_The documents of the account of the app stay where they are while an upload of {uploads} may still create its document._::_The documents of the account of the app stay where they are while uploads of {uploads} may still create their documents._": [
 			"De documenten van het account van de app blijven waar ze zijn zolang een upload van {uploads} nog zijn document kan maken.",
 			"De documenten van het account van de app blijven waar ze zijn zolang uploads van {uploads} nog hun documenten kunnen maken."
+		],
+		"Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload": "Import %s: Paperless heeft de upload op zijn barcodes gesplitst, maar toont geen taak van de delen, dus de documenten van het account van de app blijven waar ze zijn tot het dat doet, hooguit 30 dagen na de upload",
+		"Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner": "Import %1$s: Paperless heeft de upload op zijn barcodes gesplitst, en de delen %2$s zijn niet te onderscheiden van die van een andere upload met dezelfde naam, dus ze blijven bij het account van de app tot iemand in Paperless ze hun eigenaar geeft",
+		"_Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it._::_Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it._": [
+			"Paperless heeft het op zijn barcodes gesplitst in %n document, dat zijn eigenaar krijgt zodra Paperless het heeft gemaakt.",
+			"Paperless heeft het op zijn barcodes gesplitst in %n documenten, die elk hun eigenaar krijgen zodra Paperless ze heeft gemaakt."
 		]
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"

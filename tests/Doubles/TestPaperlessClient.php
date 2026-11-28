@@ -52,6 +52,11 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $uploads = [];
 	/** @var array<string, array{status: string, message: string, documentId?: int|null, listed?: bool}> the tasks that Paperless lists, by default pending */
 	public array $tasks = [];
+	/** @var array<string, list<array{taskId: string, fileName: string, part: int}>> the tasks that Paperless lists for the parts of an upload that it split by its barcodes, by the task of the upload, as splitParts() picks them from its list of tasks */
+	public array $parts = [];
+	/** @var list<string> the tasks of the uploads whose parts a run looked for */
+	public array $partsAsked = [];
+	public ?\Throwable $partsException = null;
 	/**
 	 * @var array<string, int|list<int>> the ID of a document by a checksum of its original,
 	 *                                   SHA-256 or MD5, or the IDs of several documents with one
@@ -450,6 +455,15 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 			throw $this->taskException;
 		}
 		return ($this->tasks[$taskId] ?? ['status' => 'PENDING', 'message' => '']) + ['documentId' => null, 'listed' => true];
+	}
+
+	public function splitParts(string $taskId): array {
+		$this->partsAsked[] = $taskId;
+		if ($this->partsException !== null) {
+			throw $this->partsException;
+		}
+
+		return $this->parts[$taskId] ?? [];
 	}
 
 	/** The original of a document, when it has one of its own, or else its archived version. */

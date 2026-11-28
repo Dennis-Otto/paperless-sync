@@ -109,6 +109,7 @@ final class SyncReportTest extends TestCase {
 		$report->upload('Eingang/Steuer/n.pdf', ['scanned', 'Steuer']);
 		$report->uploadSucceeded('Eingang/i.pdf', 456);
 		$report->uploadSucceeded('Eingang/j.pdf', null);
+		$report->uploadSplit('Eingang/o.pdf', 2);
 		$report->uploadFailed('Eingang/k.pdf', 'Fehler/k.pdf', 'Unsupported mime type');
 		$report->uploadRejected('Eingang/l.bin', 'File type not supported');
 		$report->notice(SyncReport::TYPE_EXPORT_STOPPED, 'EXPORT STOPPED: Nextcloud cannot store files in the archive.');
@@ -131,6 +132,7 @@ final class SyncReportTest extends TestCase {
 			'IMPORT: Eingang/Steuer/n.pdf (tags: scanned, Steuer)',
 			'IMPORT SUCCESS: Eingang/i.pdf -> P456',
 			'IMPORT SUCCESS: Eingang/j.pdf',
+			'IMPORT SUCCESS: Eingang/o.pdf: split by its barcodes into 2 documents',
 			'IMPORT ERROR: Eingang/k.pdf -> Fehler/k.pdf',
 			'IMPORT REJECTED: Eingang/l.bin: File type not supported',
 			'EXPORT STOPPED: Nextcloud cannot store files in the archive.',
@@ -153,6 +155,7 @@ final class SyncReportTest extends TestCase {
 			['type' => 'import', 'path' => 'Eingang/Steuer/n.pdf', 'values' => ['tags' => 'scanned, Steuer']],
 			['type' => 'import-success', 'path' => 'Eingang/i.pdf', 'document' => 456],
 			['type' => 'import-success', 'path' => 'Eingang/j.pdf'],
+			['type' => 'import-success', 'path' => 'Eingang/o.pdf', 'values' => ['parts' => 2]],
 			['type' => 'import-error', 'path' => 'Eingang/k.pdf', 'target' => 'Fehler/k.pdf', 'detail' => 'Unsupported mime type'],
 			['type' => 'import-rejected', 'path' => 'Eingang/l.bin', 'detail' => 'File type not supported'],
 			['type' => 'export-stopped'],
