@@ -791,6 +791,67 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		];
 	}
 
+	/**
+	 * Version 9 of the API lists the tasks without pages and filters them neither by the name of
+	 * their file nor by their time, on Paperless-ngx 2.x and on 3.x, so the app reads the tasks of
+	 * consumption that the account may see and picks the parts itself. The account sees its own
+	 * tasks and those without an owner, so the owner of each task still counts: a superuser sees
+	 * every task. A list in pages that holds only some of the tasks fails, so that no part of
+	 * the upload is missed.
+	 */
+	public function splitParts(string $taskId): array {
+		$upload = $this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10])['results'][0] ?? null;
+		$name = self::text($upload['task_file_name'] ?? null);
+		$owner = self::id($upload['owner'] ?? null);
+		$from = self::taskTime($upload['date_created'] ?? null);
+		$to = self::taskTime($upload['date_done'] ?? null);
+		if ($name === '' || $owner === null || $from === null || $to === null) {
+			return [];
+		}
+		$page = $this->requestPage('/api/tasks/', ['task_name' => 'consume_file']);
+		if ($page['count'] > count($page['results'])) {
+			throw new UnexpectedValueException('Paperless listed only some of its tasks.');
+		}
+		$pattern = '/^' . preg_quote(self::stem($name), '/') . '_document_(\d+)\.pdf$/D';
+		$parts = [];
+		foreach ($page['results'] as $task) {
+			$id = self::text($task['task_id'] ?? null);
+			$file = self::text($task['task_file_name'] ?? null);
+			$created = self::taskTime($task['date_created'] ?? null);
+			if ($id === '' || $id === $taskId || self::id($task['owner'] ?? null) !== $owner || $created === null || $created < $from || $created > $to || preg_match($pattern, $file, $match) !== 1) {
+				continue;
+			}
+			$parts[] = ['taskId' => $id, 'fileName' => $file, 'part' => (int)$match[1]];
+		}
+		usort($parts, static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
+
+		return $parts;
+	}
+
+	/**
+	 * The stem of the name of a file as Python's pathlib names it, which Paperless names the parts
+	 * of a split upload after: the name without its last suffix, unless the name starts with its
+	 * only dot or ends with one.
+	 */
+	private static function stem(string $name): string {
+		$dot = strrpos($name, '.');
+
+		return $dot !== false && $dot > 0 && $dot < strlen($name) - 1 ? substr($name, 0, $dot) : $name;
+	}
+
+	/** The time of a task, such as 2026-01-01T00:00:00.000000Z, or null for none or another value. */
+	private static function taskTime(mixed $value): ?\DateTimeImmutable {
+		$text = self::text($value);
+		if ($text === '') {
+			return null;
+		}
+		try {
+			return new \DateTimeImmutable($text);
+		} catch (\Exception) {
+			return null;
+		}
+	}
+
 	public function findDocument(DocumentFingerprint $content): ?DocumentMatch {
 		foreach ([$content->sha256, $content->md5] as $checksum) {
 			$page = $this->requestPage('/api/documents/', ['checksum__iexact' => $checksum, 'fields' => 'id', 'ordering' => '-id', 'page_size' => 1]);

@@ -241,6 +241,14 @@ final class SyncReport implements \JsonSerializable {
 		$this->action("IMPORT SUCCESS: {$path}" . ($document !== null ? " -> P{$document}" : ''), $entry);
 	}
 
+	/**
+	 * A file that Paperless split by its barcodes into $parts documents, of which each gets its
+	 * owner once Paperless has created it, in per-user ownership.
+	 */
+	public function uploadSplit(string $path, int $parts): void {
+		$this->action("IMPORT SUCCESS: {$path}: split by its barcodes into {$parts} documents", ['type' => self::TYPE_UPLOAD_SUCCEEDED, 'path' => $path, 'values' => ['parts' => $parts]]);
+	}
+
 	/** A file of the inbox that Paperless could not import, for $reason, which moves to $destination in the error folder. */
 	public function uploadFailed(string $path, string $destination, string $reason): void {
 		$this->action("IMPORT ERROR: {$path} -> {$destination}", ['type' => self::TYPE_UPLOAD_FAILED, 'path' => $path, 'target' => $destination, 'detail' => $reason]);

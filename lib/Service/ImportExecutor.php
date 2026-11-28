@@ -413,10 +413,15 @@ final class ImportExecutor {
 	 * refuses the owner for a reason that may pass, the upload stays pending, so that the next run
 	 * asks again; a refusal that repeats for good, or one that lasts as long as a task may take,
 	 * ends the import as imported, as the document is in Paperless, with its owner as Paperless has
-	 * it, which the report names as an error of this run alone (#439).
+	 * it, which the report names as an error of this run alone (#439). The parts of an upload that
+	 * Paperless split by its barcodes get their owners from the record of the upload, which
+	 * UploadSettlement settles.
 	 */
 	private function giveOwner(ImportSucceeded $action): void {
 		$path = $action->context->path;
+		if ($action->split) {
+			return;
+		}
 		if ($action->document === null || (!$action->uploaded && !$action->lostUpload)) {
 			$this->report->error(new RunError('Import %s: Paperless did not name the document that the upload created, so its owner stays as Paperless has it', [$path]), null, $path);
 			return;

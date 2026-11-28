@@ -868,6 +868,13 @@
 			"Los documentos de la cuenta de la aplicación se quedan donde están mientras una subida de {uploads} aún pueda crear su documento.",
 			"Los documentos de la cuenta de la aplicación se quedan donde están mientras subidas de {uploads} aún puedan crear sus documentos.",
 			"Los documentos de la cuenta de la aplicación se quedan donde están mientras subidas de {uploads} aún puedan crear sus documentos."
+		],
+		"Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload": "Importación %s: Paperless dividió la subida por sus códigos de barras, pero no lista ninguna tarea de sus partes, así que los documentos de la cuenta de la aplicación se quedan donde están hasta que lo haga, como mucho 30 días después de la subida",
+		"Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner": "Importación %1$s: Paperless dividió la subida por sus códigos de barras, y sus partes %2$s no se pueden distinguir de las de otra subida con el mismo nombre, así que se quedan con la cuenta de la aplicación hasta que alguien en Paperless les asigne su propietario",
+		"_Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it._::_Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it._": [
+			"Paperless lo dividió por sus códigos de barras en %n documento, que recibe su propietario en cuanto Paperless lo haya creado.",
+			"Paperless lo dividió por sus códigos de barras en %n documentos, cada uno de los cuales recibe su propietario en cuanto Paperless lo haya creado.",
+			"Paperless lo dividió por sus códigos de barras en %n documentos, cada uno de los cuales recibe su propietario en cuanto Paperless lo haya creado."
 		]
 	},
 	"pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"

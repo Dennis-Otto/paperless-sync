@@ -1020,6 +1020,13 @@
 					{ names: values.names },
 				)
 			case 'import-success':
+				if (values.parts) {
+					return translatePlural(
+						'Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it.',
+						'Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it.',
+						Number(values.parts) || 0,
+					)
+				}
 				return entry.document
 					? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
 					: translate('Paperless imported it.')

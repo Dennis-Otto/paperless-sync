@@ -29,6 +29,7 @@ use OCA\PaperlessSync\Service\PaperlessOwnerException;
 use OCA\PaperlessSync\Service\PaperlessRequestException;
 use OCA\PaperlessSync\Service\PaperlessUploadException;
 use OCA\PaperlessSync\Service\PaperlessVersionException;
+use OCA\PaperlessSync\Service\UploadSettlement;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\UnsizedStream;
@@ -3252,7 +3253,8 @@ final class PaperlessApiServiceTest extends TestCase {
 	/**
 	 * The tasks of uploads as Paperless lists them for a poll of the app: one that made a document,
 	 * one of a file that Paperless can't read, the second upload of the same file, which Paperless-ngx
-	 * 2.x refuses as a duplicate and 3.x consumes by default, and a task that Paperless doesn't know.
+	 * 2.x refuses as a duplicate and 3.x consumes by default, a task that Paperless doesn't know, and
+	 * one that Paperless split by its barcodes, which names no document.
 	 *
 	 * @return array<string, array{string, string, string, string, bool}>
 	 */
@@ -3269,6 +3271,8 @@ final class PaperlessApiServiceTest extends TestCase {
 			'3.x, failure in version 10' => ['3', 'task-failure.v10', 'FAILURE', $failure, false],
 			'3.x, duplicate' => ['3', 'task-duplicate', 'SUCCESS', 'Success. New document id ', true],
 			'3.x, unknown' => ['3', 'task-unknown', 'PENDING', 'Paperless does not list the task.', false],
+			'2.x, split by barcodes' => ['2', 'task-upload-split', 'SUCCESS', 'Barcode splitting complete!', false],
+			'3.x, split by barcodes' => ['3', 'task-upload-split', 'SUCCESS', 'Barcode splitting complete!', false],
 		];
 	}
 
@@ -3320,6 +3324,147 @@ final class PaperlessApiServiceTest extends TestCase {
 		], $placeholder);
 		self::assertSame('FAILURE', $reason['status']);
 		self::assertStringStartsWith('broken.pdf: Error occurred while consuming document broken.pdf: ', $reason['message']);
+	}
+
+	/**
+	 * Paperless-ngx 2.x and 3.x split an upload by its barcodes: its task ends with "Barcode
+	 * splitting complete!" and no document, and the list of tasks of the account, which has no
+	 * pages in version 9, holds a task for each part, named after the stem of the name of the
+	 * upload as Paperless cleaned it, "split: scan?.pdf" as "split scan.pdf".
+	 */
+	#[DataProvider('paperlessLines')]
+	public function testTheTasksOfPaperlessNameThePartsOfASplitUpload(string $line): void {
+		$upload = self::recordedQuery($line, 'task-upload-split')['task_id'];
+		$parts = self::recording($line, 'task-upload-split-parts')['body'];
+		self::assertIsArray($parts);
+		$ids = [];
+		foreach ($parts as $task) {
+			self::assertIsArray($task);
+			$ids[(string)$task['task_file_name']] = (string)$task['task_id'];
+		}
+		$this->responses[] = self::recorded($line, 'task-upload-split');
+		$this->responses[] = self::recorded($line, 'task-upload-split');
+		$this->responses[] = self::recorded($line, 'task-upload-split-parts');
+
+		$task = $this->service->taskStatus($upload);
+		$found = $this->service->splitParts($upload);
+
+		self::assertSame(['status' => 'SUCCESS', 'message' => 'Barcode splitting complete!', 'documentId' => null, 'listed' => true], $task);
+		self::assertStringContainsString(UploadSettlement::SPLIT, $task['message']);
+		self::assertSame([
+			['taskId' => $ids['split scan_document_0.pdf'], 'fileName' => 'split scan_document_0.pdf', 'part' => 0],
+			['taskId' => $ids['split scan_document_1.pdf'], 'fileName' => 'split scan_document_1.pdf', 'part' => 1],
+		], $found);
+		self::assertSame(self::recordedQuery($line, 'task-upload-split'), self::sentQuery($this->requests[1]));
+		self::assertSame(self::recordedQuery($line, 'task-upload-split-parts'), self::sentQuery($this->requests[2]), 'The contract tests ask Paperless as the app does.');
+	}
+
+	/**
+	 * Of the tasks that the account sees, only those of the owner of the upload's task, with the
+	 * name of a part of its file, that Paperless created while that task ran, are its parts, the
+	 * first part first; the time of each counts with its offset.
+	 */
+	public function testThePartsOfASplitUploadAreTheTasksThatItQueued(): void {
+		$this->responses[] = [200, [self::task('upload', 'a.b (1).pdf', 3, '2026-01-01T10:00:00.000000+02:00', '2026-01-01T10:05:00.000000+02:00')]];
+		$this->responses[] = [200, [
+			self::task('part-1', 'a.b (1)_document_1.pdf', 3, '2026-01-01T08:04:59.999999Z'),
+			self::task('part-0', 'a.b (1)_document_0.pdf', 3, '2026-01-01T10:00:00.000000+02:00'),
+			self::task('upload', 'a.b (1)_document_2.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('earlier', 'a.b (1)_document_0.pdf', 3, '2026-01-01T07:59:59.999999Z'),
+			self::task('later', 'a.b (1)_document_2.pdf', 3, '2026-01-01T08:05:00.000001Z'),
+			self::task('other-owner', 'a.b (1)_document_2.pdf', 4, '2026-01-01T08:01:00Z'),
+			self::task('no-owner', 'a.b (1)_document_2.pdf', null, '2026-01-01T08:01:00Z'),
+			self::task('no-time', 'a.b (1)_document_2.pdf', 3, null),
+			self::task('bad-time', 'a.b (1)_document_2.pdf', 3, 'not a time'),
+			self::task('', 'a.b (1)_document_2.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('another-name', 'aXb (1)_document_2.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('suffix', 'a.b (1)_document_2.pdf.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('no-number', 'a.b (1)_document_.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('upper', 'A.B (1)_document_2.pdf', 3, '2026-01-01T08:01:00Z'),
+			self::task('no-name', null, 3, '2026-01-01T08:01:00Z'),
+		]];
+
+		$parts = $this->service->splitParts('upload');
+
+		self::assertSame([
+			['taskId' => 'part-0', 'fileName' => 'a.b (1)_document_0.pdf', 'part' => 0],
+			['taskId' => 'part-1', 'fileName' => 'a.b (1)_document_1.pdf', 'part' => 1],
+		], $parts);
+		self::assertSame(['task_id' => 'upload', 'page_size' => '10'], self::sentQuery($this->requests[0]));
+		self::assertSame(['task_name' => 'consume_file'], self::sentQuery($this->requests[1]));
+	}
+
+	/**
+	 * The stem of a name as Python names it, which Paperless names the parts after: without the
+	 * last suffix, unless the name starts with its only dot or ends with a dot.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function stemsOfNames(): array {
+		return [
+			'one suffix' => ['scan.pdf', 'scan'],
+			'two suffixes' => ['scan.tar.pdf', 'scan.tar'],
+			'no suffix' => ['scan', 'scan'],
+			'a dot first' => ['.pdf', '.pdf'],
+			'a dot last' => ['scan.', 'scan.'],
+			'a suffix of one letter' => ['scan.p', 'scan'],
+		];
+	}
+
+	#[DataProvider('stemsOfNames')]
+	public function testThePartsOfASplitUploadCarryTheStemOfItsName(string $name, string $stem): void {
+		$this->responses[] = [200, [self::task('upload', $name, 3, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')]];
+		$this->responses[] = [200, [self::task('part-0', "{$stem}_document_0.pdf", 3, '2026-01-01T08:01:00Z')]];
+
+		self::assertSame([['taskId' => 'part-0', 'fileName' => "{$stem}_document_0.pdf", 'part' => 0]], $this->service->splitParts('upload'));
+	}
+
+	/**
+	 * The task of the upload that Paperless doesn't list, that has no name, owner or time, or that
+	 * has not ended: the upload has no parts to follow, and the app reads no further list.
+	 *
+	 * @return array<string, array{list<array<string, mixed>>}>
+	 */
+	public static function uploadsWithoutParts(): array {
+		return [
+			'a task that Paperless doesn\'t list' => [[]],
+			'a task without a name' => [[self::task('upload', null, 3, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')]],
+			'a task without an owner' => [[self::task('upload', 'scan.pdf', null, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')]],
+			'a task without its creation' => [[self::task('upload', 'scan.pdf', 3, null, '2026-01-01T08:05:00Z')]],
+			'a task that has not ended' => [[self::task('upload', 'scan.pdf', 3, '2026-01-01T08:00:00Z', null)]],
+		];
+	}
+
+	/** @param list<array<string, mixed>> $upload */
+	#[DataProvider('uploadsWithoutParts')]
+	public function testAnUploadWithoutItsTaskHasNoParts(array $upload): void {
+		$this->responses[] = [200, $upload];
+
+		self::assertSame([], $this->service->splitParts('upload'));
+		self::assertCount(1, $this->requests);
+	}
+
+	/** A list of tasks in pages that holds only some of them fails, so that no part is missed; one that holds all of them counts. */
+	public function testAListOfTasksWithOnlySomeOfThemFails(): void {
+		$upload = [self::task('upload', 'scan.pdf', 3, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')];
+		$part = self::task('part-0', 'scan_document_0.pdf', 3, '2026-01-01T08:01:00Z');
+		$this->responses[] = [200, $upload];
+		$this->responses[] = [200, ['count' => 1, 'next' => null, 'results' => [$part]]];
+		$this->responses[] = [200, $upload];
+		$this->responses[] = [200, ['count' => 2, 'next' => 'https://paperless.example.test/api/tasks/?page=2', 'results' => [$part]]];
+
+		self::assertSame([['taskId' => 'part-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0]], $this->service->splitParts('upload'));
+		$this->expectExceptionObject(new \UnexpectedValueException('Paperless listed only some of its tasks.'));
+		$this->service->splitParts('upload');
+	}
+
+	/**
+	 * A task as version 9 of the API lists it, with what splitParts() reads.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function task(string $id, ?string $name, ?int $owner, ?string $created, ?string $done = '2026-01-01T09:00:00Z'): array {
+		return ['task_id' => $id, 'task_file_name' => $name, 'owner' => $owner, 'date_created' => $created, 'date_done' => $done, 'status' => 'SUCCESS', 'task_name' => 'consume_file'];
 	}
 
 	#[DataProvider('paperlessLines')]

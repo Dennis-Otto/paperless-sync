@@ -981,6 +981,16 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame([], $this->report->errorMessages);
 	}
 
+	/** An upload that Paperless split by its barcodes names no document: the record of the upload gives each part its owner, so the report names no error. */
+	public function testAnUploadThatPaperlessSplitLeavesTheOwnersToItsRecord(): void {
+		$this->arrange(false, [], 5);
+
+		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, null, true, false, true));
+
+		self::assertSame([[], []], [$this->paperless->ownerChanges, $this->report->errorMessages]);
+		self::assertSame(1, $this->report->importsSucceeded);
+	}
+
 	#[DataProvider('documentsOfOthers')]
 	public function testOnlyTheDocumentOfTheUploadGetsAnOwner(ImportSucceeded $action): void {
 		$this->arrange(false, [], 5);

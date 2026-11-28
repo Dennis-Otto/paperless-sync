@@ -246,4 +246,19 @@ interface PaperlessClientInterface {
 	 * @return array{status: string, message: string, documentId: int|null, listed: bool}
 	 */
 	public function taskStatus(string $taskId): array;
+
+	/**
+	 * The tasks that Paperless queued for the parts of an upload that it split by its barcodes,
+	 * the first part first. Paperless-ngx 2.x and 3.x end the task of such an upload with "Barcode
+	 * splitting complete!" and no document, after they queued a task for each part with the same
+	 * owner, whose file is named after the stem of the upload's file as Paperless cleaned it:
+	 * <stem>_document_<n>.pdf, from 0 on. These are the tasks of consumption of the owner of the
+	 * upload's task with such a name that Paperless created after that task and before it ended;
+	 * the task of the upload names the cleaned name. Empty when Paperless doesn't list the task
+	 * of the upload or it hasn't ended.
+	 *
+	 * @return list<array{taskId: string, fileName: string, part: int}>
+	 * @throws \Throwable when Paperless can't list its tasks, or lists only some of them
+	 */
+	public function splitParts(string $taskId): array;
 }

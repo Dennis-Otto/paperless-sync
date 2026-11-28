@@ -1,0 +1,71 @@
+{
+  "body": [
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "duplicate_documents": [],
+      "id": 7,
+      "owner": 3,
+      "related_document": 11,
+      "result": "Success. New document id 11 created",
+      "status": "SUCCESS",
+      "task_file_name": "split scan_document_1.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000006",
+      "task_name": "consume_file",
+      "type": "manual_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "duplicate_documents": [],
+      "id": 6,
+      "owner": 3,
+      "related_document": 10,
+      "result": "Success. New document id 10 created",
+      "status": "SUCCESS",
+      "task_file_name": "split scan_document_0.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000007",
+      "task_name": "consume_file",
+      "type": "manual_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "duplicate_documents": [],
+      "id": 5,
+      "owner": 3,
+      "related_document": null,
+      "result": "Barcode splitting complete!",
+      "status": "SUCCESS",
+      "task_file_name": "split scan.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000008",
+      "task_name": "consume_file",
+      "type": "manual_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "duplicate_documents": [],
+      "id": 4,
+      "owner": 3,
+      "related_document": 5,
+      "result": "Success. New document id 5 created",
+      "status": "SUCCESS",
+      "task_file_name": "per-user.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000009",
+      "task_name": "consume_file",
+      "type": "manual_task"
+    }
+  ],
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Api-Version": "10",
+    "X-Version": "3.5.1"
+  },
+  "request": "GET /api/tasks/?task_name=consume_file",
+  "status": 200
+}

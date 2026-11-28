@@ -22,6 +22,13 @@ use Psr\Log\LoggerInterface;
  * - A task that ended with a document gives that document its owner, as the inbox and Send to
  *   Paperless do; while Paperless refuses the owner for a reason that may pass, the record waits.
  * - A task that ended without a document ends its record.
+ * - A task that ended with the split of its upload by barcodes hands its record over to the tasks
+ *   that Paperless queued for the parts, a record for each with the start of the upload, so that
+ *   each part's document gets its owner, and the report says that Paperless split the upload.
+ *   Parts that the app can't tie to this upload alone, as when another upload of the same name
+ *   ran at the same time, get no owner: the record holds the documents of the account, and the
+ *   report names the parts, until someone in Paperless gives each of them its owner, or until
+ *   UploadRecords::FOLLOW.
  * - A record without a task, after an answer that never came or a task that Paperless no longer
  *   lists, looks for its content: a document of the account with that content and a higher ID
  *   than the record's is the upload's, as Paperless numbers its documents in ascending order.
@@ -44,6 +51,12 @@ use Psr\Log\LoggerInterface;
  * documents as the run would.
  */
 final class UploadSettlement {
+	/**
+	 * What Paperless-ngx 2.x and 3.x name as the result of the task of an upload that they split by
+	 * its barcodes, in src/documents/barcodes.py, which names no document.
+	 */
+	public const SPLIT = 'Barcode splitting complete!';
+
 	public function __construct(
 		private PaperlessClientInterface $paperless,
 		private SyncStateRepositoryInterface $state,
@@ -88,41 +101,52 @@ final class UploadSettlement {
 		$finders = [];
 		/** @var array<int, string> $named the documents that a task names, with the user of that task */
 		$named = [];
-		foreach ($records as $record) {
-			$user = (string)($record['user_id'] ?? '');
-			$path = (string)($record['path'] ?? '');
-			$owner = $this->owners->paperlessUserOf($user);
-			if (UploadRecords::ended($record, $this->now)) {
-				$this->end($record);
-				// The records of a content share their start, so they end in the same run, which the report names once.
-				if (!isset($expired[self::contentOf($record)])) {
-					$expired[self::contentOf($record)] = true;
-					($reports[$user] ?? $report)->error(new RunError('Import %s: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it', [$path]), null, $path);
+		// The records of the parts of a split upload are settled in the same run, after the records that found them.
+		$queue = $records;
+		while ($queue !== []) {
+			/** @var list<array{array<string, int|string|null>, list<array{taskId: string, fileName: string, part: int}>}> $splits the records whose upload Paperless split by its barcodes, with the tasks of the parts */
+			$splits = [];
+			foreach ($queue as $record) {
+				$user = (string)($record['user_id'] ?? '');
+				$path = (string)($record['path'] ?? '');
+				$owner = $this->owners->paperlessUserOf($user);
+				if (UploadRecords::ended($record, $this->now)) {
+					$this->end($record);
+					// The records of a content share their start, so they end in the same run, which the report names once.
+					if (!isset($expired[self::contentOf($record)])) {
+						$expired[self::contentOf($record)] = true;
+						($reports[$user] ?? $report)->error(new RunError('Import %s: Paperless created no document of its upload within 30 days, so Paperless Sync no longer follows it', [$path]), null, $path);
+					}
+					continue;
 				}
-				continue;
+				// The user has no user of Paperless any more, or the account is theirs: their documents stay with the account.
+				if ($owner === null || $owner === $account) {
+					$this->end($record);
+					continue;
+				}
+				try {
+					$found = $this->documentOf($record, $knownContent, $withoutTask);
+					if ($found === false) {
+						$splits[] = [$record, $this->paperless->splitParts((string)($record['task_id'] ?? ''))];
+						continue;
+					}
+				} catch (\Throwable $exception) {
+					$hold = true;
+					($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
+					continue;
+				}
+				if ($found === null) {
+					continue;
+				}
+				[$document, $byTask] = $found;
+				$candidates[] = [$record, $owner, $document, $byTask];
+				if ($byTask) {
+					$named[$document] = $user;
+				} else {
+					$finders[$document] = ($finders[$document] ?? 0) + 1;
+				}
 			}
-			// The user has no user of Paperless any more, or the account is theirs: their documents stay with the account.
-			if ($owner === null || $owner === $account) {
-				$this->end($record);
-				continue;
-			}
-			try {
-				$found = $this->documentOf($record, $knownContent, $withoutTask);
-			} catch (\Throwable $exception) {
-				$hold = true;
-				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
-				continue;
-			}
-			if ($found === null) {
-				continue;
-			}
-			[$document, $byTask] = $found;
-			$candidates[] = [$record, $owner, $document, $byTask];
-			if ($byTask) {
-				$named[$document] = $user;
-			} else {
-				$finders[$document] = ($finders[$document] ?? 0) + 1;
-			}
+			$queue = $this->followParts($splits, $reports, $report, $documents, $account, $hold);
 		}
 		foreach ($candidates as [$record, $owner, $document, $byTask]) {
 			$user = (string)($record['user_id'] ?? '');
@@ -179,18 +203,24 @@ final class UploadSettlement {
 	 * never came; when another record of the user already follows that content, that one looks for
 	 * it, and this one ends.
 	 *
+	 * A task that ended with the split of its upload by barcodes names no document either: the
+	 * answer false hands the record over to the tasks of the parts.
+	 *
 	 * @param array<string, int|string|null> $record which then has no task when its content takes the task's place
 	 * @param array<string, true> $withoutTask the contents of each user that a record without a task follows
-	 * @return array{int, bool}|null the document and whether its task named it, or null for none
+	 * @return array{int, bool}|false|null the document and whether its task named it, false for a split upload, or null for none
 	 * @throws \Throwable when Paperless can't answer for the task or the search
 	 */
-	private function documentOf(array &$record, KnownContent $knownContent, array &$withoutTask): ?array {
+	private function documentOf(array &$record, KnownContent $knownContent, array &$withoutTask): array|false|null {
 		$taskId = (string)($record['task_id'] ?? '');
 		if ($taskId !== '') {
 			$task = $this->paperless->taskStatus($taskId);
 			$succeeded = in_array($task['status'], ImportPlanner::TASK_SUCCEEDED, true);
 			if ($succeeded && $task['documentId'] !== null) {
 				return [$task['documentId'], true];
+			}
+			if ($succeeded && str_contains($task['message'], self::SPLIT)) {
+				return false;
 			}
 			if (in_array($task['status'], ImportPlanner::TASK_FAILED, true)) {
 				$this->end($record);
@@ -213,6 +243,102 @@ final class UploadSettlement {
 		$document = $knownContent->newer(UploadRecords::content($record), (int)($record['known_id'] ?? 0));
 
 		return $document !== null ? [$document, false] : null;
+	}
+
+	/**
+	 * Hands the records of the uploads that Paperless split by their barcodes over to the tasks of
+	 * their parts: a record for each part, with the start and the content of the upload, which the
+	 * run settles next, while the record of the upload ends. The parts are the upload's for sure
+	 * when Paperless numbered them from 0 on, each once, and no split upload of another user may
+	 * have queued one of them, as both have a file of the same name. Otherwise the record of the
+	 * upload stays and holds the documents of the account, and the report names the parts, until
+	 * the documents of all of them have an owner other than the account, which someone in Paperless
+	 * gave them.
+	 *
+	 * @param list<array{array<string, int|string|null>, list<array{taskId: string, fileName: string, part: int}>}> $splits
+	 * @param array<array-key, SyncReport> $reports
+	 * @param list<array<string, mixed>> $documents
+	 * @return list<array<string, int|string|null>> the records of the parts
+	 */
+	private function followParts(array $splits, array $reports, SyncReport $report, array $documents, ?int $account, bool &$hold): array {
+		/** @var array<string, array<string, true>> $claims the users whose split uploads may have queued each task of a part, each as "u" and its ID */
+		$claims = [];
+		foreach ($splits as [$record, $parts]) {
+			foreach ($parts as $part) {
+				$claims[$part['taskId']]['u' . (string)($record['user_id'] ?? '')] = true;
+			}
+		}
+		$followed = [];
+		foreach ($splits as [$record, $parts]) {
+			$user = (string)($record['user_id'] ?? '');
+			$path = (string)($record['path'] ?? '');
+			if (self::tied($parts, $claims)) {
+				foreach ($parts as $part) {
+					$followed[] = ['task_id' => $part['taskId']] + $record;
+					if (!$this->dryRun) {
+						$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at'])));
+					}
+				}
+				$this->end($record);
+				($reports[$user] ?? $report)->uploadSplit($path, count($parts));
+				continue;
+			}
+			try {
+				if ($this->partsHaveTheirOwners($parts, $account, $documents)) {
+					$this->end($record);
+					continue;
+				}
+			} catch (\Throwable $exception) {
+				$hold = true;
+				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
+				continue;
+			}
+			$hold = true;
+			($reports[$user] ?? $report)->error($parts === []
+				? new RunError('Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload', [$path])
+				: new RunError('Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can\'t be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner', [$path, implode(', ', array_map(static fn (array $part): string => $part['fileName'], $parts))]), null, $path);
+		}
+
+		return $followed;
+	}
+
+	/**
+	 * Whether the parts of a split upload are the upload's for sure: Paperless numbered them from 0
+	 * on, each once, and no other user's split upload may have queued one of them.
+	 *
+	 * @param list<array{taskId: string, fileName: string, part: int}> $parts
+	 * @param array<string, array<string, true>> $claims
+	 */
+	private static function tied(array $parts, array $claims): bool {
+		foreach ($parts as $index => $part) {
+			if ($part['part'] !== $index || count($claims[$part['taskId']] ?? []) !== 1) {
+				return false;
+			}
+		}
+
+		return $parts !== [];
+	}
+
+	/**
+	 * Whether every part of a split upload that the app can't tie to it has ended, and someone in
+	 * Paperless gave the document of each its owner: none is the account's any more.
+	 *
+	 * @param list<array{taskId: string, fileName: string, part: int}> $parts
+	 * @param list<array<string, mixed>> $documents
+	 * @throws \Throwable when Paperless can't answer for a task or a document
+	 */
+	private function partsHaveTheirOwners(array $parts, ?int $account, array $documents): bool {
+		foreach ($parts as $part) {
+			$task = $this->paperless->taskStatus($part['taskId']);
+			if (in_array($task['status'], ImportPlanner::TASK_FAILED, true)) {
+				continue;
+			}
+			if (!in_array($task['status'], ImportPlanner::TASK_SUCCEEDED, true) || $task['documentId'] === null || $this->ownerOf($task['documentId'], $documents) === $account) {
+				return false;
+			}
+		}
+
+		return $parts !== [];
 	}
 
 	/**

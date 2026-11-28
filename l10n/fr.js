@@ -869,6 +869,13 @@ OC.L10N.register(
 			"Les documents du compte de l'application restent où ils sont tant qu'un envoi de {uploads} peut encore créer son document.",
 			"Les documents du compte de l'application restent où ils sont tant que des envois de {uploads} peuvent encore créer leurs documents.",
 			"Les documents du compte de l'application restent où ils sont tant que des envois de {uploads} peuvent encore créer leurs documents."
+		],
+		"Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload": "Import %s : Paperless a divisé l'envoi selon ses codes-barres, mais ne liste aucune tâche de ses parties, donc les documents du compte de l'application restent où ils sont jusqu'à ce qu'il le fasse, au plus 30 jours après l'envoi",
+		"Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner": "Import %1$s : Paperless a divisé l'envoi selon ses codes-barres, et ses parties %2$s ne se distinguent pas de celles d'un autre envoi du même nom, donc elles restent au compte de l'application jusqu'à ce que quelqu'un dans Paperless leur donne leur propriétaire",
+		"_Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it._::_Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it._": [
+			"Paperless l'a divisé selon ses codes-barres en %n document, qui reçoit son propriétaire dès que Paperless l'a créé.",
+			"Paperless l'a divisé selon ses codes-barres en %n documents, dont chacun reçoit son propriétaire dès que Paperless l'a créé.",
+			"Paperless l'a divisé selon ses codes-barres en %n documents, dont chacun reçoit son propriétaire dès que Paperless l'a créé."
 		]
 	},
 	"nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"

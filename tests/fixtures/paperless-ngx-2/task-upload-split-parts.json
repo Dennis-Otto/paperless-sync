@@ -1,0 +1,67 @@
+{
+  "body": [
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "id": 7,
+      "owner": 4,
+      "related_document": "7",
+      "result": "Success. New document id 7 created",
+      "status": "SUCCESS",
+      "task_file_name": "split scan_document_1.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000006",
+      "task_name": "consume_file",
+      "type": "auto_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "id": 6,
+      "owner": 4,
+      "related_document": "6",
+      "result": "Success. New document id 6 created",
+      "status": "SUCCESS",
+      "task_file_name": "split scan_document_0.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000007",
+      "task_name": "consume_file",
+      "type": "auto_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "id": 5,
+      "owner": 4,
+      "related_document": null,
+      "result": "Barcode splitting complete!",
+      "status": "SUCCESS",
+      "task_file_name": "split scan.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000008",
+      "task_name": "consume_file",
+      "type": "auto_task"
+    },
+    {
+      "acknowledged": false,
+      "date_created": "2026-01-01T00:00:00.000000Z",
+      "date_done": "2026-01-01T00:00:00.000000Z",
+      "id": 4,
+      "owner": 4,
+      "related_document": "4",
+      "result": "Success. New document id 4 created",
+      "status": "SUCCESS",
+      "task_file_name": "per-user.pdf",
+      "task_id": "00000000-0000-4000-8000-000000000009",
+      "task_name": "consume_file",
+      "type": "auto_task"
+    }
+  ],
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Api-Version": "9",
+    "X-Version": "2.20.15"
+  },
+  "request": "GET /api/tasks/?task_name=consume_file",
+  "status": 200
+}

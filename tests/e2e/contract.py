@@ -50,6 +50,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -99,6 +100,24 @@ TIMES = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{
 TEMPORARY = re.compile(r"/tmp/[^/\s:]+")
 
 
+# The bars and gaps of the characters of Code 39 that the separator sheet of Paperless needs,
+# PATCHT by default, each narrow (0) or wide (1), a bar first; * starts and ends the code.
+CODE39 = {
+    "*": "010010100",
+    "A": "100001001",
+    "C": "101001000",
+    "H": "100001100",
+    "P": "001010010",
+    "T": "000010110",
+}
+# The upload that Paperless splits by its barcodes, under a name that Paperless cleans: it takes
+# the colon and the question mark out, and names the parts after the stem of what is left.
+SPLIT = "split: scan?.pdf"
+SPLIT_CLEANED = "split scan.pdf"
+SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
+SPLIT_RESULT = "Barcode splitting complete!"
+
+
 class ContractError(AssertionError):
     """A difference between what the app reads and what Paperless answers."""
 
@@ -113,18 +132,45 @@ def check(condition, message):
         raise ContractError(message)
 
 
+def text_page(text):
+    """The content of a page with the text, which Paperless reads without OCR."""
+    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    return f"BT /F1 14 Tf 72 720 Td ({escaped}) Tj ET\n".encode("latin-1")
+
+
+def barcode_page(value):
+    """The content of a page with the value as a barcode of Code 39, black bars on white, as a
+    separator sheet of a scanner prints it."""
+    narrow, wide, height = 1.5, 4.5, 120.0
+    x, bars = 72.0, []
+    for character in f"*{value}*":
+        for index, kind in enumerate(CODE39[character]):
+            width = wide if kind == "1" else narrow
+            # Bars and gaps take turns, a bar first.
+            if index % 2 == 0:
+                bars.append(f"{x:.2f} 600.00 {width:.2f} {height:.2f} re")
+            x += width
+        x += narrow
+    return ("0 g\n" + "\n".join(bars) + "\nf\n").encode("latin-1")
+
+
 def pdf(text):
     """A one-page PDF with the text, which Paperless reads without OCR."""
-    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-    stream = f"BT /F1 14 Tf 72 720 Td ({escaped}) Tj ET\n".encode("latin-1")
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
-        b" /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"endstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ]
+    return pdf_of([text_page(text)])
+
+
+def pdf_of(pages):
+    """A PDF of pages, each the content of one page."""
+    kids = " ".join(f"{3 + 2 * index} 0 R" for index in range(len(pages)))
+    font = 3 + 2 * len(pages)
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode()]
+    for index, stream in enumerate(pages):
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {4 + 2 * index} 0 R"
+            f" /Resources << /Font << /F1 {font} 0 R >> >> >>".encode()
+        )
+        objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"endstream")
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     document = bytearray(b"%PDF-1.4\n")
     offsets = []
     for number, body in enumerate(objects, start=1):
@@ -645,10 +691,12 @@ def api(url, line):
     restored = paperless.get(f"/api/documents/{letter}/")
     check(restored["deleted_at"] is None, f"The restored document has {restored['deleted_at']!r}.")
 
-    shared(paperless, *per_user(paperless, url))
+    app, app_user = per_user(paperless, url)
+    shared(paperless, app, app_user)
     setup(paperless, url)
     if line == "3":
         versions(paperless)
+    split(paperless, app, app_user)
 
     save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids})
     print(f"Paperless-ngx {version} answers as the app reads it.")
@@ -765,6 +813,55 @@ def per_user(paperless, url):
     paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": [document]})
     return app, app_user
+
+
+def split(paperless, app, app_user):
+    """Barcode splitting, which an administrator of Paperless turns on: the account of the app
+    uploads a scan with a separator sheet in the middle. The task of the upload ends with "Barcode
+    splitting complete!" and names no document, after Paperless queued a task for each part with
+    the owner of the upload, named after the stem of the name as Paperless cleaned it, and created
+    while the task of the upload ran. The account reads them in its list of tasks of version 9,
+    which has no pages, as PaperlessApiService::splitParts() does. Last of the answers, so that the
+    IDs of the documents before stay; the parts go again, so that the runs of the app see the
+    documents of the scenario alone."""
+    paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True})
+    try:
+        scan = pdf_of([text_page("Synthetic contract test letter, page one."), barcode_page("PATCHT"), text_page("Synthetic contract test letter, page two.")])
+        _, _, task_id = app.upload(SPLIT, scan)
+        task = paperless.task(task_id)
+        deadline = time.monotonic() + TASK_TIMEOUT
+        while True:
+            parts = [item for item in paperless.results("/api/tasks/?task_name=consume_file") if item.get("task_file_name") in SPLIT_PARTS]
+            if len(parts) == len(SPLIT_PARTS) and all(ended(item) for item in parts):
+                break
+            check(time.monotonic() < deadline, f"The parts of the split upload didn't end within {TASK_TIMEOUT} s: {task!r}, {parts!r}")
+            time.sleep(1)
+    finally:
+        paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": None})
+    app.request("GET", f"/api/tasks/?task_id={task_id}&page_size=10", record="task-upload-split")
+    listed = app.results("/api/tasks/?task_name=consume_file", record="task-upload-split-parts")
+    upload = [item for item in listed if item.get("task_id") == task_id]
+    check(len(upload) == 1, f"The account doesn't list the task of its split upload: {listed!r}")
+    upload = upload[0]
+    check(
+        upload["status"] == "SUCCESS" and upload["result"] == SPLIT_RESULT and upload["related_document"] is None,
+        f"The task of the split upload ended as {upload!r}.",
+    )
+    check(upload["task_file_name"] == SPLIT_CLEANED, f"Paperless names the split upload {upload['task_file_name']!r}.")
+    check(upload["owner"] == app_user["id"], f"The task of the split upload belongs to {upload['owner']!r}.")
+    parts = sorted((item for item in listed if item.get("task_file_name") in SPLIT_PARTS), key=lambda item: item["task_file_name"])
+    check([item["task_file_name"] for item in parts] == SPLIT_PARTS, f"The account lists the parts {listed!r}.")
+    started, done = (datetime.fromisoformat(upload[key].replace("Z", "+00:00")) for key in ("date_created", "date_done"))
+    documents = []
+    for part in parts:
+        check(part["owner"] == upload["owner"], f"The task of a part belongs to {part['owner']!r}, not to the account: {part!r}")
+        created = datetime.fromisoformat(part["date_created"].replace("Z", "+00:00"))
+        check(started <= created <= done, f"Paperless created the task of a part outside the task of the upload: {part!r}, {upload!r}")
+        check(part["status"] == "SUCCESS" and part["related_document"], f"The part ended as {part!r}.")
+        documents.append(int(part["related_document"]))
+    for document in documents:
+        paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
+    paperless.request("POST", "/api/trash/", {"action": "empty", "documents": documents})
 
 
 def shared(paperless, app, app_user):

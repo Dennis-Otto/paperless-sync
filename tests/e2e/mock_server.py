@@ -8,6 +8,7 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import PurePosixPath
 from urllib.parse import parse_qs, urlparse
 
 import showcase
@@ -212,6 +213,22 @@ def task_end(task, end, number):
     }.get(end)
 
 
+def split_task(task_id, task):
+    """Ends the task of an upload as Paperless does when it splits the file by its barcodes: with
+    "Barcode splitting complete!" and no document, after it queued a task for each of two parts,
+    with the owner of the upload and named after the stem of its file, <stem>_document_<n>.pdf,
+    which end with a document each (src/documents/barcodes.py)."""
+    task["status"] = "success"
+    task["result_data"] = {"reason": "Barcode splitting complete!"}
+    stem = PurePosixPath(task["filename"]).stem
+    for part in range(2):
+        # Far from the numbers of the uploads, whose documents are 500 and their number.
+        number = 1000 + sum("-part-" in key for key in STATE["tasks"])
+        queued = {"id": number, "filename": f"{stem}_document_{part}.pdf", "status": "pending", "result_data": None}
+        task_end(queued, "success", number)
+        STATE["tasks"][f"{task_id}-part-{part}"] = queued
+
+
 def task_v9_paperless_2(task_id, task):
     """A task as Paperless-ngx 2.20 lists it (TasksViewSerializer): a Celery state and a text."""
     data = task["result_data"] or {}
@@ -223,6 +240,8 @@ def task_v9_paperless_2(task_id, task):
         related = str(data["duplicate_of"])
     elif "error_message" in data:
         result = data["error_message"]
+    elif "reason" in data:
+        result = data["reason"]
     return {
         "id": task["id"],
         "task_id": task_id,
@@ -614,16 +633,17 @@ class Handler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/custom_fields/":
             self._page(CUSTOM_FIELDS)
         elif parsed.path == "/api/tasks/":
-            task_id = query.get("task_id", [""])[0]
+            # The task of an ID, or every task, as the app reads the parts of a split upload.
+            task_id = query.get("task_id", [None])[0]
             with LOCK:
-                task = STATE["tasks"].get(task_id)
+                listed = list(STATE["tasks"].items()) if task_id is None else [(task_id, STATE["tasks"][task_id])] if task_id in STATE["tasks"] else []
                 paperless = STATE["paperless"]
             if self.api_version >= 10:
-                self._page([] if task is None else [task_v10(task_id, task)])
+                self._page([task_v10(listed_id, task) for listed_id, task in listed])
             else:
                 # Version 9 lists the tasks without pages.
                 render = task_v9_paperless_2 if paperless.startswith("2.") else task_v9_paperless_3
-                self._json(200, [] if task is None else [render(task_id, task)])
+                self._json(200, [render(listed_id, task) for listed_id, task in listed])
         elif self._showcase() and re.fullmatch(r"/api/documents/\d+/(download|metadata)/", parsed.path):
             document_id = int(parsed.path.split("/")[3])
             data = showcase.content(document_id)
@@ -767,14 +787,19 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"end": end})
             return
         if match := re.fullmatch(r"/control/task-of/([^/]+)/([a-z]+)", parsed.path):
-            # The end of the task of the last upload of a file: /control/task-of/<name>/<end>.
+            # The end of the task of the last upload of a file: /control/task-of/<name>/<end>, or
+            # /control/task-of/<name>/split for a split by its barcodes.
             filename, end = match.groups()
+            known = end in TASK_ENDS or end == "split"
             with LOCK:
                 task_ids = [upload["taskId"] for upload in STATE["uploads"] if upload["filename"] == filename]
-                if end in TASK_ENDS and task_ids:
+                if known and task_ids:
                     task = STATE["tasks"][task_ids[-1]]
-                    task_end(task, end, task["id"])
-            if end not in TASK_ENDS or not task_ids:
+                    if end == "split":
+                        split_task(task_ids[-1], task)
+                    else:
+                        task_end(task, end, task["id"])
+            if not known or not task_ids:
                 self._json(400, {"detail": "Unknown task end or file"})
                 return
             self._json(200, {"end": end})

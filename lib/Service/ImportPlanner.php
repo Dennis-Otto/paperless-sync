@@ -182,7 +182,7 @@ final class ImportPlanner {
 			$taskId = (string)($pending['task_id'] ?? '');
 			$task = $this->paperless->taskStatus($taskId);
 			if (in_array($task['status'], self::TASK_SUCCEEDED, true)) {
-				return [new ImportSucceeded($context, $etag, $unchangedFile, $task['documentId'], true)];
+				return [new ImportSucceeded($context, $etag, $unchangedFile, $task['documentId'], true, false, $task['documentId'] === null && str_contains($task['message'], UploadSettlement::SPLIT))];
 			}
 			if (in_array($task['status'], self::TASK_FAILED, true)) {
 				$reason = self::failureReason($task, $this->config->perUser());

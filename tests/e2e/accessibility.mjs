@@ -89,6 +89,7 @@ const EVERY_KIND = [
 	['DELETE P4: Documents/Paperless/Deleted/older.pdf', { type: 'delete', document: 4, path: 'Documents/Paperless/Deleted/older.pdf' }],
 	['WAIT P5: missing run 1/3', { type: 'wait', document: 5, path: 'Documents/Paperless/Archive/gone.pdf', values: { scans: 1, limit: 3 } }],
 	['IMPORT SUCCESS: Documents/Paperless/Inbox/scan.pdf -> P456', { type: 'import-success', path: 'Documents/Paperless/Inbox/scan.pdf', document: 456 }],
+	['IMPORT SUCCESS: Documents/Paperless/Inbox/letters.pdf: split by its barcodes into 2 documents', { type: 'import-success', path: 'Documents/Paperless/Inbox/letters.pdf', values: { parts: 2 } }],
 	['TAGS P1: +Tax 2026 -Inbox', { type: 'tags', document: 1, path: 'Documents/Paperless/Archive/invoice.pdf', values: { added: 'Tax 2026', removed: 'Inbox' } }],
 ]
 const REPORT_STATUS = {
