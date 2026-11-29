@@ -22,6 +22,7 @@ use OCA\PaperlessSync\Service\PathTemplateService;
 use OCA\PaperlessSync\Service\SendService;
 use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\Service\SyncService;
+use OCA\PaperlessSync\Service\UploadNotes;
 use OCA\PaperlessSync\Service\UploadSettlement;
 use OCA\PaperlessSync\Service\UserTimeZones;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
@@ -2339,6 +2340,344 @@ final class PerUserOwnershipTest extends TestCase {
 
 		$this->assertTheDocumentsAreAlices([77, 78, 79], $report->actions);
 		self::assertContains('[alice] IMPORT SUCCESS: ' . self::INBOX . '/scan.pdf: split by its barcodes into 3 documents', $report->actions);
+	}
+
+	/**
+	 * The names of the files of the target user and of alice, and the name that Paperless gives
+	 * both, of which it names the parts after the stem: names that Paperless cleans as the app
+	 * does, and names that it cleans further, as Django and pathvalidate do on Paperless-ngx 2.x
+	 * and 3.x, which tests/e2e/contract.py checks against both.
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public static function namesOfTwoSplitUploads(): array {
+		$names = [
+			'a name that Paperless keeps' => ['scan.pdf', 'scan.pdf'],
+			'a name that Paperless cleans as the app does' => ['Scan: August?.pdf', 'Scan August.pdf'],
+			'a quotation mark' => ['a"b.pdf', 'ab.pdf'],
+			'a semicolon' => ['a;b.pdf', 'a;b.pdf'],
+			'a no-break space' => ["Strom\u{00A0}August.pdf", 'StromAugust.pdf'],
+			'a narrow no-break space' => ["Scan 10.15\u{202F}AM.pdf", 'Scan 10.15AM.pdf'],
+			'a zero-width space' => ["\u{200B}scan.pdf", 'scan.pdf'],
+			'a line separator' => ["Strom\u{2028}August.pdf", 'StromAugust.pdf'],
+			'a soft hyphen' => ["Rech\u{00AD}nung.pdf", 'Rechnung.pdf'],
+			'a word that Windows reserves' => ['aux.pdf', 'aux_.pdf'],
+			'a reserved word in capitals' => ['CON.pdf', 'CON_.pdf'],
+			'a reserved word before the first dot' => ['con.scan.pdf', 'con_.scan.pdf'],
+			'an HTML entity' => ['Strom&amp;Gas.pdf', 'Strom&Gas.pdf'],
+			'an HTML entity without its semicolon' => ['Hans&notes.pdf', "Hans\u{00AC}es.pdf"],
+			'a combining mark, which Paperless-ngx 3.x composes' => ["Mu\u{0308}ller.pdf", "M\u{00FC}ller.pdf"],
+		];
+		$cases = [];
+		foreach ($names as $case => [$name, $paperless]) {
+			$cases[$case] = [$name, $name, $paperless];
+		}
+		$cases['a plain name of alice beside a no-break space in the other'] = ["Strom\u{00A0}August.pdf", 'StromAugust.pdf', 'StromAugust.pdf'];
+
+		return $cases;
+	}
+
+	/**
+	 * The target user's split upload of a file that Paperless names as it names alice's, whose task
+	 * of part 2 Paperless queued after alice's upload went up: whatever characters the names hold,
+	 * the app reads the name of the target user's task from Paperless's list of tasks, so alice's
+	 * parts can't be told apart, none gets an owner, her report names them, and 79 never goes to
+	 * her. The run asks for no task beyond the two uploads and alice's parts, and for no list of
+	 * tasks beyond those of the two split uploads.
+	 */
+	#[DataProvider('namesOfTwoSplitUploads')]
+	public function testALaterPartOfAnotherSplitUploadLeavesThePartsUntoldByTheNameThatPaperlessGaveIt(string $targets, string $alices, string $paperless): void {
+		$this->storage->files[self::INBOX . "/{$targets}"] = '%PDF-target';
+		$this->sync([]);
+		if ($targets === $alices) {
+			// The double names a task after the number of the names that it got, so alice's upload gets one of its own.
+			$this->paperless->uploads['another-upload.pdf'] = '';
+		}
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$alices}"] = '%PDF-alice';
+		$this->sync([]);
+		self::assertSame(['task-1', 'task-2'], array_column($this->state->notes, 'task_id'));
+		$this->paperless->taskFileNames = ['task-1' => $paperless, 'task-2' => $paperless];
+		$stem = UploadNotes::stem($paperless);
+		$this->splitAroundAlicesUpload('task-1', 'task-2', $stem);
+		$this->paperless->tasksAsked = [];
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79, 80, 81]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([], array_values(array_filter($report->actions, static fn (string $action): bool => str_contains($action, 'EXPORT'))), 'The documents of the account stay where they are.');
+		self::assertSame([$this->untold(self::INBOX . "/{$alices}", $stem, 3)], $this->errorsOf($report, 'alice'));
+		self::assertSame(['task-2', 'task-1'], $this->paperless->partsAsked);
+		self::assertSame([], array_values(array_diff($this->paperless->tasksAsked, ['task-1', 'task-2', 'part-0', 'part-1', 't-2'])), 'The run asks for no task beyond the two uploads and alice\'s parts.');
+	}
+
+	/**
+	 * The target user sends a file to Paperless whose name Paperless cleans further than the app,
+	 * and Paperless splits it as it splits alice's upload of the same file name: alice's parts
+	 * can't be told apart, and 79 never goes to her.
+	 */
+	public function testALaterPartOfAnotherSplitUploadThatTheTargetUserSentLeavesThePartsUntold(): void {
+		$name = "Strom\u{00A0}August.pdf";
+		$this->queueSend("Scans/{$name}", '%PDF-target', 'paperless');
+		$this->sendService()->process();
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$name}"] = '%PDF-alice';
+		$this->sync([]);
+		self::assertSame(['task-1', 'task-2'], array_column($this->state->notes, 'task_id'));
+		$this->paperless->taskFileNames = ['task-1' => 'StromAugust.pdf', 'task-2' => 'StromAugust.pdf'];
+		$this->splitAroundAlicesUpload('task-1', 'task-2', 'StromAugust');
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79, 80, 81]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . "/{$name}", 'StromAugust', 3)], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[alice] EXPORT P79: ' . $this->path(79), $report->actions);
+	}
+
+	/**
+	 * Names of files that Paperless cleans further than the app, and one that it keeps.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function namesOfARunningSplitUpload(): array {
+		return [
+			'a name that Paperless keeps' => ['scan.pdf', 'scan.pdf'],
+			'a no-break space' => ["Strom\u{00A0}August.pdf", 'StromAugust.pdf'],
+			'a word that Windows reserves' => ['aux.pdf', 'aux_.pdf'],
+		];
+	}
+
+	/**
+	 * The target user's noted upload of a file that Paperless names as it names alice's still runs:
+	 * whatever characters the name holds, alice's record waits, without an owner for any part and
+	 * without an error.
+	 */
+	#[DataProvider('namesOfARunningSplitUpload')]
+	public function testASplitUploadWaitsWhileANotedUploadThatPaperlessNamesAlikeRuns(string $name, string $paperless): void {
+		$this->storage->files[self::INBOX . "/{$name}"] = '%PDF-target';
+		$this->sync([]);
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$name}"] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->taskFileNames = ['task-1' => $paperless, 'task-2' => $paperless];
+		$stem = UploadNotes::stem($paperless);
+		$this->splitAroundAlicesUpload('task-1', 'task-2', $stem);
+		$this->paperless->tasks['task-1'] = ['status' => 'STARTED', 'message' => ''];
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+		self::assertSame([[], ['task-2']], [$this->paperless->ownerChanges, $this->tasksOfAlicesRecords()]);
+		self::assertNotContains('[alice] EXPORT P79: ' . $this->path(79), $report->actions);
+	}
+
+	/**
+	 * Paperless can't answer for the task of the target user's noted upload, which it names as it
+	 * names alice's split upload: alice's record stays, gives no part an owner, and her report says
+	 * why.
+	 */
+	public function testASplitUploadWaitsWhilePaperlessCantAnswerForTheTaskOfANotedUpload(): void {
+		$name = "Strom\u{00A0}August.pdf";
+		$this->storage->files[self::INBOX . "/{$name}"] = '%PDF-target';
+		$this->sync([]);
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$name}"] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->taskFileNames = ['task-1' => 'StromAugust.pdf', 'task-2' => 'StromAugust.pdf'];
+		$this->splitAroundAlicesUpload('task-1', 'task-2', 'StromAugust');
+		$this->paperless->taskFailures['task-1'] = new RuntimeException('Paperless answered with HTTP 500');
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame(['Import ' . self::INBOX . "/{$name}: Paperless answered with HTTP 500"], $this->errorsOf($report, 'alice'));
+		self::assertSame([[], ['task-2']], [$this->paperless->ownerChanges, $this->tasksOfAlicesRecords()]);
+		self::assertSame([], array_values(array_filter($report->actions, static fn (string $action): bool => str_contains($action, 'EXPORT'))));
+	}
+
+	/**
+	 * A noted upload of another user whose task Paperless names otherwise than alice's split upload
+	 * is none of hers: the run doesn't ask for its task, and the parts get alice as their owner.
+	 */
+	public function testANotedUploadThatPaperlessNamesOtherwiseAsksNothing(): void {
+		$this->storage->files[self::INBOX . '/scan.pdf'] = '%PDF-target';
+		$this->sync([]);
+		// The target user's file leaves the inbox, so that no run asks for its task for the inbox.
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 80];
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([$this->document(80, self::ACCOUNT)]);
+		$this->paperless->taskFileNames['task-1'] = 'invoice.pdf';
+		$this->splitIntoParts('task-2', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->paperless->tasksAsked = [];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+
+		$this->assertTheDocumentsAreAlices([77, 78], $report->actions);
+		self::assertNotContains('task-1', $this->paperless->tasksAsked);
+		self::assertSame(['task-2'], $this->paperless->partsAsked);
+	}
+
+	/**
+	 * The names of alice's file and of bob's file named like the next part of her split upload,
+	 * whose answer never came, and the stem that Paperless gives the parts of hers: names that
+	 * Paperless cleans further than the app, also where only bob's name holds such a character.
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public static function namesOfALostAnswerLikeAPart(): array {
+		return [
+			'a soft hyphen in bob\'s name alone' => ['scan.pdf', "scan_docu\u{00AD}ment_2.pdf", 'scan'],
+			'a zero-width space in bob\'s name alone' => ['scan.pdf', "\u{200B}scan_document_2.pdf", 'scan'],
+			'a no-break space' => ["Strom\u{00A0}August.pdf", "Strom\u{00A0}August_document_2.pdf", 'StromAugust'],
+			'a reserved word before the first dot' => ['con.scan.pdf', 'con.scan_document_2.pdf', 'con_.scan'],
+			'an HTML entity' => ['Strom&amp;Gas.pdf', 'Strom&amp;Gas_document_2.pdf', 'Strom&Gas'],
+			'an HTML entity without its semicolon' => ['Hans&notes.pdf', 'Hans&notes_document_2.pdf', "Hans\u{00AC}es"],
+			'a combining mark, which Paperless-ngx 3.x composes' => ["Mu\u{0308}ller.pdf", "Mu\u{0308}ller_document_2.pdf", "M\u{00FC}ller"],
+		];
+	}
+
+	/**
+	 * Bob's upload of a file that Paperless names like the next part of alice's split upload got no
+	 * answer: the app can't know which name Paperless made of his, so it compares on the safe side,
+	 * and her parts can't be told apart, none gets an owner, and her report names them. Bob's
+	 * record finds his document by its content, and it gets him as its owner.
+	 */
+	#[DataProvider('namesOfALostAnswerLikeAPart')]
+	public function testAnUploadWithoutAnAnswerThatPaperlessMayNameLikeAPartLeavesThePartsUntold(string $alices, string $bobs, string $stem): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . "/{$alices}"] = '%PDF-alice';
+		$this->sync([]);
+		$this->storage->filesOfOthers['bob'][self::INBOX . "/{$bobs}"] = '%PDF-bob';
+		$this->paperless->uploadFailures[$bobs] = new RuntimeException('Paperless did not answer in time');
+		$this->sync([]);
+		$this->paperless->uploadFailures = [];
+		$this->splitIntoParts('task-1', $stem, 2);
+		$this->paperless->parts['task-1'][] = ['taskId' => 'bob-task', 'fileName' => "{$stem}_document_2.pdf", 'part' => 2];
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->paperless->tasks['bob-task'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 79];
+		$this->paperless->originals[hash('sha256', '%PDF-bob')] = 79;
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT), $this->document(79, self::ACCOUNT)]);
+
+		self::assertSame([[79, self::BOB]], $this->paperless->ownerChanges);
+		self::assertContains('[bob] EXPORT P79: ' . $this->path(79), $report->actions);
+		self::assertSame([$this->untold(self::INBOX . "/{$alices}", $stem, 3)], $this->errorsOf($report, 'alice'));
+		self::assertSame(['task-1'], $this->tasksOfAlicesRecords());
+	}
+
+	/**
+	 * How long before the start of alice's split upload bob's upload without an answer went up, and
+	 * whether it may still be a part of hers: within a day, which covers an upload that takes up to
+	 * an hour, a Paperless that takes the file after the app stopped waiting, and clocks that differ.
+	 *
+	 * @return array<string, array{int, bool}>
+	 */
+	public static function lostAnswersBeforeASplit(): array {
+		return ['a day before' => [86400, true], 'more than a day before' => [86401, false], '20 days before' => [20 * 86400, false]];
+	}
+
+	/**
+	 * Bob's upload of a file named like part 2 of alice's later split upload got no answer, and he
+	 * took the file out of his inbox: within a day before her upload it may be her part 2, so her
+	 * parts can't be told apart; earlier it can't, so each part gets her as its owner, and his note
+	 * holds none of hers for the rest of its 30 days.
+	 */
+	#[DataProvider('lostAnswersBeforeASplit')]
+	public function testAnUploadWithoutAnAnswerClaimsOnlyThePartsOfASplitUploadOfItsTime(int $before, bool $claims): void {
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf'] = '%PDF-bob';
+		$this->paperless->uploadFailures['scan_document_2.pdf'] = new RuntimeException('Paperless did not answer in time');
+		$this->sync([]);
+		$this->paperless->uploadFailures = [];
+		unset($this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf']);
+		$this->clock->advance($before);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		if ($claims) {
+			self::assertSame([], $this->paperless->ownerChanges);
+			self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+			return;
+		}
+		self::assertSame([[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * How long after the end of the task of alice's split upload bob's upload without an answer
+	 * went up, and whether it may still be a part of hers: within a day, for clocks that differ.
+	 *
+	 * @return array<string, array{int, bool}>
+	 */
+	public static function lostAnswersAfterASplit(): array {
+		return ['a day after' => [86400, true], 'more than a day after' => [86401, false]];
+	}
+
+	/**
+	 * Paperless ended the task of alice's split upload, but couldn't list its tasks for a while, in
+	 * which bob's upload of a file named like her part 2 got no answer: within a day after the end
+	 * of her task it may be her part 2, so her parts can't be told apart; later it can't, so each
+	 * part gets her as its owner.
+	 */
+	#[DataProvider('lostAnswersAfterASplit')]
+	public function testAnUploadWithoutAnAnswerAfterASplitClaimsNoneOfItsParts(int $after, bool $claims): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->paperless->splitsDone['task-1'] = TestClock::START + 60;
+		$this->paperless->partsFailures['task-1'] = new RuntimeException('Paperless answered with HTTP 502');
+		$this->clock->advance(60 + $after);
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf'] = '%PDF-bob';
+		$this->paperless->uploadFailures['scan_document_2.pdf'] = new RuntimeException('Paperless did not answer in time');
+		$this->sync([]);
+		$this->paperless->uploadFailures = $this->paperless->partsFailures = [];
+		unset($this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf']);
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame($claims ? [] : [[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
+		self::assertSame($claims ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Paperless splits the upload of the target user, task $other, into three parts and alice's,
+	 * task $alices, into two, while it queued the target user's part 2 after alice's upload went
+	 * up, so that it continues the numbering of her parts: its task t-2 is among the parts of both.
+	 * The parts of alice's create 77 and 78, t-2 creates 79, and the target user's t-0 and t-1 80
+	 * and 81.
+	 */
+	private function splitAroundAlicesUpload(string $other, string $alices, string $stem): void {
+		$this->paperless->tasks[$other] = ['status' => 'SUCCESS', 'message' => UploadSettlement::SPLIT];
+		$this->paperless->parts[$other] = array_map(static fn (int $part): array => ['taskId' => "t-{$part}", 'fileName' => "{$stem}_document_{$part}.pdf", 'part' => $part], range(0, 2));
+		$this->splitIntoParts($alices, $stem, 2);
+		$this->paperless->parts[$alices][] = ['taskId' => 't-2', 'fileName' => "{$stem}_document_2.pdf", 'part' => 2];
+		foreach (['part-0' => 77, 'part-1' => 78, 't-2' => 79, 't-0' => 80, 't-1' => 81] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+	}
+
+	/** The line of the report of a split upload whose $count parts, named after $stem, can't be told apart from those of another upload. */
+	private function untold(string $path, string $stem, int $count): string {
+		$parts = implode(', ', array_map(static fn (int $part): string => "{$stem}_document_{$part}.pdf", range(0, $count - 1)));
+
+		return "Import {$path}: Paperless split the upload by its barcodes, and its parts {$parts} can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner";
 	}
 
 	/**

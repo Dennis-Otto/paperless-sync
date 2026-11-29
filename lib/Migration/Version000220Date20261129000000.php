@@ -17,7 +17,7 @@ use OCP\Migration\SimpleMigrationStep;
 /**
  * The notes of the uploads of per-user ownership, which tell the parts of an upload that Paperless
  * split by its barcodes apart from the other uploads of the app: whose upload it is, the name of
- * its file as Paperless cleans it, the task of the upload once Paperless names it, and the time
+ * its file as the app cleans it, the task of the upload once Paperless names it, and the time
  * right before the upload, after which each note ends 30 days later. A note is kept for every
  * upload of per-user ownership, also of a user without a record, as UploadNotes explains.
  *

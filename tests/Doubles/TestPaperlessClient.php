@@ -15,6 +15,7 @@ use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentMatch;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\PaperlessScan;
+use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
 use OCA\PaperlessSync\Service\PaperlessClientInterface;
@@ -54,8 +55,20 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $tasks = [];
 	/** @var array<string, list<array{taskId: string, fileName: string, part: int}>> the tasks that Paperless lists for the parts of an upload that it split by its barcodes, by the task of the upload, as splitParts() picks them from its list of tasks */
 	public array $parts = [];
+	/**
+	 * @var array<string, string> the name of the file of each task as Paperless lists it, by the
+	 *                            task: an upload names its task by the name that the app sent,
+	 *                            which a test sets to the name that Paperless makes of it
+	 */
+	public array $taskFileNames = [];
+	/** @var array<string, int> the end of the task of an upload that Paperless split by its barcodes, as a Unix time, by the task; unknown without one */
+	public array $splitsDone = [];
 	/** @var list<string> the tasks of the uploads whose parts a run looked for */
 	public array $partsAsked = [];
+	/** @var list<string> every task that a run asked for */
+	public array $tasksAsked = [];
+	/** @var array<string, \Throwable> the failure of the question for a task, by the task, ahead of $taskException */
+	public array $taskFailures = [];
 	public ?\Throwable $partsException = null;
 	/** @var array<string, \Throwable> the failure of the list of the parts of the upload of a task, by the task, ahead of $partsException */
 	public array $partsFailures = [];
@@ -449,24 +462,29 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		$content = stream_get_contents($source);
 		$this->uploads[$filename] = is_string($content) ? $content : '';
 		$this->uploadTags[$filename] = $tags;
-		return 'task-' . count($this->uploads);
+		$taskId = 'task-' . count($this->uploads);
+		$this->taskFileNames[$taskId] ??= $filename;
+
+		return $taskId;
 	}
 
 	public function taskStatus(string $taskId): array {
-		if ($this->taskException !== null) {
-			throw $this->taskException;
+		$this->tasksAsked[] = $taskId;
+		$failure = $this->taskFailures[$taskId] ?? $this->taskException;
+		if ($failure !== null) {
+			throw $failure;
 		}
 		return ($this->tasks[$taskId] ?? ['status' => 'PENDING', 'message' => '']) + ['documentId' => null, 'listed' => true];
 	}
 
-	public function splitParts(string $taskId): array {
+	public function splitParts(string $taskId): SplitUpload {
 		$this->partsAsked[] = $taskId;
 		$failure = $this->partsFailures[$taskId] ?? $this->partsException;
 		if ($failure !== null) {
 			throw $failure;
 		}
 
-		return $this->parts[$taskId] ?? [];
+		return new SplitUpload($this->parts[$taskId] ?? [], $this->taskFileNames, $this->splitsDone[$taskId] ?? null);
 	}
 
 	/** The original of a document, when it has one of its own, or else its archived version. */

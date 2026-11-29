@@ -91,6 +91,7 @@
           - lib/Model/DocumentMatch.php
           - lib/Model/OwnDocument.php
           - lib/Model/PerUserScope.php
+          - lib/Model/SplitUpload.php
           - lib/Service/HeldDocumentException.php
           - lib/Service/LostAnswerException.php
           - lib/Service/WaitingUploads.php

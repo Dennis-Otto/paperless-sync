@@ -14,6 +14,7 @@ use OCA\PaperlessSync\Model\DocumentFile;
 use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentMatch;
 use OCA\PaperlessSync\Model\PaperlessScan;
+use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
 
 /**
@@ -254,11 +255,12 @@ interface PaperlessClientInterface {
 	 * owner, whose file is named after the stem of the upload's file as Paperless cleaned it:
 	 * <stem>_document_<n>.pdf, from 0 on. These are the tasks of consumption of the owner of the
 	 * upload's task with such a name that Paperless created after that task and before it ended;
-	 * the task of the upload names the cleaned name. Empty when Paperless doesn't list the task
-	 * of the upload or it hasn't ended.
+	 * the task of the upload names the cleaned name. Beside the parts, the answer holds the name
+	 * of the file of every task of consumption of that list, by the task, and the end of the task
+	 * of the upload. Without parts and names when Paperless doesn't list the task of the upload or
+	 * it hasn't ended.
 	 *
-	 * @return list<array{taskId: string, fileName: string, part: int}>
 	 * @throws \Throwable when Paperless can't list its tasks, or lists only some of them
 	 */
-	public function splitParts(string $taskId): array;
+	public function splitParts(string $taskId): SplitUpload;
 }

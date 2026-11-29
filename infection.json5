@@ -33,6 +33,8 @@
         "\\$ruleId = \\(int\\)\\(\\$send\\['rule_id'\\] \\?\\? 0\\);",
         "\\$documentId = \\(int\\)\\(\\$entry\\['document_id'\\] \\?\\? 0\\);",
         "\\$attempts\\[\\$path\\] = \\(int\\)\\(\\$pending\\['attempts'\\] \\?\\? 0\\);",
+        "\\$from = \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\) - self::CLAIM_MARGIN;",
+        "\\$created = \\(int\\)\\(\\$note\\['created_at'\\] \\?\\? 0\\);",
         // A string of digits finds the same route as its number: PHP keeps the keys of the
         // routes as integers.
         "\\$id = is_int\\(\\$owner\\) \\|\\| \\(is_string\\(\\$owner\\) && ctype_digit\\(\\$owner\\)\\) \\? \\(int\\)\\$owner : 0;"

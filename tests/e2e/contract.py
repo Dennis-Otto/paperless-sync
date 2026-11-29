@@ -116,6 +116,27 @@ SPLIT = "split: scan?.pdf"
 SPLIT_CLEANED = "split scan.pdf"
 SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
 SPLIT_RESULT = "Barcode splitting complete!"
+# Names of files and what Paperless-ngx 2.x and 3.x name their tasks, which
+# UploadNotesTest::namesThatPaperlessGivesFiles() holds as well: names that Paperless cleans as the
+# app does, and names that it cleans further, which the app compares on the safe side. Django's
+# MultiPartParser.sanitize_file_name() replaces HTML entities, also one without its semicolon, and
+# drops what Python doesn't count as printable; 3.x composes the name to NFC; pathvalidate adds
+# "_" to a word that Windows reserves before the first dot.
+NAMES = {
+    "a;b.pdf": ("a;b.pdf", "a;b.pdf"),
+    "Strom\N{NO-BREAK SPACE}August.pdf": ("StromAugust.pdf", "StromAugust.pdf"),
+    "Scan 10.15\N{NARROW NO-BREAK SPACE}AM.pdf": ("Scan 10.15AM.pdf", "Scan 10.15AM.pdf"),
+    "\N{ZERO WIDTH SPACE}scan.pdf": ("scan.pdf", "scan.pdf"),
+    "Strom\N{LINE SEPARATOR}August.pdf": ("StromAugust.pdf", "StromAugust.pdf"),
+    "Rech\N{SOFT HYPHEN}nung.pdf": ("Rechnung.pdf", "Rechnung.pdf"),
+    "aux.pdf": ("aux_.pdf", "aux_.pdf"),
+    "CON.pdf": ("CON_.pdf", "CON_.pdf"),
+    "con.scan.pdf": ("con_.scan.pdf", "con_.scan.pdf"),
+    "aux_document_2.pdf": ("aux_document_2.pdf", "aux_document_2.pdf"),
+    "Strom&amp;Gas.pdf": ("Strom&Gas.pdf", "Strom&Gas.pdf"),
+    "Hans&notes.pdf": ("Hans\N{NOT SIGN}es.pdf", "Hans\N{NOT SIGN}es.pdf"),
+    "Mu\N{COMBINING DIAERESIS}ller.pdf": ("Mu\N{COMBINING DIAERESIS}ller.pdf", "M\N{LATIN SMALL LETTER U WITH DIAERESIS}ller.pdf"),
+}
 
 
 class ContractError(AssertionError):
@@ -697,6 +718,7 @@ def api(url, line):
     if line == "3":
         versions(paperless)
     split(paperless, app, app_user)
+    names(app, line)
 
     save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids})
     print(f"Paperless-ngx {version} answers as the app reads it.")
@@ -862,6 +884,19 @@ def split(paperless, app, app_user):
     for document in documents:
         paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": documents})
+
+
+def names(app, line):
+    """The names that Paperless gives the files of uploads, which name their tasks and the parts of
+    a split upload: the account of the app uploads a file that is no PDF under each name of NAMES,
+    so that no document stays, and the task names the file as Paperless cleaned it. Last of the
+    answers, as split, and recorded nowhere, so that the fixtures stay as they are."""
+    for name, cleaned in NAMES.items():
+        _, _, task_id = app.upload(name, b"%PDF-1.4 Synthetic broken contract test file.\n" + name.encode())
+        task = app.task(task_id)
+        expected = cleaned[0 if line == "2" else 1]
+        check(task.get("task_file_name") == expected, f"Paperless names the upload {name!r} {task.get('task_file_name')!r} instead of {expected!r}.")
+        check(task["status"] == "FAILURE" and task.get("related_document") is None, f"The upload {name!r} ended as {task!r}.")
 
 
 def shared(paperless, app, app_user):
