@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.10](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.9...v1.10.10) (2026-11-29)
+
+
+### Bug fixes
+
+* **inbox:** in per-user ownership, a part of a split upload is known by the original name of its document ([#603](https://github.com/Dennis-Otto/paperless-sync/issues/603)) ([e405ccd](https://github.com/Dennis-Otto/paperless-sync/commit/e405ccdfa6a492b72ee71e9d4d83c2eaaed098fb))
+
 ## [1.10.9](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.8...v1.10.9) (2026-11-29)
 
 ### Bug fixes
