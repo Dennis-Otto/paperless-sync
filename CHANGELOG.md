@@ -6,10 +6,9 @@ All notable changes to this project are documented in this file.
 
 ## [1.10.9](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.8...v1.10.9) (2026-11-29)
 
-
 ### Bug fixes
 
-* **inbox:** in per-user ownership, a hold of the parts of a split upload is kept until its record ends ([#600](https://github.com/Dennis-Otto/paperless-sync/issues/600)) ([8e40877](https://github.com/Dennis-Otto/paperless-sync/commit/8e40877e4eb3e6c682801083137edc374c1dfdb0))
+- In per-user ownership, the parts of a file that Paperless splits by its barcodes now stay held, with no owner and named in the report, until the app stops following the upload, 30 days after it, once a run found that they can't be told apart from those of another upload of the same name: a later run no longer gives them an owner after the note of the other upload ended or its user was deleted. A task of the account of the same name that the app has no note of, such as a split or a failure of another client of the account, or of an upload from before the update, now holds the parts when it ran at the same time, and so does an upload that the app made in single ownership right before the switch to per-user ownership: Paperless Sync now keeps a note of every upload in single ownership too. An upload whose answer never came now counts a listed task of the same name as its own only when Paperless created it within a day of the upload. Give each held part its owner in Paperless, and the next run moves the copy into that user's archive; otherwise the parts go to the target user 30 days after the upload.
 
 ## [1.10.8](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.7...v1.10.8) (2026-11-29)
 
