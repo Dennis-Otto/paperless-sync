@@ -24,12 +24,17 @@ use OCA\PaperlessSync\Model\PerUserScope;
  *
  * UploadSettlement takes no task of a note as a part, and counts the parts of a noted upload that
  * Paperless split as that upload's own when Paperless gave the file of its task the stem of the
- * parts: it reads that name from Paperless's list of tasks, never from the note. Paperless cleans
- * a name further than the app can for sure, so a note without a task compares its name on the
- * safe side with mayName(), and leaves the parts of a split upload of its time untold when its
- * file may have become one of them. A note holds no document of the account: the holds stay with
- * the records of UploadRecords. Each note ends UploadRecords::FOLLOW after its upload, when no
- * split upload can list its task any more, as the record of a split upload ends then too.
+ * parts: it reads that name from Paperless's list of tasks, never from the note. When such a task
+ * ended otherwise than with a split or a document, or Paperless no longer lists it, every part
+ * counts as that upload's, as Paperless may have queued parts before the task failed. Paperless
+ * cleans a name further than the app can for sure, so a note without a task compares its name on
+ * the safe side, and leaves the parts of a split upload of its time untold when its file may have
+ * become one of them (mayName()), or when Paperless may have given its file the stem of the parts
+ * (mayStem()) and split it: then its task counts as a noted one when Paperless lists a task that
+ * may be it, and otherwise every part counts as its upload's. A note holds no document of the
+ * account: the holds stay with the records of UploadRecords. Each note ends UploadRecords::FOLLOW
+ * after its upload, when no split upload can list its task any more, as the record of a split
+ * upload ends then too.
  *
  * An upload of the account by another client has no note, so such a file, named like a part and
  * uploaded while Paperless works on the split upload, still counts as a part.
@@ -91,8 +96,17 @@ final class UploadNotes {
 	 * which needs the extension intl, and the noted name with each HTML entity as up to three
 	 * letters or digits followed by any end of the entity, or as the start of the name, after a
 	 * slash that the entity may be. Names that differ only in other characters count as the same.
-	 * Without the extension intl, a letter that isn't one of ASCII, or one with marks, counts as
-	 * any such letters.
+	 * A letter or a digit of the noted name that not every Python of Paperless knows may be gone,
+	 * as Paperless drops what its Python doesn't count as printable (known()). Without the
+	 * extension intl, a letter that isn't one of ASCII, or one with marks, counts as any such
+	 * letters.
+	 *
+	 * Paperless gets the name that the app sends, without quotation marks
+	 * (PaperlessApiService::postDocument()), so the cuts of a name at a quotation mark that
+	 * Django's parser of the header of the upload would make don't happen. What stays is the cut of
+	 * pathvalidate at 255 bytes, after HTML entities grew in Django: this comparison misses a name
+	 * that the cut makes the name of a part only when that name of a part is itself 254 or 255
+	 * bytes long.
 	 *
 	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there
 	 */
@@ -142,9 +156,58 @@ final class UploadNotes {
 		return $ends;
 	}
 
-	/** The pattern of a key, in which "*", the letters of a key without intl, may also stand for none. */
+	/**
+	 * Whether Paperless may have given the file of a note the stem $stem, which it names the parts
+	 * of a split upload after, where $noted is the name that the note keeps: on the safe side, as
+	 * mayName() compares. The stem is the name that Paperless made of the file up to its last dot,
+	 * which is a dot of the noted name or an HTML entity of it that becomes one, unless Paperless
+	 * dropped every character after the dot; so the text of the noted name before each of its dots
+	 * and each of its entities counts, and so does the whole name, without a dot.
+	 *
+	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there
+	 */
+	public static function mayStem(string $noted, string $stem, ?bool $decompose = null): bool {
+		preg_match_all('/[.&]/', $noted, $matches, PREG_OFFSET_CAPTURE);
+		foreach ([...array_column($matches[0], 1), strlen($noted)] as $end) {
+			if (self::mayName(substr($noted, 0, $end), $stem, $decompose)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The pattern of a key, in which "*", the letters of a key without intl, may also stand for
+	 * none, and so may a letter or a digit that not every Python of Paperless knows (known()). A
+	 * key holds letters, digits and "*" alone, so no other character of it needs a quote.
+	 */
 	private static function literal(string $key): string {
-		return str_replace('\*', '\*?', preg_quote($key, '/'));
+		$pattern = '';
+		foreach (mb_str_split($key, 1, 'UTF-8') as $character) {
+			$pattern .= match (true) {
+				$character === '*' => '\*?',
+				self::known($character) => $character,
+				default => '(?:' . $character . ')?',
+			};
+		}
+
+		return $pattern;
+	}
+
+	/**
+	 * Whether every Python that Paperless-ngx supports counts a character as printable, so that
+	 * Django's MultiPartParser.sanitize_file_name() keeps it: a character of ASCII, or one of
+	 * Unicode 13.0, the version of Python 3.10, the oldest that Paperless-ngx 2.x runs on. Python
+	 * drops a character that its Unicode doesn't assign, while the PCRE2 of PHP may count it as a
+	 * letter or a digit already. Without the extension intl, which IntlChar comes with, or for a
+	 * character that its ICU doesn't know, no character beyond ASCII counts as known.
+	 */
+	public static function known(string $character): bool {
+		// IntlChar comes with the extension intl; no Unicode came between 13.0 and 14.0.
+		$age = extension_loaded('intl') ? \IntlChar::charAge($character) : null;
+
+		return strlen($character) === 1 || (is_array($age) && $age !== [0, 0, 0, 0] && $age[0] <= 13);
 	}
 
 	/**

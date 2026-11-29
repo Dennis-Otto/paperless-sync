@@ -2539,6 +2539,9 @@ final class PerUserOwnershipTest extends TestCase {
 			'an HTML entity' => ['Strom&amp;Gas.pdf', 'Strom&amp;Gas_document_2.pdf', 'Strom&Gas'],
 			'an HTML entity without its semicolon' => ['Hans&notes.pdf', 'Hans&notes_document_2.pdf', "Hans\u{00AC}es"],
 			'a combining mark, which Paperless-ngx 3.x composes' => ["Mu\u{0308}ller.pdf", "Mu\u{0308}ller_document_2.pdf", "M\u{00FC}ller"],
+			// Paperless-ngx 2.x runs on Python 3.10, which drops a letter of a Unicode after 13.0 that PHP may know.
+			'a letter of Unicode 14 in bob\'s name alone' => ['scan.pdf', "scan_document_2\u{1E290}.pdf", 'scan'],
+			'another letter of Unicode 14 in bob\'s name alone' => ['scan.pdf', "scan_document_2\u{10570}.pdf", 'scan'],
 		];
 	}
 
@@ -2654,6 +2657,527 @@ final class PerUserOwnershipTest extends TestCase {
 
 		self::assertSame($claims ? [] : [[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
 		self::assertSame($claims ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * How far the clock of Paperless is behind that of Nextcloud, in seconds, which moves neither
+	 * end of the window of a note: a day ahead, the same, a day behind and more.
+	 *
+	 * @return array<string, array{int}>
+	 */
+	public static function clocksOfPaperless(): array {
+		return ['a day ahead' => [-86400], 'the same' => [0], 'a day behind' => [86400], 'a day and 2 minutes behind' => [86520], 'two days behind' => [2 * 86400]];
+	}
+
+	/**
+	 * The window of a note after a split for each clock of Paperless.
+	 *
+	 * @return array<string, array{int, bool, int}>
+	 */
+	public static function lostAnswersAfterASplitByEachClock(): array {
+		$cases = [];
+		foreach (self::clocksOfPaperless() as $clock => [$behind]) {
+			foreach (self::lostAnswersAfterASplit() as $case => [$after, $claims]) {
+				$cases["{$case}, {$clock}"] = [$after, $claims, $behind];
+			}
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * The window of a note compares times of the clock of Nextcloud alone: the end of the task of
+	 * alice's split upload is the start of her upload plus the time that the task took by the clock
+	 * of Paperless, so bob's upload without an answer after her split claims her parts as with
+	 * clocks that agree, whatever the clock of Paperless says.
+	 */
+	#[DataProvider('lostAnswersAfterASplitByEachClock')]
+	public function testTheWindowAfterASplitFollowsTheClockOfNextcloud(int $after, bool $claims, int $behind): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->paperless->splitsCreated['task-1'] = TestClock::START - $behind;
+		$this->paperless->splitsDone['task-1'] = TestClock::START + 60 - $behind;
+		$this->paperless->partsFailures['task-1'] = new RuntimeException('Paperless answered with HTTP 502');
+		$this->clock->advance(60 + $after);
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf'] = '%PDF-bob';
+		$this->paperless->uploadFailures['scan_document_2.pdf'] = new RuntimeException('Paperless did not answer in time');
+		$this->sync([]);
+		$this->paperless->uploadFailures = $this->paperless->partsFailures = [];
+		unset($this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf']);
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame($claims ? [] : [[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
+		self::assertSame($claims ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * The window of a note before a split for each clock of Paperless.
+	 *
+	 * @return array<string, array{int, bool, int}>
+	 */
+	public static function lostAnswersBeforeASplitByEachClock(): array {
+		$cases = [];
+		foreach (self::clocksOfPaperless() as $clock => [$behind]) {
+			foreach (self::lostAnswersBeforeASplit() as $case => [$before, $claims]) {
+				$cases["{$case}, {$clock}"] = [$before, $claims, $behind];
+			}
+			// Bob's upload went up two minutes after alice's, while Paperless split hers.
+			$cases["while the split ran, {$clock}"] = [-120, true, $behind];
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * Bob's upload without an answer of a file named like part 2 of alice's split upload, before it
+	 * or while it ran, claims her parts as with clocks that agree, whatever the clock of Paperless
+	 * says.
+	 */
+	#[DataProvider('lostAnswersBeforeASplitByEachClock')]
+	public function testTheWindowBeforeASplitFollowsTheClockOfNextcloud(int $before, bool $claims, int $behind): void {
+		if ($before < 0) {
+			$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+			$this->sync([]);
+			$this->clock->advance(-$before);
+		}
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf'] = '%PDF-bob';
+		$this->paperless->uploadFailures['scan_document_2.pdf'] = new RuntimeException('Paperless did not answer in time');
+		$this->sync([]);
+		$this->paperless->uploadFailures = [];
+		unset($this->storage->filesOfOthers['bob'][self::INBOX . '/scan_document_2.pdf']);
+		if ($before >= 0) {
+			$this->clock->advance($before);
+			$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+			$this->sync([]);
+		}
+		$alices = $this->tasksOfAlicesRecords()[0];
+		$this->splitIntoParts($alices, 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$start = TestClock::START + max(0, $before) - $behind;
+		$this->paperless->splitsCreated[$alices] = $start;
+		$this->paperless->splitsDone[$alices] = $start + 180;
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame($claims ? [] : [[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
+		self::assertSame($claims ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Who uploaded a file of the same name as alice's, and how, whose answer never came.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function lostUploadsOfOthers(): array {
+		return [
+			'the target user, from the inbox' => ['paperless', 'inbox'],
+			'the target user, sent to Paperless' => ['paperless', 'send'],
+			'bob, from the inbox' => ['bob', 'inbox'],
+			'bob, sent to Paperless' => ['bob', 'send'],
+		];
+	}
+
+	/**
+	 * Another user's upload of scan.pdf got no answer, but Paperless took the file, split it and
+	 * queued its part 2 after alice's upload of scan.pdf went up: Paperless lists its task, which
+	 * no note or record names, so it counts as the task of that upload, whose parts are its own.
+	 * Alice's parts can't be told apart, none gets an owner, her report names them, and 79 never
+	 * goes to her.
+	 */
+	#[DataProvider('lostUploadsOfOthers')]
+	public function testAnotherUploadWithoutAnAnswerThatPaperlessSplitLeavesThePartsUntold(string $who, string $source): void {
+		$this->lostUploadOf($who, $source, 'scan.pdf', '%PDF-other');
+		$this->clock->advance(60);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$alices = $this->tasksOfAlicesRecords()[0];
+		$this->paperless->taskFileNames['lost-task'] = 'scan.pdf';
+		$this->splitAroundAlicesUpload('lost-task', $alices, 'scan');
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79, 80, 81]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[alice] EXPORT P79: ' . $this->path(79), $report->actions);
+		self::assertSame([$alices, 'lost-task'], $this->paperless->partsAsked);
+	}
+
+	/**
+	 * What the task of another user's upload without an answer, which Paperless lists, did while
+	 * alice's upload of the same name ran from 5000 to 5060 by the clock of Paperless, and what
+	 * that does to her three parts: they wait while it runs, can't be told apart when it may have
+	 * queued one of them, and get her as their owner when it can't have; and whether the run asks
+	 * for the task, which it doesn't when the times of the list show that it ran at another time.
+	 *
+	 * @return array<string, array{array{status: string, message: string, documentId?: int}, array{int|null, int|null}, string, bool}>
+	 */
+	public static function tasksOfAnotherUploadWithoutAnAnswer(): array {
+		$failure = ['status' => 'FAILURE', 'message' => 'No space left on device'];
+
+		return [
+			'it runs' => [['status' => 'STARTED', 'message' => ''], [5000, null], 'waits', true],
+			'it waits in the queue' => [['status' => 'PENDING', 'message' => ''], [5030, null], 'tied', true],
+			'it created a document' => [['status' => 'SUCCESS', 'message' => 'Success. New document id 80 created', 'documentId' => 80], [5000, 5030], 'tied', true],
+			'it failed while the split ran' => [$failure, [4990, 5030], 'untold', true],
+			'it failed as the split started' => [$failure, [4990, 5000], 'untold', true],
+			'it failed once it started as the split ended' => [$failure, [5060, 5070], 'untold', true],
+			'it failed, at times that Paperless doesn\'t name' => [$failure, [null, null], 'untold', true],
+			'it failed before the split started' => [$failure, [4000, 4999], 'tied', false],
+			'it started after the split ended' => [$failure, [5061, 5100], 'tied', false],
+			'it runs, since after the split ended' => [['status' => 'STARTED', 'message' => ''], [5061, null], 'tied', false],
+			'it ended without a document' => [['status' => 'SUCCESS', 'message' => 'Stopped'], [5000, 5030], 'untold', true],
+			'it was revoked' => [['status' => 'REVOKED', 'message' => ''], [5000, 5030], 'untold', true],
+		];
+	}
+
+	/**
+	 * @param array{status: string, message: string, documentId?: int} $task
+	 * @param array{int|null, int|null} $times
+	 */
+	#[DataProvider('tasksOfAnotherUploadWithoutAnAnswer')]
+	public function testTheTaskOfAnotherUploadWithoutAnAnswerCountsAsTheTaskOfANotedUpload(array $task, array $times, string $parts, bool $asked): void {
+		$this->lostUploadOf('bob', 'inbox', 'scan.pdf', '%PDF-other');
+		$this->clock->advance(60);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->taskFileNames['lost-task'] = 'scan.pdf';
+		$this->paperless->tasks['lost-task'] = $task;
+		$this->paperless->taskTimes['lost-task'] = $times;
+		$this->splitIntoParts('task-1', 'scan', 3);
+		$this->paperless->splitsCreated['task-1'] = 5000;
+		$this->paperless->splitsDone['task-1'] = 5060;
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $part => $id) {
+			$this->paperless->tasks[$part] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame($asked, in_array('lost-task', $this->paperless->tasksAsked, true));
+		if ($parts === 'tied') {
+			$this->assertTheDocumentsAreAlices([77, 78, 79], $report->actions);
+			return;
+		}
+		self::assertSame([[], ['task-1']], [$this->paperless->ownerChanges, $this->tasksOfAlicesRecords()]);
+		self::assertSame($parts === 'untold' ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Bob's upload of scan.pdf got no answer two days before alice's upload of the same name, and
+	 * its task waited in the queue of Paperless until it ran beside hers and split his file: its
+	 * times in the list of tasks show it, so alice's parts can't be told apart, also long after the
+	 * day of the window of a note.
+	 */
+	public function testTheTaskOfAnUploadWithoutAnAnswerThatWaitedInTheQueueLeavesThePartsUntold(): void {
+		$this->lostUploadOf('bob', 'inbox', 'scan.pdf', '%PDF-other');
+		$this->clock->advance(2 * 86400);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->taskFileNames['lost-task'] = 'scan.pdf';
+		$this->paperless->taskTimes['lost-task'] = [5000 - 2 * 86400, 5040];
+		$this->splitAroundAlicesUpload('lost-task', 'task-1', 'scan');
+		$this->paperless->splitsCreated['task-1'] = 5000;
+		$this->paperless->splitsDone['task-1'] = 5060;
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79, 80, 81]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Paperless lists two tasks that may be the uploads of scan.pdf without an answer of bob and of
+	 * the target user, one with a document and one, under a name with a space at its start, that
+	 * it split beside alice's upload of the same name: each counts, so her parts can't be told
+	 * apart, and the run asks for each task, and for the parts of the split one, once.
+	 */
+	public function testEveryTaskThatMayBeAnUploadWithoutAnAnswerCounts(): void {
+		$this->lostUploadOf('bob', 'inbox', 'scan.pdf', '%PDF-other');
+		$this->lostUploadOf('paperless', 'inbox', 'scan.pdf', '%PDF-target');
+		$this->clock->advance(60);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->taskFileNames['with-a-document'] = 'scan.pdf';
+		$this->paperless->tasks['with-a-document'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 90 created', 'documentId' => 90];
+		$this->paperless->taskFileNames['lost-task'] = ' scan.pdf';
+		$this->splitAroundAlicesUpload('lost-task', 'task-1', 'scan');
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79, 80, 81]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+		self::assertSame([1, 1], [count(array_keys($this->paperless->tasksAsked, 'with-a-document', true)), count(array_keys($this->paperless->tasksAsked, 'lost-task', true))]);
+		self::assertSame(['task-1', 'lost-task'], $this->paperless->partsAsked);
+	}
+
+	/**
+	 * Without the end of the task of alice's split upload, as when Paperless names no start of it
+	 * or no end, the window of a note has no end either: bob's upload without an answer of a file
+	 * named like her part 2, two days after her upload, still claims it.
+	 *
+	 * @return array<string, array{int|null}>
+	 */
+	public static function startsOfASplitWithoutAnEnd(): array {
+		return ['neither its start nor its end' => [null], 'its start alone' => [TestClock::START]];
+	}
+
+	#[DataProvider('startsOfASplitWithoutAnEnd')]
+	public function testWithoutTheEndOfItsTaskTheWindowOfASplitHasNoEnd(?int $start): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->clock->advance(2 * 86400);
+		$this->lostUploadOf('bob', 'inbox', 'scan_document_2.pdf', '%PDF-bob');
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		if ($start !== null) {
+			$this->paperless->splitsCreated['task-1'] = $start;
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * A task that a record follows, as one of an upload of bob from before the notes, is that
+	 * record's upload and no upload of a note without a task: bob's note of scan.pdf from two days
+	 * before alice's upload of the same name, outside the day of the window, claims nothing by
+	 * that task, which failed while her upload ran, and her parts get her as their owner.
+	 */
+	public function testATaskThatARecordFollowsIsNoUploadOfANoteWithoutATask(): void {
+		$this->lostUploadOf('bob', 'inbox', 'scan.pdf', '%PDF-other');
+		$this->clock->advance(2 * 86400);
+		$this->state->saveUpload('bob', hash('sha256', '%PDF-older'), 'followed', ['path' => self::INBOX . '/scan.pdf', 'last_attempt_at' => $this->clock->getTime(), 'created_at' => $this->clock->getTime()]);
+		$this->paperless->taskFileNames['followed'] = 'scan.pdf';
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->paperless->tasks['followed'] = ['status' => 'FAILURE', 'message' => 'No space left on device'];
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		$this->assertTheDocumentsAreAlices([77, 78, 79], $report->actions);
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Alice's own sent file of the same name still runs in Paperless beside her split upload: her
+	 * uploads count for nothing, as each part's document is hers either way, so her parts get her
+	 * as their owner at once.
+	 */
+	public function testANotedUploadOfTheSameUserThatStillRunsLeavesThePartsTied(): void {
+		$this->queueSend('Scans/scan.pdf', '%PDF-alice-sent');
+		$this->sendService()->process();
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		self::assertSame([['alice', 'task-1'], ['alice', 'task-2']], array_map(static fn (array $note): array => [$note['user_id'], $note['task_id']], $this->state->notes));
+		$this->paperless->tasks['task-1'] = ['status' => 'STARTED', 'message' => ''];
+		$this->splitIntoParts('task-2', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->clock->advance(300);
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT), $this->document(78, self::ACCOUNT)]);
+
+		$this->assertTheDocumentsAreAlices([77, 78], $report->actions);
+		self::assertSame([], $this->errorsOf($report, 'alice'));
+	}
+
+	/**
+	 * Another user's file, whose upload got no answer, and whether Paperless may have given it the
+	 * stem of the parts of alice's split upload of scan.pdf a minute later, or a day and more later.
+	 *
+	 * @return array<string, array{string, int, bool}>
+	 */
+	public static function uploadsWithoutAnAnswerThatPaperlessListsNoTaskOf(): array {
+		return [
+			'the same name' => ['scan.pdf', 60, true],
+			'a name that Paperless may clean into it' => ["scan\u{00AD}.pdf", 60, true],
+			'an HTML entity that becomes its dot' => ['scan&period;pdf', 60, true],
+			'another name' => ['invoice.pdf', 60, false],
+			'a name of another stem' => ['scans.pdf', 60, false],
+			'the same name, more than a day before' => ['scan.pdf', 86401, false],
+		];
+	}
+
+	/**
+	 * The target user's upload of a file that Paperless may name with the stem of alice's parts got
+	 * no answer, and Paperless lists no task that may be it, as when it took the file and someone
+	 * deleted its task: Paperless may have split it while alice's upload ran, so her parts can't be
+	 * told apart, none gets an owner, and her report names them. Another stem, or an upload of
+	 * another time, holds nothing.
+	 */
+	#[DataProvider('uploadsWithoutAnAnswerThatPaperlessListsNoTaskOf')]
+	public function testAnotherUploadWithoutAnAnswerThatPaperlessListsNoTaskOfLeavesThePartsUntold(string $name, int $before, bool $claims): void {
+		$this->lostUploadOf('paperless', 'inbox', $name, '%PDF-other');
+		$this->clock->advance($before);
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 3);
+		foreach (['part-0' => 77, 'part-1' => 78, 'part-2' => 79] as $task => $id) {
+			$this->paperless->tasks[$task] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		self::assertSame($claims ? [] : [[77, self::ALICE], [78, self::ALICE], [79, self::ALICE]], $this->paperless->ownerChanges);
+		self::assertSame($claims ? [$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)] : [], $this->errorsOf($report, 'alice'));
+		self::assertSame(['task-1'], $this->paperless->partsAsked, 'Without a task of the upload, there is no list of its parts to read.');
+	}
+
+	/**
+	 * How the task of the target user's noted upload of scan.pdf ended, which Paperless lists from
+	 * 4990 to 5030 by its clock, while alice's upload of the same name ran from 5000 to 5060, or at
+	 * other times: an end without a split, other than with a document, may come after Paperless
+	 * queued parts, as a failure while it copied the next one; a task that Paperless no longer
+	 * lists may have done anything.
+	 *
+	 * @return array<string, array{array{status: string, message: string}|null, array{int|null, int|null}|null, bool}>
+	 */
+	public static function endsOfANotedUploadWithoutASplit(): array {
+		$failure = ['status' => 'FAILURE', 'message' => 'No space left on device'];
+
+		return [
+			'a failure' => [$failure, [4990, 5030], true],
+			'a revoked task' => [['status' => 'REVOKED', 'message' => ''], [4990, 5030], true],
+			'an end without a document' => [['status' => 'SUCCESS', 'message' => 'Stopped'], [4990, 5030], true],
+			'a failure whose reason Paperless has not written yet' => [['status' => 'PENDING', 'message' => 'Paperless has marked the task as failed, but not yet written the reason.'], [4990, 5030], true],
+			'a task that Paperless no longer lists' => [null, [null, null], true],
+			'a failure of a task of another owner, whose times the list leaves out' => [$failure, null, true],
+			'a failure before the split started' => [$failure, [4000, 4999], false],
+			'a failure that started after the split ended' => [$failure, [5061, 5100], false],
+		];
+	}
+
+	/**
+	 * The target user's noted upload of scan.pdf, beside alice's, ended without a split, while
+	 * Paperless queued a part 2 among alice's parts: when it ran while hers ran, or Paperless no
+	 * longer lists it, her parts can't be told apart, none gets an owner, and 79 never goes to her.
+	 * A task that ran at another time queued none of hers.
+	 *
+	 * @param array{status: string, message: string}|null $task null for a task that Paperless no longer lists
+	 * @param array{int|null, int|null}|null $times null for a task of another owner, whose times the list leaves out
+	 */
+	#[DataProvider('endsOfANotedUploadWithoutASplit')]
+	public function testANotedUploadOfTheSameNameThatEndedWithoutASplitLeavesThePartsUntold(?array $task, ?array $times, bool $claims): void {
+		$this->storage->files[self::INBOX . '/scan.pdf'] = '%PDF-target';
+		$this->sync([]);
+		unset($this->storage->files[self::INBOX . '/scan.pdf']);
+		$this->paperless->uploads['another-upload.pdf'] = '';
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-2', 'scan', 2);
+		$this->paperless->parts['task-2'][] = ['taskId' => 't-2', 'fileName' => 'scan_document_2.pdf', 'part' => 2];
+		foreach (['part-0' => 77, 'part-1' => 78, 't-2' => 79] as $part => $id) {
+			$this->paperless->tasks[$part] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => $id];
+		}
+		$this->paperless->splitsCreated['task-2'] = 5000;
+		$this->paperless->splitsDone['task-2'] = 5060;
+		if ($times === null) {
+			$this->paperless->tasksOfOtherOwners = ['task-1'];
+		} else {
+			$this->paperless->taskTimes['task-1'] = $times;
+		}
+		if ($task === null) {
+			unset($this->paperless->taskFileNames['task-1'], $this->paperless->taskTimes['task-1']);
+		} else {
+			$this->paperless->tasks['task-1'] = $task;
+		}
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		if (!$claims) {
+			$this->assertTheDocumentsAreAlices([77, 78, 79], $report->actions);
+			return;
+		}
+		self::assertSame([], $this->paperless->ownerChanges);
+		self::assertSame([$this->untold(self::INBOX . '/scan.pdf', 'scan', 3)], $this->errorsOf($report, 'alice'));
+		self::assertNotContains('[alice] EXPORT P79: ' . $this->path(79), $report->actions);
+	}
+
+	/**
+	 * Names of bob's file with a quotation mark, and the name that Paperless gives it, as the app
+	 * sends it without its quotation marks, which tests/e2e/contract.py checks against Paperless-ngx
+	 * 2.x and 3.x: Django's parser of the header would have ended each of them at the quotation
+	 * mark and read scan_document_2.pdf.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function namesWithAQuotationMark(): array {
+		return [
+			'a quotation mark before a semicolon' => ['scan_document_2.pdf";x.pdf', 'scan_document_2.pdf;x.pdf'],
+			'a second filename' => ['a"; filename="scan_document_2.pdf', 'a; filename=scan_document_2.pdf'],
+			'an extended filename' => ['x"; filename*=utf-8\'\'scan_document_2.pdf', 'x; filename=utf-8\'\'scan_document_2.pdf'],
+		];
+	}
+
+	/**
+	 * Bob's upload of a file whose name holds a quotation mark got no answer: Paperless names it as
+	 * the note keeps it, which is no part of alice's split upload, so her parts get her as their
+	 * owner, and his document, which his record finds by its content, gets him: 79 stays his.
+	 */
+	#[DataProvider('namesWithAQuotationMark')]
+	public function testAnUploadWithoutAnAnswerWithAQuotationMarkKeepsItsDocument(string $bobs, string $paperless): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->lostUploadOf('bob', 'inbox', $bobs, '%PDF-bob');
+		self::assertSame(['alice' => 'scan.pdf', 'bob' => $paperless], array_column($this->state->notes, 'name', 'user_id'));
+		$this->splitIntoParts('task-1', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+		$this->paperless->originals[hash('sha256', '%PDF-bob')] = 79;
+		$this->clock->advance(300);
+
+		$report = $this->sync(array_map(fn (int $id): array => $this->document($id, self::ACCOUNT), [77, 78, 79]));
+
+		$this->assertTheDocumentsAreAlices([77, 78], $report->actions);
+		self::assertContains([79, self::BOB], $this->paperless->ownerChanges);
+		self::assertContains('[bob] EXPORT P79: ' . $this->path(79), $report->actions);
+		self::assertNotContains('[alice] EXPORT P79: ' . $this->path(79), $report->actions);
+	}
+
+	/**
+	 * The upload of a file of the target user or of bob, from the inbox or with Send to Paperless,
+	 * whose answer never came; a file of the inbox then leaves it.
+	 */
+	private function lostUploadOf(string $who, string $source, string $name, string $content): void {
+		$this->paperless->uploadFailures[$name] = new RuntimeException('Paperless did not answer in time');
+		if ($source === 'send') {
+			$this->queueSend("Scans/{$name}", $content, $who);
+			$this->sendService()->process();
+		} elseif ($who === 'paperless') {
+			$this->storage->files[self::INBOX . "/{$name}"] = $content;
+			$this->sync([]);
+			unset($this->storage->files[self::INBOX . "/{$name}"]);
+		} else {
+			$this->storage->filesOfOthers[$who][self::INBOX . "/{$name}"] = $content;
+			$this->sync([]);
+			unset($this->storage->filesOfOthers[$who][self::INBOX . "/{$name}"]);
+		}
+		$this->paperless->uploadFailures = [];
 	}
 
 	/**
