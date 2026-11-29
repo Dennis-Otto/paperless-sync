@@ -11,6 +11,7 @@ coach reads it, with .github/blueprint/coach.py.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -34,12 +35,18 @@ from blueprint.coach import (  # noqa: E402 - after the folder of blueprint.py
 )
 
 PROJECT_CATALOG = ROOT / ".github" / "checks.project.toml"
+# The settings of this project, whose required_checks the rules of main require.
+PROJECT_SETTINGS = ROOT / ".github" / "repository.project.toml"
+# The end-to-end tests and the contract tests against a real Paperless-ngx.
+E2E = ROOT / ".github" / "workflows" / "e2e.yml"
 # The workflows of this app alone, whose jobs explain their failures themselves; the
 # blueprint's workflows do so in the blueprint.
 PROJECT_WORKFLOWS = (
-    ROOT / ".github" / "workflows" / "e2e.yml",
+    E2E,
     ROOT / ".github" / "workflows" / "visual.yml",
 )
+# The step of the job contract tests that sums up both lines of Paperless-ngx.
+CONTRACT_STEP = "Require both lines of Paperless-ngx to pass"
 # The step of scripts/check.sh that runs scripts/check-project.sh.
 PROJECT_STEP = "Checks of this project"
 # The files of the repository that the checks build and Git doesn't track.
@@ -91,6 +98,28 @@ def names_of(job: str) -> list[str]:
             for value in values.group(1).split(",")
         ]
     return names
+
+
+def condition_of(job: str) -> str:
+    """The if of a job, on one line, also when it is folded with >-."""
+    folded = re.search(r"^    if: >-\n((?:      .+\n)+)", job, re.M)
+    if folded:
+        return " ".join(line.strip() for line in folded.group(1).splitlines())
+    single = re.search(r"^    if: (.+)$", job, re.M)
+    assert single, "the job has no if"
+    return single.group(1).strip()
+
+
+def script_of(job: str, step: str) -> str:
+    """The run of a step of a job, as bash gets it."""
+    found = re.search(
+        rf"^      - name: {re.escape(step)}\n(?:        .*\n)*?        run: \|\n"
+        r"((?:          .*\n)+)",
+        job,
+        re.M,
+    )
+    assert found, f"the job has no step {step} with a run"
+    return "".join(line[10:] + "\n" for line in found.group(1).splitlines())
 
 
 def heading_anchors(markdown: Path) -> set[str]:
@@ -171,6 +200,58 @@ def test_every_job_of_this_project_that_runs_its_code_explains_its_failure() -> 
                 assert entry.key in own, f"the blueprint explains {name} by {entry.key}"
                 explained += 1
     assert explained >= 7, explained
+
+
+def test_the_contract_tests_are_one_required_check_that_sums_up_both_lines() -> None:
+    workflow = jobs(E2E)
+    gate, lines = workflow.get("contract"), workflow["paperless"]
+    assert gate is not None, "e2e.yml has no job contract that sums up both lines"
+    assert name_of(gate) == "contract tests"
+    assert re.search(r"^    needs: paperless$", gate, re.M), "it doesn't need paperless"
+    # always(): with the default success(), a line that failed would skip the gate,
+    # and GitHub counts a required check that was skipped as passed.
+    assert condition_of(gate) == f"always() && ({condition_of(lines)})", (
+        "the gate runs on other events than the lines, or without always()"
+    )
+    assert "pull_request" in condition_of(lines), "the lines skip every pull request"
+    assert "continue-on-error" not in gate, "a gate that can't fail guards nothing"
+    required = tomllib.loads(PROJECT_SETTINGS.read_text(encoding="utf-8"))["branch"][
+        "required_checks"
+    ]
+    assert "contract tests" in required, "the rules of main don't require the gate"
+    # A line by its name would never report once a push or a night skips the matrix.
+    single = sorted(set(names_of(lines)) & set(required_checks(ROOT)))
+    assert not single, f"the rules of main require the single lines {single}"
+
+
+def test_the_gate_of_the_contract_tests_passes_only_when_both_lines_passed() -> None:
+    bash = shutil.which("bash")
+    if bash is None:
+        print("     (skipped: the step needs bash, which the CI has)")
+        return
+    gate = jobs(E2E).get("contract")
+    assert gate is not None, "e2e.yml has no job contract that sums up both lines"
+    script = script_of(gate, CONTRACT_STEP)
+    assert "::error" not in script, "the gate prints an error of its own"
+    # The result of a matrix: success also when the filter skipped each line's tests.
+    for result, passes in (
+        ("success", True),
+        ("failure", False),
+        ("cancelled", False),
+        ("skipped", False),
+    ):
+        run = subprocess.run(
+            [bash, "-c", script],
+            env={"RESULT": result, "PATH": os.environ.get("PATH", "")},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (run.returncode == 0) is passes, f"{result}: {run.stdout}{run.stderr}"
+        assert result in run.stdout, f"the log of the gate doesn't say {result}"
+        assert "::error" not in run.stdout + run.stderr, (
+            f"{result}: the flaky-test bot would count the gate as well"
+        )
 
 
 def test_the_files_and_headings_that_the_explanations_name_exist() -> None:
