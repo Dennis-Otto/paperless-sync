@@ -1,3 +1,0 @@
-### Bug fixes
-
-- In per-user ownership, a part of a file that Paperless splits by its barcodes now gets the owner of the split file only when Paperless gave its document the name of the split file as its original name, as Paperless does for every part. A single file of the account that is named like the next part and went up while Paperless split the file, such as one of another client of the account or of a user whom Nextcloud has deleted since, is no longer taken for a part: its document goes where the documents of the account go, to the target user, and the report of the user who uploaded the split file names it with the line "the document of … has another original name". The other parts get their owner as before.
