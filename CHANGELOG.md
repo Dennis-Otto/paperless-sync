@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.8](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.7...v1.10.8) (2026-11-29)
+
+### Bug fixes
+
+- In per-user ownership, the parts of a file that Paperless splits by its barcodes are now held, with no owner and named in the report, in more cases where another upload of the same name may have left parts among them: another user's upload of a file of the same name that got no answer within a day of the split, which Paperless may have split as well; another upload of the same name that ran at the same time and ended without a split and without a document, such as after a failure once Paperless had queued parts; and another upload whose task Paperless no longer lists, as after someone deleted it in Paperless or after an upgrade from Paperless-ngx 2.x to 3.x. Another user's file named like a part now also holds the parts when its name has a letter that an older Python of Paperless doesn't know, and the day around the split is measured by the clock of Nextcloud alone, so a clock of Paperless that is behind or ahead no longer moves it. Give each held part its owner in Paperless, and the next run moves the copy into that user's archive; otherwise the parts go to the target user 30 days after the upload, as before.
+- Paperless Sync now sends the name of a file without its quotation marks, so that Paperless names the file after its whole name: a file such as `Angebot "Müller; Co".pdf` now goes up as `Angebot Müller; Co.pdf`, where Paperless took only a piece of the name before. A name without quotation marks reaches Paperless as before.
+
 ## [1.10.7](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.6...v1.10.7) (2026-11-29)
 
 ### Bug fixes
