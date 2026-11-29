@@ -956,6 +956,37 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame([], array_filter($this->temporaryFiles, 'file_exists'), 'The copy of the file must be removed.');
 	}
 
+	/**
+	 * Names of files and the name that the upload sends: without its quotation marks, which
+	 * Django's parser of the header would end the name at, so that what follows one can't cut the
+	 * name or add a filename; a name without one goes as it is.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function namesOfUploads(): array {
+		return [
+			'a quotation mark before a semicolon' => ['scan_document_2.pdf";x.pdf', 'scan_document_2.pdf;x.pdf'],
+			'a second filename' => ['a"; filename="scan_document_2.pdf', 'a; filename=scan_document_2.pdf'],
+			'an extended filename' => ['x"; filename*=utf-8\'\'scan_document_2.pdf', 'x; filename*=utf-8\'\'scan_document_2.pdf'],
+			'a quotation mark' => ['a"b.pdf', 'ab.pdf'],
+			'a semicolon' => ['a;b.pdf', 'a;b.pdf'],
+			'an apostrophe and letters of other scripts' => ['Müller\'s 収据.pdf', 'Müller\'s 収据.pdf'],
+		];
+	}
+
+	#[DataProvider('namesOfUploads')]
+	public function testAnUploadSendsTheNameOfItsFileWithoutQuotationMarks(string $name, string $sent): void {
+		$this->responses[] = function (array $options) use (&$file): array {
+			$file = $this->uploadedFile($options);
+			return [200, '"4f1e0f9a-task"'];
+		};
+
+		$this->service->uploadDocument($this->source('%PDF-inbox'), $name);
+
+		self::assertIsArray($file);
+		self::assertSame($sent, $file['filename']);
+	}
+
 	/** Paperless takes the tags of a new document as one field tags for each, after the file. */
 	public function testUploadSendsEachTagAsAPartOfItsOwn(): void {
 		$sent = [];
@@ -3397,6 +3428,38 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame('aXb (1)_document_2.pdf', $split->names['another-name']);
 		self::assertSame(['task_id' => 'upload', 'page_size' => '10'], self::sentQuery($this->requests[0]));
 		self::assertSame(['task_name' => 'consume_file'], self::sentQuery($this->requests[1]));
+	}
+
+	/**
+	 * The list names when Paperless created and ended the task of the split upload, and every
+	 * task of the owner of that task, each with its offset, and null for a time that it doesn't
+	 * name or can't be read; the tasks of another owner, or of none, have no times, as no upload
+	 * of the app is theirs.
+	 */
+	public function testTheListNamesTheTimesOfTheTasksOfTheOwnerOfTheUpload(): void {
+		$this->responses[] = [200, [self::task('upload', 'scan.pdf', 3, '2026-01-01T10:00:00.000000+02:00', '2026-01-01T10:05:00.000000+02:00')]];
+		$this->responses[] = [200, [
+			self::task('upload', 'scan.pdf', 3, '2026-01-01T10:00:00.000000+02:00', '2026-01-01T10:05:00.000000+02:00'),
+			self::task('ended', 'scan.pdf', 3, '2026-01-01T07:59:00Z', '2026-01-01T08:02:00Z'),
+			self::task('running', 'scan.pdf', 3, '2026-01-01T08:01:00Z', null),
+			self::task('bad-time', 'scan.pdf', 3, 'not a time', 'not a time'),
+			self::task('no-name', null, 3, '2026-01-01T08:01:00Z'),
+			self::task('other-owner', 'scan.pdf', 4, '2026-01-01T08:01:00Z'),
+			self::task('no-owner', 'scan.pdf', null, '2026-01-01T08:01:00Z'),
+			self::task('', 'scan.pdf', 3, '2026-01-01T08:01:00Z'),
+		]];
+
+		$split = $this->service->splitParts('upload');
+
+		$at = static fn (string $time): int => (new \DateTimeImmutable($time))->getTimestamp();
+		self::assertSame([$at('2026-01-01T08:00:00Z'), $at('2026-01-01T08:05:00Z')], [$split->created, $split->done]);
+		self::assertSame([
+			'upload' => [$at('2026-01-01T08:00:00Z'), $at('2026-01-01T08:05:00Z')],
+			'ended' => [$at('2026-01-01T07:59:00Z'), $at('2026-01-01T08:02:00Z')],
+			'running' => [$at('2026-01-01T08:01:00Z'), null],
+			'bad-time' => [null, null],
+			'no-name' => [$at('2026-01-01T08:01:00Z'), $at('2026-01-01T09:00:00Z')],
+		], $split->times);
 	}
 
 	/**

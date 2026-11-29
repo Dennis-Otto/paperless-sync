@@ -121,9 +121,14 @@ SPLIT_RESULT = "Barcode splitting complete!"
 # app does, and names that it cleans further, which the app compares on the safe side. Django's
 # MultiPartParser.sanitize_file_name() replaces HTML entities, also one without its semicolon, and
 # drops what Python doesn't count as printable; 3.x composes the name to NFC; pathvalidate adds
-# "_" to a word that Windows reserves before the first dot.
+# "_" to a word that Windows reserves before the first dot. The app sends a name without its
+# quotation marks, so Django's parser of the header can't end it early or read a second filename.
 NAMES = {
     "a;b.pdf": ("a;b.pdf", "a;b.pdf"),
+    'a"b.pdf': ("ab.pdf", "ab.pdf"),
+    'scan_document_2.pdf";x.pdf': ("scan_document_2.pdf;x.pdf", "scan_document_2.pdf;x.pdf"),
+    'a"; filename="scan_document_2.pdf': ("a; filename=scan_document_2.pdf", "a; filename=scan_document_2.pdf"),
+    "x\"; filename*=utf-8''scan_document_2.pdf": ("x; filename=utf-8''scan_document_2.pdf", "x; filename=utf-8''scan_document_2.pdf"),
     "Strom\N{NO-BREAK SPACE}August.pdf": ("StromAugust.pdf", "StromAugust.pdf"),
     "Scan 10.15\N{NARROW NO-BREAK SPACE}AM.pdf": ("Scan 10.15AM.pdf", "Scan 10.15AM.pdf"),
     "\N{ZERO WIDTH SPACE}scan.pdf": ("scan.pdf", "scan.pdf"),
@@ -250,8 +255,10 @@ class Paperless:
         if form:
             boundary = uuid.uuid4().hex
             name, content, mime = form["upload"]
+            # As Guzzle writes it for the app, which sends the name without its quotation marks
+            # (PaperlessApiService::sentName()).
             data = (
-                f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{name}"\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{name.replace(chr(34), "")}"\r\n'
                 f"Content-Type: {mime}\r\n\r\n"
             ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"

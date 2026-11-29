@@ -76,6 +76,13 @@ final class UploadNotesTest extends TestCase {
 			'a mark that an entity becomes' => ['Mu&#776;ller.pdf', "Mu\u{0308}ller.pdf", "M\u{00FC}ller.pdf"],
 			'the Kelvin sign, which NFC makes a K' => ["\u{212A}elvin.pdf", "\u{212A}elvin.pdf", 'Kelvin.pdf'],
 			'letters of other scripts' => ['Größe – 収据.pdf', 'Größe – 収据.pdf', 'Größe – 収据.pdf'],
+			// The app sends a name without its quotation marks, so Django can't end it early or read a second filename.
+			'a quotation mark before a semicolon' => ['scan_document_2.pdf";x.pdf', 'scan_document_2.pdf;x.pdf', 'scan_document_2.pdf;x.pdf'],
+			'a second filename' => ['a"; filename="scan_document_2.pdf', 'a; filename=scan_document_2.pdf', 'a; filename=scan_document_2.pdf'],
+			'an extended filename' => ['x"; filename*=utf-8\'\'scan_document_2.pdf', 'x; filename=utf-8\'\'scan_document_2.pdf', 'x; filename=utf-8\'\'scan_document_2.pdf'],
+			// Python 3.10, which Paperless-ngx 2.x runs on, knows Unicode 13.0, and drops a letter of a later Unicode.
+			'a letter of Unicode 14, which an older Python drops' => ["scan_document_2\u{1E290}.pdf", 'scan_document_2.pdf', "scan_document_2\u{1E290}.pdf"],
+			'another letter of Unicode 14' => ["scan_document_2\u{10570}.pdf", 'scan_document_2.pdf', "scan_document_2\u{10570}.pdf"],
 		];
 	}
 
@@ -112,7 +119,64 @@ final class UploadNotesTest extends TestCase {
 			'without intl, another ASCII letter' => ['Größe.pdf', 'Grxße.pdf', false],
 			'without intl, a letter fewer at the end' => ['scan.pdf', 'scan.pd', false],
 			'without intl, another letter before an entity' => ['ab&#776;c.pdf', 'xbc.pdf', false],
+			'a name that a quotation mark no longer cuts' => ['scan_document_2.pdf";x.pdf', 'scan_document_2.pdf', null],
+			'a letter of Unicode 13.0, which every Python keeps' => ["scan\u{08BE}.pdf", 'scan.pdf', true],
 		];
+	}
+
+	/**
+	 * Noted names, the stem of the parts of a split upload, and whether Paperless may have given the
+	 * file of the note that stem: the text before the last dot of a name that it may make of the
+	 * noted name, a dot that may also come of an HTML entity, or the whole name without a dot. On
+	 * the safe side, the text before each dot counts, as Paperless may drop all that follows one.
+	 *
+	 * @return array<string, array{string, string, bool}>
+	 */
+	public static function stemsOfNotedNames(): array {
+		return [
+			'the stem of the name' => ['scan.pdf', 'scan', true],
+			'a character that Paperless drops' => ["scan\u{00AD}.pdf", 'scan', true],
+			'a word that Windows reserves' => ['aux.pdf', 'aux_', true],
+			'two suffixes' => ['scan.v2.pdf', 'scan.v2', true],
+			'the text before an earlier dot' => ['scan.v2.pdf', 'scan', true],
+			'an HTML entity that becomes the dot' => ['scan&period;pdf', 'scan', true],
+			'an HTML entity that becomes a slash' => ['x&sol;scan.pdf', 'scan', true],
+			'a name without a dot' => ['scan', 'scan', true],
+			'a letter that not every Python knows' => ["scan\u{1E290}.pdf", 'scan', true],
+			'another stem' => ['invoice.pdf', 'scan', false],
+			'the name of a part' => ['scan_document_2.pdf', 'scan', false],
+			'a longer stem' => ['scans.pdf', 'scan', false],
+			'the suffix' => ['scan.pdf', 'pdf', false],
+			'the stem after a dot' => ['x.scan.pdf', 'scan', false],
+		];
+	}
+
+	#[DataProvider('stemsOfNotedNames')]
+	public function testANoteMayClaimTheStemOfEveryNameThatPaperlessGivesItsFile(string $noted, string $stem, bool $may): void {
+		foreach ([null, true, false] as $decompose) {
+			self::assertSame($may, UploadNotes::mayStem(UploadNotes::cleaned($noted), $stem, $decompose));
+		}
+	}
+
+	/**
+	 * Characters and whether every Python that Paperless-ngx supports knows them, back to Python
+	 * 3.10 and Unicode 13.0, which needs the extension intl beyond ASCII.
+	 *
+	 * @return array<string, array{string, bool}>
+	 */
+	public static function charactersOfPython(): array {
+		return [
+			'a letter of ASCII' => ['a', true],
+			'a letter of Unicode 1.1' => ["\u{00E9}", true],
+			'a letter of Unicode 13.0' => ["\u{08BE}", true],
+			'a letter of Unicode 14.0' => ["\u{1E290}", false],
+			'a character that Unicode doesn\'t assign' => ["\u{0378}", false],
+		];
+	}
+
+	#[DataProvider('charactersOfPython')]
+	public function testALetterCountsOnlyWhenEveryPythonOfPaperlessKnowsIt(string $character, bool $known): void {
+		self::assertSame($known, UploadNotes::known($character));
 	}
 
 	#[DataProvider('namesThatPaperlessNeverGivesFiles')]

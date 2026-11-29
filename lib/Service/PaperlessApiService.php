@@ -691,7 +691,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 				[
 					// Paperless takes the tags of the new document as one field tags for each.
 					'multipart' => [
-						['name' => 'document', 'contents' => $upload, 'filename' => $filename],
+						['name' => 'document', 'contents' => $upload, 'filename' => self::sentName($filename)],
 						...array_map(static fn (int $tag): array => ['name' => 'tags', 'contents' => (string)$tag], $tags),
 					],
 					...$this->transferLimits(),
@@ -742,6 +742,20 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		}
 
 		throw new UnexpectedValueException('Paperless returned an invalid upload task response.');
+	}
+
+	/**
+	 * The name of a file as the upload sends it: without its quotation marks. Guzzle writes the
+	 * name into filename="…" of the header of the part as it is, and Django's parser of that header
+	 * ends the name at a quotation mark and reads what follows as further parameters, such as a
+	 * second filename, so Paperless would name the file after a piece of its name.
+	 * pathvalidate.sanitize_filename drops the quotation marks of a whole name anyway, and so does
+	 * UploadNotes::cleaned(), so the note of the upload keeps the name that the app sent. Nextcloud
+	 * refuses a name with a backslash or a control character, so no other character can end the
+	 * name or the header.
+	 */
+	private static function sentName(string $filename): string {
+		return str_replace('"', '', $filename);
 	}
 
 	/**
@@ -799,7 +813,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 * tasks and those without an owner, so the owner of each task still counts: a superuser sees
 	 * every task. A list in pages that holds only some of the tasks fails, so that no part of
 	 * the upload is missed. The same list names the file of every other upload of the account as
-	 * Paperless cleaned it, which UploadSettlement compares with the parts.
+	 * Paperless cleaned it, and when Paperless created and ended each task of the owner of the
+	 * upload's task, which UploadSettlement compares with the parts.
 	 */
 	public function splitParts(string $taskId): SplitUpload {
 		$upload = $this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10])['results'][0] ?? null;
@@ -817,6 +832,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		$pattern = '/^' . preg_quote(UploadNotes::stem($name), '/') . '_document_(\d+)\.pdf$/D';
 		$parts = [];
 		$names = [];
+		$times = [];
 		foreach ($page['results'] as $task) {
 			$id = self::text($task['task_id'] ?? null);
 			$file = self::text($task['task_file_name'] ?? null);
@@ -824,14 +840,18 @@ final class PaperlessApiService implements PaperlessClientInterface {
 				$names[$id] = $file;
 			}
 			$created = self::taskTime($task['date_created'] ?? null);
-			if ($id === '' || $id === $taskId || self::id($task['owner'] ?? null) !== $owner || $created === null || $created < $from || $created > $to || preg_match($pattern, $file, $match) !== 1) {
+			$ofTheOwner = self::id($task['owner'] ?? null) === $owner;
+			if ($id !== '' && $ofTheOwner) {
+				$times[$id] = [$created?->getTimestamp(), self::taskTime($task['date_done'] ?? null)?->getTimestamp()];
+			}
+			if ($id === '' || $id === $taskId || !$ofTheOwner || $created === null || $created < $from || $created > $to || preg_match($pattern, $file, $match) !== 1) {
 				continue;
 			}
 			$parts[] = ['taskId' => $id, 'fileName' => $file, 'part' => (int)$match[1]];
 		}
 		usort($parts, static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
 
-		return new SplitUpload($parts, $names, $to->getTimestamp());
+		return new SplitUpload($parts, $names, $to->getTimestamp(), $from->getTimestamp(), $times);
 	}
 
 	/** The time of a task, such as 2026-01-01T00:00:00.000000Z, or null for none or another value. */
