@@ -3066,6 +3066,7 @@ final class PerUserOwnershipTest extends TestCase {
 			'a failure whose reason Paperless has not written yet' => [['status' => 'PENDING', 'message' => 'Paperless has marked the task as failed, but not yet written the reason.'], [4990, 5030], true],
 			'a task that Paperless no longer lists' => [null, [null, null], true],
 			'a failure of a task of another owner, whose times the list leaves out' => [$failure, null, true],
+			'a failure whose reason Paperless has not written yet, of a task of another owner' => [['status' => 'PENDING', 'message' => 'Paperless has marked the task as failed, but not yet written the reason.'], null, true],
 			'a failure before the split started' => [$failure, [4000, 4999], false],
 			'a failure that started after the split ended' => [$failure, [5061, 5100], false],
 		];

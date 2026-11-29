@@ -514,9 +514,11 @@ final class UploadSettlement {
 			return true;
 		}
 		// Paperless-ngx 2.x lists a failed task as ended a moment before it writes the reason, which taskStatus() reads as pending.
-		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null) {
+		// Without the times of the task in the list, as for a task of another owner, a pending task may be such a failure as well.
+		$pending = $task['status'] === 'PENDING';
+		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null && (!$pending || isset($split->times[$taskId]))) {
 			// A task in the queue of Paperless starts after the end of the split, so none of its parts can be among these.
-			return $task['status'] === 'PENDING';
+			return $pending;
 		}
 		if (!$succeeded || $task['documentId'] === null) {
 			self::claimEvery($parts, $other, $claims);
