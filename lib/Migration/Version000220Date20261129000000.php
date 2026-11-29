@@ -40,6 +40,9 @@ final class Version000220Date20261129000000 extends SimpleMigrationStep {
 		$table->addColumn('task_id', 'string', ['notnull' => true, 'length' => 255, 'default' => '']);
 		$table->addColumn('created_at', 'bigint', ['notnull' => true, 'default' => 0]);
 		$table->setPrimaryKey(['id']);
+		// Every upload looks up its user's note by the name, and every scheduled run ends the old notes by their time.
+		$table->addIndex(['user_id', 'name'], 'psync_note_user_name');
+		$table->addIndex(['created_at'], 'psync_note_created');
 
 		return $schema;
 	}

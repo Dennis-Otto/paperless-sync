@@ -38,6 +38,7 @@ final class Version000220Date20261129000000Test extends TestCase {
 		], $notes->columns);
 		self::assertSame(['id'], $notes->primaryKey);
 		self::assertSame([], $notes->uniqueIndexes);
+		self::assertSame(['psync_note_user_name' => ['user_id', 'name'], 'psync_note_created' => ['created_at']], $notes->indexes);
 	}
 
 	public function testAnExistingTableIsKept(): void {
@@ -50,7 +51,7 @@ final class Version000220Date20261129000000Test extends TestCase {
 
 		foreach ($this->created as $name => $table) {
 			self::assertLessThanOrEqual(30, strlen('oc_' . $name), $name);
-			foreach ([...array_keys($table->columns), ...array_keys($table->uniqueIndexes)] as $identifier) {
+			foreach ([...array_keys($table->columns), ...array_keys($table->uniqueIndexes), ...array_keys($table->indexes)] as $identifier) {
 				self::assertLessThanOrEqual(30, strlen($identifier), $identifier);
 			}
 		}
@@ -71,6 +72,8 @@ final class Version000220Date20261129000000Test extends TestCase {
 				public array $primaryKey = [];
 				/** @var array<string, list<string>> */
 				public array $uniqueIndexes = [];
+				/** @var array<string, list<string>> */
+				public array $indexes = [];
 
 				/** @param array<string, mixed> $options */
 				public function addColumn(string $name, string $type, array $options = []): void {
@@ -80,6 +83,11 @@ final class Version000220Date20261129000000Test extends TestCase {
 				/** @param list<string> $columns */
 				public function setPrimaryKey(array $columns): void {
 					$this->primaryKey = $columns;
+				}
+
+				/** @param list<string> $columns */
+				public function addIndex(array $columns, string $name): void {
+					$this->indexes[$name] = $columns;
 				}
 
 				/** @param list<string> $columns */
