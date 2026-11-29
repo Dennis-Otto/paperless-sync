@@ -52,6 +52,9 @@
         "\\$path = \\(string\\)\\(\\$pending\\['path'\\] \\?\\? ''\\);",
         "\\$status = \\(string\\)\\(\\$pending\\['status'\\] \\?\\? ''\\);",
         "\\$taskId = \\(string\\)\\(\\$pending\\['task_id'\\] \\?\\? ''\\);",
+        // So is the name of the split upload of a record, which the records of the parts that a
+        // run follows take from it as a string.
+        "\\$name = \\(string\\)\\(\\$record\\['split_name'\\] \\?\\? ''\\);",
         // A route by the name or the table has its user of Nextcloud; only the others have none.
         "Owners::NAME, Owners::TABLE => ConnectionCheck::passed\\(.*",
         // The number of the line goes into the message as %s, which writes 2 and '2' alike.

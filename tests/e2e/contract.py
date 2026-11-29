@@ -120,6 +120,17 @@ SPLIT_CLEANED = "split scan.pdf"
 SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
 SPLIT_RESULT = "Barcode splitting complete!"
 LIKE_A_PART = "split scan_document_2.pdf"
+# The parts of a file named like a part, with a separator sheet of its own, which Paperless splits
+# in turn: their documents keep the original name of that file, not that of the split upload.
+LIKE_A_PART_PARTS = ["split scan_document_2_document_0.pdf", "split scan_document_2_document_1.pdf"]
+# An upload whose second part Paperless splits again: its page in the middle carries the separator
+# sheet and a barcode that starts with the prefix of an ASN, which keeps that page, so it starts
+# the second part, whose separator on its first page counts once Paperless consumes that part. The
+# document of the part of that part keeps the original name of the upload.
+SPLIT_AGAIN = "split again.pdf"
+SPLIT_AGAIN_PARTS = ["split again_document_0.pdf", "split again_document_1.pdf"]
+SPLIT_AGAIN_PART_OF_A_PART = "split again_document_1_document_0.pdf"
+ASN_PREFIX = "CA"
 # Names of files and what Paperless-ngx 2.x and 3.x name their tasks, which
 # UploadNotesTest::namesThatPaperlessGivesFiles() holds as well: names that Paperless cleans as the
 # app does, and names that it cleans further, which the app compares on the safe side. Django's
@@ -741,6 +752,8 @@ def api(url, line):
         versions(paperless)
     split(paperless, app, app_user)
     split_beside_a_file_named_like_a_part(paperless, app)
+    split_of_a_file_named_like_a_part(paperless, app)
+    split_of_a_part_again(paperless, app)
     names(app, line)
 
     save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids})
@@ -949,6 +962,109 @@ def split_beside_a_file_named_like_a_part(paperless, app):
     for document in originals:
         paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": list(originals)})
+
+
+def times_of(task):
+    """When Paperless created a task and when it ended it, by the clock of Paperless."""
+    return tuple(datetime.fromisoformat(task[key].replace("Z", "+00:00")) for key in ("date_created", "date_done"))
+
+
+def tasks_named(paperless, known, names):
+    """The tasks of the account of these names that came after the known ones, once each of them
+    ended, sorted by name."""
+    deadline = time.monotonic() + TASK_TIMEOUT
+    while True:
+        listed = paperless.results("/api/tasks/?task_name=consume_file")
+        tasks = [item for item in listed if item.get("task_id") not in known and item.get("task_file_name") in names]
+        if len(tasks) == len(names) and all(ended(item) for item in tasks):
+            return sorted(tasks, key=lambda item: item["task_file_name"])
+        check(time.monotonic() < deadline, f"The tasks {names!r} didn't end within {TASK_TIMEOUT} s: {listed!r}")
+        time.sleep(1)
+
+
+def expect_split_into(paperless, task, parts, original):
+    """The task ended with the split of its file by barcodes, Paperless created the tasks of its
+    parts while it ran, as PaperlessApiService::splitParts() takes them, and each part's task ended
+    with a document of the original name. The answer is the documents of the parts."""
+    check(
+        task["status"] == "SUCCESS" and task["result"] == SPLIT_RESULT and task["related_document"] is None,
+        f"The task {task!r} ended otherwise than with the split of its file.",
+    )
+    started, done = times_of(task)
+    documents = []
+    for part in parts:
+        check(started <= times_of(part)[0] <= done, f"Paperless created the task of a part outside the task that split its file: {part!r}, {task!r}")
+        check(part["status"] == "SUCCESS" and part["related_document"], f"The part ended as {part!r}.")
+        document = int(part["related_document"])
+        name = paperless.get(f"/api/documents/{document}/?fields=id,original_file_name")["original_file_name"]
+        check(name == original, f"The document {document} of {part['task_file_name']!r} has the original name {name!r}, not {original!r}.")
+        documents.append(document)
+    return documents
+
+
+def delete_documents(paperless, documents):
+    for document in documents:
+        paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
+    paperless.request("POST", "/api/trash/", {"action": "empty", "documents": documents})
+
+
+def split_of_a_file_named_like_a_part(paperless, app):
+    """A file of the account named like the next part of a split upload, with a separator sheet of
+    its own, which the account uploads right after the split upload: Paperless splits it in turn,
+    and the documents of its parts have its original name, not that of the split upload, which
+    UploadSettlement compares before a part's document gets the user of the split upload, at every
+    level of the parts. After split_beside_a_file_named_like_a_part, recorded nowhere, and the
+    documents go again."""
+    known = {item.get("task_id") for item in paperless.results("/api/tasks/?task_name=consume_file")}
+    paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True})
+    try:
+        scan = pdf_of([text_page("Synthetic contract test letter before a split file, page one."), barcode_page("PATCHT"), text_page("Synthetic contract test letter before a split file, page two.")])
+        _, _, split_task = app.upload(SPLIT, scan)
+        named = pdf_of([text_page("Synthetic contract test file named like a part, page one."), barcode_page("PATCHT"), text_page("Synthetic contract test file named like a part, page two.")])
+        _, _, named_task = app.upload(LIKE_A_PART, named)
+        parts = tasks_named(paperless, known, SPLIT_PARTS + LIKE_A_PART_PARTS)
+    finally:
+        paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": None})
+    named = paperless.task(named_task)
+    check(named["task_file_name"] == LIKE_A_PART, f"Paperless names the file named like a part {named['task_file_name']!r}.")
+    documents = expect_split_into(paperless, paperless.task(split_task), [part for part in parts if part["task_file_name"] in SPLIT_PARTS], SPLIT)
+    documents += expect_split_into(paperless, named, [part for part in parts if part["task_file_name"] in LIKE_A_PART_PARTS], LIKE_A_PART)
+    delete_documents(paperless, documents)
+
+
+def two_barcodes_page(separator, other):
+    """The content of a page with two barcodes of Code 39: the separator where barcode_page() puts
+    it, and the other one lower on the page."""
+    return barcode_page(separator) + barcode_page(other).replace(b" 600.00 ", b" 250.00 ")
+
+
+def split_of_a_part_again(paperless, app):
+    """Barcode splitting with ASN barcodes on, of a scan whose page in the middle carries the
+    separator sheet and a barcode with the prefix of an ASN: an ASN barcode keeps its page, which so
+    starts the second part, and once Paperless consumes that part, the separator on its first page
+    splits it again. Paperless queues each part with the metadata of the file that it splits, so the
+    document of the part of that part has the original name of the upload, which UploadSettlement
+    compares with the name of the user's upload, however often Paperless splits its parts. The
+    prefix is made of letters that barcode_page() prints, and a barcode without a number gives no
+    ASN, so no document gets one; the settings go back to Paperless's own after the scene, so that
+    no other scene splits at an ASN barcode. After split_of_a_file_named_like_a_part, recorded
+    nowhere, and the documents go again."""
+    known = {item.get("task_id") for item in paperless.results("/api/tasks/?task_name=consume_file")}
+    paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True, "barcode_enable_asn": True, "barcode_asn_prefix": ASN_PREFIX})
+    try:
+        scan = pdf_of([text_page("Synthetic contract test letter split again, page one."), two_barcodes_page("PATCHT", "CATCH"), text_page("Synthetic contract test letter split again, page two.")])
+        _, _, task_id = app.upload(SPLIT_AGAIN, scan)
+        first, second, part_of_a_part = tasks_named(paperless, known, SPLIT_AGAIN_PARTS + [SPLIT_AGAIN_PART_OF_A_PART])
+    finally:
+        paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": None, "barcode_enable_asn": None, "barcode_asn_prefix": None})
+    upload = paperless.task(task_id)
+    check(upload["task_file_name"] == SPLIT_AGAIN, f"Paperless names the upload split again {upload['task_file_name']!r}.")
+    # The first part of the upload ends with a document; the second ends with the split of its file.
+    started, done = times_of(upload)
+    check(started <= times_of(second)[0] <= done, f"Paperless created the task of the second part outside the task of the upload: {second!r}, {upload!r}")
+    documents = expect_split_into(paperless, upload, [first], SPLIT_AGAIN)
+    documents += expect_split_into(paperless, second, [part_of_a_part], SPLIT_AGAIN)
+    delete_documents(paperless, documents)
 
 
 def names(app, line):
