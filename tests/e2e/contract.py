@@ -625,7 +625,7 @@ def api(url, line):
     expected = [ids["inbox"], ids["statement"]]
     check([item["id"] for item in newest["results"]] == expected, f"The newest documents are {newest!r}.")
 
-    for kind, names in (
+    for kind, labels in (
         ("tags", {"Inbox", "Contract"}),
         ("correspondents", set(correspondents)),
         ("document_types", set(types)),
@@ -633,8 +633,8 @@ def api(url, line):
         ("custom_fields", {"Priority"}),
     ):
         listed = paperless.get(f"/api/{kind}/?page=1&page_size=1000", record=kind)
-        expect_page(f"The list {kind}", listed, len(names))
-        check({item["name"] for item in listed["results"]} == names, f"The list {kind} is {listed!r}.")
+        expect_page(f"The list {kind}", listed, len(labels))
+        check({item["name"] for item in listed["results"]} == labels, f"The list {kind} is {listed!r}.")
         for item in listed["results"]:
             expect_fields(f"The entry {item.get('id')} of {kind}", item, {"id": is_id, "name": is_text})
             if kind == "tags":
