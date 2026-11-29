@@ -40,6 +40,12 @@ use Psr\Log\LoggerInterface;
  *   among the parts whose document has another original name, or none, such as a single file of
  *   the account named like a part, is no part of the upload: its record ends, the report names
  *   the part's file, and the document stays with the account, whoever uploaded it.
+ * - A part that Paperless splits again, as when the page that starts it carries a separator and
+ *   an ASN barcode, hands its record over to the tasks of its own parts in the same way, and their
+ *   records keep the name of the task of the user's upload, however often Paperless splits them:
+ *   Paperless queues each part with the metadata of the file that it splits, so their documents
+ *   have the original name of the upload and get its user. The parts of a file named like a part
+ *   that Paperless split in turn have that file's original name, so they are no parts either.
  * - A document that a task of a user names is never the upload of the user's record of that
  *   content without a task, which takes its ID as its own. Such a record also takes the ID of a
  *   document that it finds while another record of its content still follows a task, and looks
@@ -370,10 +376,14 @@ final class UploadSettlement {
 					$noted[$taskId] = ($claims[$taskId] ?? []) + $users;
 				}
 				if (self::tied($parts, $noted + $claims, $followedTasks, self::contentOf($record))) {
+					// A part that Paperless splits again keeps the name of the user's upload, which the
+					// documents of its parts carry, however often Paperless splits it; only the record of
+					// an upload itself, and a record of a part from before the names, takes the name of its task.
+					$name = (string)($record['split_name'] ?? '');
 					foreach ($parts as $part) {
 						$followedTasks[$part['taskId']] = self::contentOf($record);
 						$values = array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at']));
-						$values['split_name'] = $split->fileName;
+						$values['split_name'] = $name !== '' ? $name : $split->fileName;
 						$values['part_name'] = $part['fileName'];
 						$followed[] = ['task_id' => $part['taskId']] + $values + $record;
 						if (!$this->dryRun) {
