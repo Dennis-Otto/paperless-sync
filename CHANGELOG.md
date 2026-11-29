@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.6](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.5...v1.10.6) (2026-11-29)
+
+### Bug fixes
+
+- In per-user ownership, a file that Paperless splits by its barcodes now gets as its parts only what Paperless made of that file: another file that Paperless Sync uploaded at the same time, such as one of the target user named like a part, `scan_document_2.pdf`, stays with whoever uploaded it, and so do the later parts of another split file of the same name. When the app can't tell the parts apart, as after another user's file named like a part went up without an answer, it gives them no owner and names them in the report. A file that you moved back from the error folder, and whose second upload got no answer, now also gets its second document, which Paperless-ngx 3.x creates, as yours.
+- In per-user ownership, a file that goes up again while Paperless still works on its first upload, because you moved it back from the error folder into the inbox or sent it again, no longer makes Paperless Sync lose track of the first upload: each upload now has a record of its own, so every document that Paperless creates from them gets you as its owner and comes into your archive.
+- In per-user ownership, a file that Paperless splits by its barcodes into several documents now gives each of them you as its owner, and they come into your archive; the report of the run says that Paperless split the file. Until now, the documents of the parts went where the documents of the account of the app go. When the app can't tell the parts apart from those of another upload of the same name at the same time, it gives them no owner and names them in the report, so that someone in Paperless can give them theirs.
+
 ## [1.10.5](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.4...v1.10.5) (2026-11-24)
 
 ### Bug fixes
