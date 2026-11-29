@@ -265,7 +265,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 
 	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'created_at']));
+		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'split_name', 'part_name', 'created_at']));
 		$values['updated_at'] = $now;
 		$id = $this->uploadId($userId, $sha256, $taskId);
 		if ($id === null) {
@@ -279,6 +279,8 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 				'task_id' => $taskId,
 				'last_attempt_at' => 0,
 				'held_at' => 0,
+				'split_name' => '',
+				'part_name' => '',
 				'created_at' => $now,
 			], $values));
 			return;
@@ -369,9 +371,25 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		$query = $this->connection->getQueryBuilder();
 		$query->insert($table);
 		foreach ($values as $column => $value) {
-			$query->setValue($column, $query->createNamedParameter($value));
+			$query->setValue(self::column($column), $query->createNamedParameter($value));
 		}
 		$query->executeStatement();
+	}
+
+	/**
+	 * The name of a column as a statement takes it: its letters, digits and underscores, which are
+	 * all that the names of the columns of the app hold, so a name can carry no SQL.
+	 *
+	 * Psalm's taint analysis ends here the paths from a request to the names of the columns: each
+	 * caller names its columns by the literal keys of its own list, but Psalm follows the values of
+	 * a row through array_intersect_key() and array_merge() into its keys, so a column looks
+	 * tainted by whatever a value holds, such as a path below the folder of a setting; the escape
+	 * is here, where each statement takes its columns.
+	 *
+	 * @psalm-taint-escape sql
+	 */
+	private static function column(string $column): string {
+		return (string)preg_replace('/[^a-z0-9_]/', '', $column);
 	}
 
 	/**
@@ -382,7 +400,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		$query = $this->connection->getQueryBuilder();
 		$query->update($table);
 		foreach ($values as $column => $value) {
-			$query->set($column, $query->createNamedParameter($value));
+			$query->set(self::column($column), $query->createNamedParameter($value));
 		}
 		foreach ($where as $column => $value) {
 			$query->andWhere($query->expr()->eq($column, $query->createNamedParameter($value)));

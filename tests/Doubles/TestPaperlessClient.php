@@ -505,6 +505,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 			$this->splitsDone[$taskId] ?? null,
 			$this->splitsCreated[$taskId] ?? (isset($this->splitsDone[$taskId]) ? TestClock::START : null),
 			array_diff_key($this->taskTimes + array_map(static fn (): array => [null, null], $this->taskFileNames), array_flip($this->tasksOfOtherOwners)),
+			$this->taskFileNames[$taskId] ?? '',
 		);
 	}
 

@@ -3388,6 +3388,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			['taskId' => $ids['split scan_document_1.pdf'], 'fileName' => 'split scan_document_1.pdf', 'part' => 1],
 		], $found->parts);
 		self::assertSame('split scan.pdf', $found->names[$upload], 'The list names the file of the upload as Paperless cleaned it.');
+		self::assertSame('split scan.pdf', $found->fileName, 'The name of the upload, which the original name of each part gives.');
 		self::assertSame(self::recordedQuery($line, 'task-upload-split'), self::sentQuery($this->requests[1]));
 		self::assertSame(self::recordedQuery($line, 'task-upload-split-parts'), self::sentQuery($this->requests[2]), 'The contract tests ask Paperless as the app does.');
 	}
@@ -3426,6 +3427,7 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame((new \DateTimeImmutable('2026-01-01T08:05:00Z'))->getTimestamp(), $split->done, 'The end of the task of the upload counts with its offset.');
 		self::assertSame(['part-1', 'part-0', 'upload', 'earlier', 'later', 'other-owner', 'no-owner', 'no-time', 'bad-time', 'another-name', 'suffix', 'no-number', 'upper'], array_keys($split->names), 'The list names the file of every task with an ID and a name.');
 		self::assertSame('aXb (1)_document_2.pdf', $split->names['another-name']);
+		self::assertSame('a.b (1).pdf', $split->fileName, 'The name of the upload is that of its own task.');
 		self::assertSame(['task_id' => 'upload', 'page_size' => '10'], self::sentQuery($this->requests[0]));
 		self::assertSame(['task_name' => 'consume_file'], self::sentQuery($this->requests[1]));
 	}

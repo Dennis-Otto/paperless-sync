@@ -36,10 +36,23 @@ namespace OCA\PaperlessSync\Service;
  * held its parts once keeps them held until it ends. Each note ends UploadRecords::FOLLOW after its
  * upload, and not before the records that started within that time have ended (end()).
  *
- * An upload of the account by another client has no note, so such a file, named like a part and
- * uploaded while Paperless works on the split upload, still counts as a part.
+ * A single file of the account named like a part, which no note names, as an upload of another
+ * client or of a user whom Nextcloud deleted with their notes, gets no owner from the split all
+ * the same: its document keeps its own original name, which UploadSettlement compares with the
+ * name of the split upload (fileName()).
  */
 final class UploadNotes {
+	/**
+	 * The words that Windows reserves for a name, in capitals, as pathvalidate 3.3.1 of
+	 * Paperless-ngx 2.x and 3.x lists them for every platform; its colon of macOS is left out, as no
+	 * name keeps a colon (cleaned()).
+	 */
+	private const RESERVED = [
+		'CON', 'PRN', 'AUX', 'CLOCK$', 'NUL',
+		'COM0', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', "COM\u{00B9}", "COM\u{00B2}", "COM\u{00B3}",
+		'LPT0', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9', "LPT\u{00B9}", "LPT\u{00B2}", "LPT\u{00B3}",
+	];
+
 	/**
 	 * Saves the note of an upload of the user $user right before it, without a task, so that an
 	 * answer that never comes, and the moment between the task that Paperless creates and the
@@ -89,6 +102,31 @@ final class UploadNotes {
 		$name = (string)preg_replace('/[\x00-\x1f\x7f\/\\\\:*?"<>|]/', '', $name);
 
 		return rtrim(ltrim($name, ' '), ' .');
+	}
+
+	/**
+	 * The name of the file that Paperless writes for an upload whose document has $original as its
+	 * original name, which names the task of that upload: PostDocumentView of Paperless-ngx 2.x and
+	 * 3.x keeps the name that Django's parser gave the file, composed to NFC on 3.x, as the original
+	 * name of the document, and of the document of each part once it splits the upload by its
+	 * barcodes, and names its file, and so its task, with pathvalidate.sanitize_filename() of that
+	 * name: without the characters of cleaned(), cut to 255 bytes of UTF-8, and then with "_" after
+	 * every occurrence of its text before the first dot when that text is a word that Windows
+	 * reserves, or else without spaces at its ends and dots at its end, unless it is a dot or two.
+	 * tests/e2e/contract.py checks both names of the parts and of a single file on both lines.
+	 */
+	public static function fileName(string $original): string {
+		$name = mb_strcut((string)preg_replace('/[\x00-\x1f\x7f\/\\\\:*?"<>|]/', '', $original), 0, 255, 'UTF-8');
+		$root = in_array($name, ['.', '..'], true) || str_starts_with($name, '...') ? $name : (preg_match('/^[^.]+/', $name, $match) === 1 ? $match[0] : '');
+		if (in_array(mb_strtoupper($root, 'UTF-8'), self::RESERVED, true)) {
+			return str_replace($root, $root . '_', $name);
+		}
+		if (in_array($name, ['.', '..'], true)) {
+			return $name;
+		}
+		$trimmed = trim($name, ' ');
+
+		return in_array($trimmed, ['.', '..'], true) ? $trimmed : rtrim($trimmed, ' .');
 	}
 
 	/**
