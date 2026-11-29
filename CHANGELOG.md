@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.6](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.5...v1.10.6) (2026-11-29)
+
+
+### Bug fixes
+
+* **inbox:** in per-user ownership, a record follows every task of an upload ([#584](https://github.com/Dennis-Otto/paperless-sync/issues/584)) ([aaf2cb2](https://github.com/Dennis-Otto/paperless-sync/commit/aaf2cb2ee1913d009b54c85d7551d3fcaa0bc987))
+* **inbox:** in per-user ownership, a record follows the parts of an upload that Paperless splits by barcodes ([#586](https://github.com/Dennis-Otto/paperless-sync/issues/586)) ([aafbea6](https://github.com/Dennis-Otto/paperless-sync/commit/aafbea6945aa107ff62cc82c38c818fa9b920c4b))
+* **inbox:** in per-user ownership, a split upload's parts are only what Paperless made of it ([#588](https://github.com/Dennis-Otto/paperless-sync/issues/588)) ([9781cc8](https://github.com/Dennis-Otto/paperless-sync/commit/9781cc8ff5ad82ce19626f1b457234ccb7221033))
+
 ## [1.10.5](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.4...v1.10.5) (2026-11-24)
 
 ### Bug fixes
