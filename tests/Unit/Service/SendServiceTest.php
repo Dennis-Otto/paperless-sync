@@ -393,6 +393,36 @@ final class SendServiceTest extends TestCase {
 	}
 
 	/**
+	 * Every sent file of per-user ownership has a note of its upload, under its name as Paperless
+	 * cleans it and with its task, also of a sender without a user of Paperless, who gets no
+	 * record; a refusal of Paperless ends the note of its upload alone.
+	 */
+	public function testASentFileHasANoteOfItsUploadUntilPaperlessRefusesIt(): void {
+		$this->perUser();
+		$this->paperless->users = ['4' => 'bob', '9' => 'paperless-sync'];
+		$this->queue('Scans/receipt?.pdf');
+
+		$this->service->process();
+
+		self::assertSame([[self::SENDER, 'receipt.pdf', 'task-1', TestClock::START]], array_map(static fn (array $note): array => [$note['user_id'], $note['name'], $note['task_id'], $note['created_at']], $this->state->notes));
+		$this->queue('Scans/refused.pdf');
+		$this->paperless->uploadException = new PaperlessUploadException('File type application/octet-stream not supported', true, 400);
+
+		$this->service->process();
+
+		self::assertSame(['receipt.pdf'], array_column($this->state->notes, 'name'));
+	}
+
+	/** Single ownership keeps no note of the upload of a sent file. */
+	public function testASentFileOfSingleOwnershipHasNoNote(): void {
+		$this->queue('Scans/receipt.pdf');
+
+		$this->service->process();
+
+		self::assertSame([['receipt.pdf'], []], [$this->paperless->uploadAttempts, $this->state->notes]);
+	}
+
+	/**
 	 * While an upload of another user waits for its owner, a document of the account may be that
 	 * upload's: the file waits, and is neither uploaded nor ended. An upload of the round holds the
 	 * documents of the account for the files after it as well.

@@ -3395,6 +3395,35 @@ final class PaperlessApiServiceTest extends TestCase {
 	}
 
 	/**
+	 * Another upload of the account whose file is named like the next part, and which Paperless
+	 * created while the task of the split upload ran, is listed among the parts: a plain upload,
+	 * and a later part of another split upload of the same name that continues the numbering.
+	 * UploadSettlement tells an upload of the app apart by its note. One created outside that
+	 * time is not listed.
+	 */
+	public function testATaskOfTheAccountNamedLikeTheNextPartWhileTheSplitRanIsListedAmongTheParts(): void {
+		$this->responses[] = [200, [self::task('upload', 'scan.pdf', 9, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')]];
+		$this->responses[] = [200, [
+			self::task('other-0', 'scan_document_0.pdf', 9, '2026-01-01T07:59:59Z'),
+			self::task('other-1', 'scan_document_1.pdf', 9, '2026-01-01T07:59:59Z'),
+			self::task('other-2', 'scan_document_2.pdf', 9, '2026-01-01T08:00:00Z'),
+			self::task('part-0', 'scan_document_0.pdf', 9, '2026-01-01T08:04:59Z'),
+			self::task('part-1', 'scan_document_1.pdf', 9, '2026-01-01T08:04:59Z'),
+			self::task('plain-upload', 'scan_document_3.pdf', 9, '2026-01-01T08:02:00Z'),
+			self::task('later-upload', 'scan_document_4.pdf', 9, '2026-01-01T08:05:01Z'),
+		]];
+
+		$parts = $this->service->splitParts('upload');
+
+		self::assertSame([
+			['taskId' => 'part-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0],
+			['taskId' => 'part-1', 'fileName' => 'scan_document_1.pdf', 'part' => 1],
+			['taskId' => 'other-2', 'fileName' => 'scan_document_2.pdf', 'part' => 2],
+			['taskId' => 'plain-upload', 'fileName' => 'scan_document_3.pdf', 'part' => 3],
+		], $parts);
+	}
+
+	/**
 	 * The stem of a name as Python names it, which Paperless names the parts after: without the
 	 * last suffix, unless the name starts with its only dot or ends with a dot.
 	 *

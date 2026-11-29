@@ -812,7 +812,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		if ($page['count'] > count($page['results'])) {
 			throw new UnexpectedValueException('Paperless listed only some of its tasks.');
 		}
-		$pattern = '/^' . preg_quote(self::stem($name), '/') . '_document_(\d+)\.pdf$/D';
+		$pattern = '/^' . preg_quote(UploadNotes::stem($name), '/') . '_document_(\d+)\.pdf$/D';
 		$parts = [];
 		foreach ($page['results'] as $task) {
 			$id = self::text($task['task_id'] ?? null);
@@ -826,17 +826,6 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		usort($parts, static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
 
 		return $parts;
-	}
-
-	/**
-	 * The stem of the name of a file as Python's pathlib names it, which Paperless names the parts
-	 * of a split upload after: the name without its last suffix, unless the name starts with its
-	 * only dot or ends with one.
-	 */
-	private static function stem(string $name): string {
-		$dot = strrpos($name, '.');
-
-		return $dot !== false && $dot > 0 && $dot < strlen($name) - 1 ? substr($name, 0, $dot) : $name;
 	}
 
 	/** The time of a task, such as 2026-01-01T00:00:00.000000Z, or null for none or another value. */

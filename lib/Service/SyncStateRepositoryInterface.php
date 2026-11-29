@@ -118,10 +118,32 @@ interface SyncStateRepositoryInterface {
 	public function deleteUpload(string $userId, string $sha256, string $taskId): void;
 
 	/**
+	 * Every note of an upload of per-user ownership, the oldest first: its user, user_id, the name
+	 * of its file as Paperless cleans it, name, the ID of its task once Paperless names it, task_id,
+	 * '' until then or after a lost answer, and the time right before the upload, created_at, as
+	 * UploadNotes explains.
+	 *
+	 * @return list<array<string, int|string|null>>
+	 */
+	public function allUploadNotes(): array;
+
+	/** Saves the note of an upload of this user and name right before it, without a task. */
+	public function addUploadNote(string $userId, string $name, int $createdAt): void;
+
+	/** Gives the newest note of this user and name without a task this task. */
+	public function nameUploadNoteTask(string $userId, string $name, string $taskId): void;
+
+	/** Ends the newest note of this user and name without a task. */
+	public function deleteUploadNote(string $userId, string $name): void;
+
+	/** Ends every note of an upload saved at this time or before. */
+	public function deleteUploadNotesUntil(int $time): void;
+
+	/**
 	 * Deletes every state of a user whom Nextcloud deleted: the exports of their archive, the
-	 * imports of their inbox, the files that they sent from Files and the records of their
-	 * uploads, so that a new account with the same ID starts without them. Returns how many it
-	 * deleted.
+	 * imports of their inbox, the files that they sent from Files and the records and the notes
+	 * of their uploads, so that a new account with the same ID starts without them. Returns how
+	 * many it deleted.
 	 */
 	public function deleteOwner(string $userId): int;
 }

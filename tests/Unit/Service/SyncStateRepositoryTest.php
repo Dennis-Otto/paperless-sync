@@ -27,9 +27,10 @@ final class SyncStateRepositoryTest extends TestCase {
 	private const IMPORTS = 'paperless_sync_import';
 	private const SENDS = 'paperless_sync_send';
 	private const UPLOADS = 'paperless_sync_upload';
+	private const NOTES = 'paperless_sync_upload_note';
 
 	/** @var array<string, list<array<string, string|null>>> the rows of each table, as the database driver returns them */
-	private array $tables = [self::EXPORTS => [], self::IMPORTS => [], self::SENDS => [], self::UPLOADS => []];
+	private array $tables = [self::EXPORTS => [], self::IMPORTS => [], self::SENDS => [], self::UPLOADS => [], self::NOTES => []];
 	/** @var list<string> the kind of every statement that changed a table, in order */
 	private array $statements = [];
 	/** The queries that read a table. */
@@ -413,6 +414,44 @@ final class SyncStateRepositoryTest extends TestCase {
 		self::assertSame(['insert', 'insert', 'update', 'insert', 'update', 'delete'], $this->statements, 'A record that is missing deletes nothing.');
 	}
 
+	/**
+	 * A note of an upload starts without a task, gets the task that Paperless names for the newest
+	 * note of its user and name without one, and a refusal ends that note alone.
+	 */
+	public function testANoteOfAnUploadGetsItsTaskAndARefusalEndsItAlone(): void {
+		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START);
+		$this->repository->nameUploadNoteTask('alice', 'scan.pdf', 'task-1');
+		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START + 60);
+		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START + 120);
+		$this->repository->addUploadNote('bob', 'scan.pdf', TestClock::START + 120);
+		$this->repository->addUploadNote('alice', 'other.pdf', TestClock::START + 120);
+
+		$this->repository->nameUploadNoteTask('alice', 'scan.pdf', 'task-3');
+		$this->repository->deleteUploadNote('alice', 'scan.pdf');
+		$this->repository->nameUploadNoteTask('carol', 'scan.pdf', 'task-9');
+		$this->repository->deleteUploadNote('carol', 'scan.pdf');
+
+		self::assertSame([
+			['id' => 1, 'user_id' => 'alice', 'name' => 'scan.pdf', 'task_id' => 'task-1', 'created_at' => TestClock::START],
+			['id' => 3, 'user_id' => 'alice', 'name' => 'scan.pdf', 'task_id' => 'task-3', 'created_at' => TestClock::START + 120],
+			['id' => 4, 'user_id' => 'bob', 'name' => 'scan.pdf', 'task_id' => '', 'created_at' => TestClock::START + 120],
+			['id' => 5, 'user_id' => 'alice', 'name' => 'other.pdf', 'task_id' => '', 'created_at' => TestClock::START + 120],
+		], $this->repository->allUploadNotes());
+	}
+
+	/** The notes of the uploads until a time end with one statement, which leaves the newer ones. */
+	public function testTheNotesOfUploadsUntilATimeEnd(): void {
+		$this->repository->addUploadNote('alice', 'a.pdf', TestClock::START);
+		$this->repository->addUploadNote('alice', 'b.pdf', TestClock::START + 1);
+		$this->repository->addUploadNote('bob', 'c.pdf', TestClock::START - 60);
+		$this->statements = [];
+
+		$this->repository->deleteUploadNotesUntil(TestClock::START);
+
+		self::assertSame(['delete'], $this->statements);
+		self::assertSame(['b.pdf'], array_column($this->repository->allUploadNotes(), 'name'));
+	}
+
 	/** A user whom Nextcloud deleted leaves no state behind for a new account with the same ID, and the others keep theirs. */
 	public function testEveryStateOfADeletedUserGoesAndThatOfOthersStays(): void {
 		$this->repository->saveExport('alice', 1, ['path' => 'Archiv/a.pdf']);
@@ -424,8 +463,10 @@ final class SyncStateRepositoryTest extends TestCase {
 		$this->repository->saveSend('bob', 42, ['path' => 'Steuer/beleg.pdf']);
 		$this->repository->saveUpload('alice', 'sha-a', '', ['path' => 'Eingang/scan.pdf']);
 		$this->repository->saveUpload('bob', 'sha-a', '', ['path' => 'Eingang/scan.pdf']);
+		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START);
+		$this->repository->addUploadNote('bob', 'scan.pdf', TestClock::START);
 
-		self::assertSame(5, $this->repository->deleteOwner('alice'));
+		self::assertSame(6, $this->repository->deleteOwner('alice'));
 
 		self::assertSame([], $this->repository->allExports('alice'));
 		self::assertSame([], $this->repository->allImports('alice'));
@@ -435,6 +476,7 @@ final class SyncStateRepositoryTest extends TestCase {
 		self::assertSame(['Eingang/scan.pdf'], array_column($this->repository->allImports('bob'), 'path'));
 		self::assertSame(['bob'], array_column($this->repository->allSends(), 'user_id'));
 		self::assertSame(['bob'], array_column($this->repository->allUploads(), 'user_id'), 'The records of the uploads of a deleted user go as well.');
+		self::assertSame(['bob'], array_column($this->repository->allUploadNotes(), 'user_id'), 'So do the notes of their uploads.');
 		self::assertSame(0, $this->repository->deleteOwner('alice'), 'A user without state deletes nothing.');
 	}
 
@@ -444,6 +486,7 @@ final class SyncStateRepositoryTest extends TestCase {
 		$builder = $this->createStub(IQueryBuilder::class);
 		$expression = $this->createStub(IExpressionBuilder::class);
 		$expression->method('eq')->willReturnCallback(static fn (string $column, string $parameter): string => $column . ' = ' . $parameter);
+		$expression->method('lte')->willReturnCallback(static fn (string $column, string $parameter): string => $column . ' <= ' . $parameter);
 		$builder->method('expr')->willReturn($expression);
 		$builder->method('createNamedParameter')->willReturnCallback(function (mixed $value) use (&$parameters): string {
 			$name = ':parameter' . count($parameters);
@@ -576,6 +619,13 @@ final class SyncStateRepositoryTest extends TestCase {
 	 */
 	private function rowMatches(array $row, array $where, array $parameters): bool {
 		foreach ($where as $predicate) {
+			if (str_contains($predicate, ' <= ')) {
+				[$column, $parameter] = explode(' <= ', $predicate);
+				if ((int)($row[$column] ?? 0) > (int)$parameters[$parameter]) {
+					return false;
+				}
+				continue;
+			}
 			[$column, $parameter] = explode(' = ', $predicate);
 			if (($row[$column] ?? null) !== $this->stored($parameters[$parameter])) {
 				return false;
