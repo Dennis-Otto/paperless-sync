@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.11](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.10...v1.10.11) (2026-11-29)
+
+### Bug fixes
+
+- In per-user ownership, a part of a file that Paperless splits by its barcodes and then splits again, as when the page that starts the part carries a separator sheet and an ASN barcode, gets the owner of the split file once more, as up to 1.10.9: Paperless gives the documents of the parts of a part the original name of the split file, and the app now compares them with that name, however often Paperless splits a part, and no longer with the name of the part. The parts of a file named like the next part with a separator sheet of its own, which Paperless splits in turn, are no parts of the split file either: their documents go where the documents of the account go, to the target user, and the report of the user who uploaded the split file names each with the line "the document of … has another original name". Records of parts that 1.10.9 made before the update to 1.10.10 have no name of the split file, so their documents get their owner by the rules of 1.10.9 until those records end, at most 30 days after their upload; a part of such a record that Paperless splits again gets no owner from the split, goes where the documents of the account go, to the target user, and the report names it with the line "the document of … has another original name".
+
 ## [1.10.10](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.9...v1.10.10) (2026-11-29)
 
 ### Bug fixes
