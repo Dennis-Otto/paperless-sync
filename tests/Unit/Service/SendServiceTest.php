@@ -67,6 +67,20 @@ final class SendServiceTest extends TestCase {
 		self::assertSame([], $this->paperless->connects);
 	}
 
+	/**
+	 * A round of sending ends the notes of the uploads that no record counts any more, as a
+	 * synchronization does, since sending runs while scheduled synchronization is off and notes
+	 * its uploads in either ownership: without a record, a note lives for UploadRecords::FOLLOW.
+	 */
+	public function testARoundOfSendingEndsTheNotesThatNoRecordCounts(): void {
+		$this->state->addUploadNote(self::SENDER, 'old.pdf', TestClock::START - UploadRecords::FOLLOW);
+		$this->state->addUploadNote(self::SENDER, 'recent.pdf', TestClock::START - UploadRecords::FOLLOW + 1);
+
+		$this->service->process();
+
+		self::assertSame(['recent.pdf'], array_column($this->state->allUploadNotes(), 'name'));
+	}
+
 	/** Without the token, the files wait until the app is connected again. */
 	public function testTheFilesWaitWhileTheAppIsNotConnected(): void {
 		$id = $this->queue('Scans/receipt.pdf');

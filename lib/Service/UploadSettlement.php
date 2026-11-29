@@ -494,9 +494,12 @@ final class UploadSettlement {
 		}
 		// Every other task of the account with the stem of the parts counts by its own times as well,
 		// as the task of an upload whose note ended or went with its user, of single ownership before
-		// the note of every upload, or of another client.
-		foreach (array_keys($split->times) as $taskId) {
-			if (!isset($known[$taskId]) && UploadNotes::stem(ltrim($split->names[$taskId] ?? '', ' ')) === $stem && !$this->claimsOfTask($taskId, $split, $parts, 't' . $taskId, $claims)) {
+		// the note of every upload, or of another client. One that Paperless created more than
+		// UploadRecords::FOLLOW before the split started, by its clock, is of no upload whose record
+		// is still open, as one that a stopped worker of Paperless left behind as running.
+		foreach ($split->times as $taskId => [$created]) {
+			$old = $created !== null && $split->created !== null && $created < $split->created - UploadRecords::FOLLOW;
+			if (!$old && !isset($known[$taskId]) && UploadNotes::stem(ltrim($split->names[$taskId] ?? '', ' ')) === $stem && !$this->claimsOfTask($taskId, $split, $parts, 't' . $taskId, $claims)) {
 				return null;
 			}
 		}
@@ -512,7 +515,8 @@ final class UploadSettlement {
 	 * list, which are times of the clock of Paperless, as it queued none of the parts then, and the
 	 * app asks nothing; else the parts of that upload, when Paperless split it; none, when the task
 	 * created a document, or is still in the queue of Paperless; and every part when it ended
-	 * otherwise, as with a failure after it queued parts, or when Paperless no longer lists it.
+	 * otherwise, as with a failure after it queued parts, or when Paperless no longer lists it,
+	 * or when it had run for longer than ImportPlanner::TASK_TIMEOUT when the split started.
 	 * The answer false says that the task still runs.
 	 *
 	 * Paperless-ngx 2.x and 3.x queue the parts of a split in BarcodePlugin.run(), which then ends
@@ -544,7 +548,10 @@ final class UploadSettlement {
 		// Paperless-ngx 2.x lists a failed task as ended a moment before it writes the reason, which taskStatus() reads as pending.
 		// Without the times of the task in the list, as for a task of another owner, a pending task may be such a failure as well.
 		$pending = $task['status'] === 'PENDING';
-		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null && (!$pending || isset($split->times[$taskId]))) {
+		// A task that has run for longer than ImportPlanner::TASK_TIMEOUT when the split started was
+		// left behind, as by a stopped worker of Paperless, and counts as one that ended otherwise.
+		$stale = !$pending && $started !== null && $split->created !== null && $split->created - $started > ImportPlanner::TASK_TIMEOUT;
+		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null && !$stale && (!$pending || isset($split->times[$taskId]))) {
 			// A task in the queue of Paperless starts after the end of the split, so none of its parts can be among these.
 			return $pending;
 		}

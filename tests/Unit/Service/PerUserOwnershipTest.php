@@ -3354,6 +3354,11 @@ final class PerUserOwnershipTest extends TestCase {
 			'it failed while the split ran' => [$failure, [4990, 5030], 'untold', true],
 			'it created a document' => [['status' => 'SUCCESS', 'message' => 'Success. New document id 80 created', 'documentId' => 80], [null, null], 'tied', true],
 			'it runs' => [['status' => 'STARTED', 'message' => ''], [5000, null], 'waits', true],
+			'it runs since a day before the split started' => [['status' => 'STARTED', 'message' => ''], [5000 - 86400, null], 'waits', true],
+			'it was left running more than a day before the split started' => [['status' => 'STARTED', 'message' => ''], [5000 - 86401, null], 'untold', true],
+			'it was left running a month before the split started' => [['status' => 'STARTED', 'message' => ''], [5000 - 30 * 86400, null], 'untold', true],
+			'it was left running more than a month before the split started' => [['status' => 'STARTED', 'message' => ''], [5000 - 30 * 86400 - 1, null], 'tied', false],
+			'it waits in the queue since more than a day before the split started' => [['status' => 'PENDING', 'message' => ''], [5000 - 86401, null], 'tied', true],
 			'it split its file before the split started' => [$split, [4000, 4999], 'tied', false],
 			'it split its file after the split ended' => [$split, [5061, 5100], 'tied', false],
 		];
@@ -3362,7 +3367,9 @@ final class PerUserOwnershipTest extends TestCase {
 	/**
 	 * A task of the account with the stem of alice's parts that no note names counts by its own
 	 * times as the task of a noted upload: when it ran beside her split and split its file or
-	 * failed, her parts can't be told apart; while it runs, her record waits; and at other times,
+	 * failed, or when it was left running, as by a stopped worker of Paperless, for more than a day
+	 * when her split started, her parts can't be told apart; while it runs, her record waits; a
+	 * task created more than a month before her split is of no upload whose record is open; and at other times,
 	 * as when two users scan files of the same name on the same day, or when it created a document,
 	 * her parts are hers.
 	 *
