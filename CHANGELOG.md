@@ -6,10 +6,9 @@ All notable changes to this project are documented in this file.
 
 ## [1.10.7](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.6...v1.10.7) (2026-11-29)
 
-
 ### Bug fixes
 
-* **inbox:** in per-user ownership, a part of a split upload is compared by the name that Paperless gave ([#591](https://github.com/Dennis-Otto/paperless-sync/issues/591)) ([d94844b](https://github.com/Dennis-Otto/paperless-sync/commit/d94844b825ea1c0f71c279060108ab835857eb9a))
+- In per-user ownership, the parts of a file that Paperless splits by its barcodes are now told apart from another user's file by the name that Paperless gave that file, also when Paperless cleans the name further than Paperless Sync does: a name with a no-break space, a soft hyphen or another character that Paperless drops, with an HTML entity such as `&amp;`, or with a word that Windows reserves, such as `aux.pdf`. Another user's file whose upload got no answer now holds the parts when Paperless may have named it like one of them, and only when it went up within a day of the split; such parts get no owner and are named in the report until someone gives them their owner in Paperless. Parts of split files that 1.10.5 or earlier left to the target user keep the account of Paperless Sync as their owner: give each of them its owner in Paperless, and the next run moves the copy into that user's archive.
 
 ## [1.10.6](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.5...v1.10.6) (2026-11-29)
 
