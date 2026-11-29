@@ -413,13 +413,13 @@ final class SendServiceTest extends TestCase {
 		self::assertSame(['receipt.pdf'], array_column($this->state->notes, 'name'));
 	}
 
-	/** Single ownership keeps no note of the upload of a sent file. */
-	public function testASentFileOfSingleOwnershipHasNoNote(): void {
+	/** Single ownership keeps a note of the upload of a sent file too, so that a split upload after a switch to per-user ownership counts it. */
+	public function testASentFileOfSingleOwnershipHasANoteToo(): void {
 		$this->queue('Scans/receipt.pdf');
 
 		$this->service->process();
 
-		self::assertSame([['receipt.pdf'], []], [$this->paperless->uploadAttempts, $this->state->notes]);
+		self::assertSame([['receipt.pdf'], [[self::SENDER, 'receipt.pdf', 'task-1']]], [$this->paperless->uploadAttempts, array_map(static fn (array $note): array => [$note['user_id'], $note['name'], $note['task_id']], $this->state->notes)]);
 	}
 
 	/**

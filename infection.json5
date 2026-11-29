@@ -90,13 +90,13 @@
         "\\$documentId = is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
         // The columns of a record of an upload are NOT NULL with a default as well, so the state
         // always has its last attempt and its start.
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\) \\+ \\$split->done - \\$split->created;"
+        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
       ]
     },
     "Coalesce": {
       "ignoreSourceCodeByRegex": [
         // As for DecrementInteger: the state always has the start of a record.
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\) \\+ \\$split->done - \\$split->created;"
+        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
       ]
     },
     "GreaterThan": {
@@ -123,7 +123,7 @@
         // The run of one document reads that document alone, so each archive has one document
         // to change: a batch of two changes the same as a batch of one.
         "\\$this->sync(Users|Exports)\\(\\$paperless, \\$config->withBatchSize\\(1\\), .*",
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\) \\+ \\$split->done - \\$split->created;"
+        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
       ]
     },
     "LogicalAnd": {

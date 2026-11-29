@@ -92,9 +92,10 @@ interface SyncStateRepositoryInterface {
 	 * Every record of an upload of per-user ownership that has not ended, the oldest first: its
 	 * user, its source, inbox or send, the path of its file, the SHA-256 and the MD5 of its content,
 	 * the highest ID of a document with that content before the first upload of the content, the
-	 * ID of its task once Paperless names it, '' until then or after a lost answer, and the times
-	 * of its last attempt and of the start of the first upload, created_at, as UploadRecords
-	 * explains. A user has a record for each task of the uploads of a content, and at most one
+	 * ID of its task once Paperless names it, '' until then or after a lost answer, the times of
+	 * its last attempt, of the first run that couldn't tell the parts of its split upload apart,
+	 * held_at, 0 while none did, and of the start of the first upload, created_at, as
+	 * UploadRecords and UploadSettlement explain. A user has a record for each task of the uploads of a content, and at most one
 	 * without a task.
 	 *
 	 * @return list<array<string, int|string|null>>
@@ -118,7 +119,7 @@ interface SyncStateRepositoryInterface {
 	public function deleteUpload(string $userId, string $sha256, string $taskId): void;
 
 	/**
-	 * Every note of an upload of per-user ownership, the oldest first: its user, user_id, the name
+	 * Every note of an upload of the app, the oldest first: its user, user_id, the name
 	 * of its file as UploadNotes::cleaned() keeps it, name, which Paperless may clean further, the
 	 * ID of its task once Paperless names it, task_id, '' until then or after a lost answer, and
 	 * the time right before the upload, created_at, as UploadNotes explains: a noted task counts

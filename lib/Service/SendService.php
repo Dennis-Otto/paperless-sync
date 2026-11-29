@@ -152,7 +152,7 @@ final class SendService {
 		$path = (string)$send['path'];
 		// The SHA-256 of the record that this upload started, which a refusal ends again.
 		$newRecord = null;
-		// The scope and the name of the note that this upload started, which a refusal ends again.
+		// The name of the note that this upload started, which a refusal ends again.
 		$noted = null;
 		try {
 			// A file or a user that is gone ends the import; a lookup that fails, such as while the
@@ -196,10 +196,10 @@ final class SendService {
 					$newRecord = UploadRecords::begin($this->state, $userId, UploadRecords::SEND, $path, $content, $knownContent->found, $now) ? $content->sha256 : null;
 				}
 				// The note comes first as well: no task of this upload counts as the part of another one.
-				UploadNotes::begin($this->state, $scope, $node['name'], $now);
-				$noted = [$scope, $node['name']];
+				UploadNotes::begin($this->state, $userId, $node['name'], $now);
+				$noted = $node['name'];
 				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids']);
-				UploadNotes::started($this->state, $scope, $node['name'], $taskId);
+				UploadNotes::started($this->state, $userId, $node['name'], $taskId);
 				if ($recorded && !$lost) {
 					UploadRecords::started($this->state, $userId, $content, $taskId);
 				}
@@ -237,7 +237,7 @@ final class SendService {
 					$this->state->deleteUpload($userId, $newRecord, '');
 				}
 				if ($noted !== null) {
-					UploadNotes::refused($this->state, $noted[0], $noted[1]);
+					UploadNotes::refused($this->state, $userId, $noted);
 				}
 				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_REFUSED, null, $exception->getMessage());
 				return true;

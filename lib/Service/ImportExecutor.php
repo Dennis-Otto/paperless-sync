@@ -216,9 +216,9 @@ final class ImportExecutor {
 				$newRecord = UploadRecords::begin($this->state, $this->config->targetUser, UploadRecords::INBOX, $path, $content, $this->knownContent->found, $this->now()) ? $content->sha256 : null;
 			}
 			// The note comes first as well: no task of this upload counts as the part of another one.
-			UploadNotes::begin($this->state, $this->scope, $action->name, $this->now());
+			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
 			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids']);
-			UploadNotes::started($this->state, $this->scope, $action->name, $taskId);
+			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
 			if ($recorded && !$lost) {
 				UploadRecords::started($this->state, $this->config->targetUser, $content, $taskId);
 			}
@@ -240,7 +240,7 @@ final class ImportExecutor {
 				if ($newRecord !== null) {
 					$this->state->deleteUpload($this->config->targetUser, $newRecord, '');
 				}
-				UploadNotes::refused($this->state, $this->scope, $action->name);
+				UploadNotes::refused($this->state, $this->config->targetUser, $action->name);
 				$this->reject($action, $exception);
 			} else {
 				$this->retryUploadLater($action, $exception);

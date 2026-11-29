@@ -96,6 +96,8 @@ final class SyncService {
 			if (!$dryRun) {
 				$this->configService->keepDefaultNames();
 				$this->storage->prepare($config);
+				// The notes of the uploads that no record counts any more end, in either ownership.
+				UploadNotes::end($this->state, $this->now());
 			}
 			if ($separate) {
 				$this->syncUsers($paperless, $config, $report, $author);
