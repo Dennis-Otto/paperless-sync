@@ -265,7 +265,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 
 	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'created_at']));
+		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'created_at']));
 		$values['updated_at'] = $now;
 		$id = $this->uploadId($userId, $sha256, $taskId);
 		if ($id === null) {
@@ -278,6 +278,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 				'known_id' => 0,
 				'task_id' => $taskId,
 				'last_attempt_at' => 0,
+				'held_at' => 0,
 				'created_at' => $now,
 			], $values));
 			return;
@@ -446,7 +447,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	private function normalizeRow(array $row): array {
 		/** @var array<string, int|string|null> $result */
 		$result = [];
-		$integerColumns = ['id', 'document_id', 'file_id', 'missing_runs', 'last_seen', 'trash_date', 'submitted_at', 'attempts', 'retry_at', 'rule_id', 'known_id', 'last_attempt_at', 'created_at', 'updated_at'];
+		$integerColumns = ['id', 'document_id', 'file_id', 'missing_runs', 'last_seen', 'trash_date', 'submitted_at', 'attempts', 'retry_at', 'rule_id', 'known_id', 'last_attempt_at', 'held_at', 'created_at', 'updated_at'];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($row as $key => $value) {
 			if ($value === null) {

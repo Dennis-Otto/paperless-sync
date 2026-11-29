@@ -9,14 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessSync\Service;
 
-use OCA\PaperlessSync\Model\PerUserScope;
-
 /**
- * The notes of the uploads of per-user ownership. Paperless names the parts of an upload that it
- * split by its barcodes by their name and their time alone: tasks of the account named
+ * The notes of the uploads of the app. Paperless names the parts of an upload that it split by
+ * its barcodes by their name and their time alone: tasks of the account named
  * <stem>_document_<n>.pdf that it created while the task of the upload ran. A task of another
  * upload of the account with such a name would pass as a part, so the app keeps a note of every
- * upload that it makes in per-user ownership, also of a user who gets no record, as the target
+ * upload that it makes, in single ownership too, also of a user who gets no record, as the target
  * user, a user without a user of Paperless and the user of the account: the user of Nextcloud,
  * the name of the file as cleaned() keeps it, the time right before the upload, and its task once
  * Paperless names it. A note without a task is an upload whose answer never came, or one whose
@@ -31,38 +29,52 @@ use OCA\PaperlessSync\Model\PerUserScope;
  * the safe side, and leaves the parts of a split upload of its time untold when its file may have
  * become one of them (mayName()), or when Paperless may have given its file the stem of the parts
  * (mayStem()) and split it: then its task counts as a noted one when Paperless lists a task that
- * may be it, and otherwise every part counts as its upload's. A note holds no document of the
- * account: the holds stay with the records of UploadRecords. Each note ends UploadRecords::FOLLOW
- * after its upload, when no split upload can list its task any more, as the record of a split
- * upload ends then too.
+ * may be it, and otherwise every part counts as its upload's. A task of the account with the stem
+ * of the parts that no note names counts by its own times as well, so a note that ended, or went
+ * with its deleted user, takes nothing from a split whose task Paperless still lists. A note holds
+ * no document of the account: the holds stay with the records of UploadRecords, and a record that
+ * held its parts once keeps them held until it ends. Each note ends UploadRecords::FOLLOW after its
+ * upload, and not before the records that started within that time have ended (end()).
  *
  * An upload of the account by another client has no note, so such a file, named like a part and
  * uploaded while Paperless works on the split upload, still counts as a part.
  */
 final class UploadNotes {
 	/**
-	 * Saves the note of an upload of per-user ownership right before it, without a task, so that
-	 * an answer that never comes, and the moment between the task that Paperless creates and the
-	 * answer, are noted as well. Single ownership notes nothing.
+	 * Saves the note of an upload of the user $user right before it, without a task, so that an
+	 * answer that never comes, and the moment between the task that Paperless creates and the
+	 * answer, are noted as well. Single ownership notes its uploads too, so that a split upload
+	 * after a switch to per-user ownership counts them.
 	 */
-	public static function begin(SyncStateRepositoryInterface $state, ?PerUserScope $scope, string $name, int $now): void {
-		if ($scope !== null) {
-			$state->addUploadNote($scope->user, self::cleaned($name), $now);
-		}
+	public static function begin(SyncStateRepositoryInterface $state, string $user, string $name, int $now): void {
+		$state->addUploadNote($user, self::cleaned($name), $now);
 	}
 
 	/** Paperless named the task of the upload, which the note keeps from now on. */
-	public static function started(SyncStateRepositoryInterface $state, ?PerUserScope $scope, string $name, string $taskId): void {
-		if ($scope !== null) {
-			$state->nameUploadNoteTask($scope->user, self::cleaned($name), $taskId);
-		}
+	public static function started(SyncStateRepositoryInterface $state, string $user, string $name, string $taskId): void {
+		$state->nameUploadNoteTask($user, self::cleaned($name), $taskId);
 	}
 
 	/** Paperless refused the file, so the upload created no task, and its note ends. */
-	public static function refused(SyncStateRepositoryInterface $state, ?PerUserScope $scope, string $name): void {
-		if ($scope !== null) {
-			$state->deleteUploadNote($scope->user, self::cleaned($name));
+	public static function refused(SyncStateRepositoryInterface $state, string $user, string $name): void {
+		$state->deleteUploadNote($user, self::cleaned($name));
+	}
+
+	/**
+	 * Ends the notes that no record can count any more, in each scheduled run of either ownership:
+	 * those of uploads UploadRecords::FOLLOW before now, or before the start of the oldest record
+	 * that has not ended, when that is older, so that a note counts for as long as a record of its
+	 * time is open, also one whose task waited long in the queue of Paperless. Every note ends, at
+	 * the latest twice UploadRecords::FOLLOW after its upload.
+	 */
+	public static function end(SyncStateRepositoryInterface $state, int $now): void {
+		$oldest = $now;
+		foreach ($state->allUploads() as $record) {
+			if (!UploadRecords::ended($record, $now)) {
+				$oldest = min($oldest, (int)($record['created_at'] ?? 0));
+			}
 		}
+		$state->deleteUploadNotesUntil($oldest - UploadRecords::FOLLOW);
 	}
 
 	/**

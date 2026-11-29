@@ -67,6 +67,20 @@ final class SendServiceTest extends TestCase {
 		self::assertSame([], $this->paperless->connects);
 	}
 
+	/**
+	 * A round of sending ends the notes of the uploads that no record counts any more, as a
+	 * synchronization does, since sending runs while scheduled synchronization is off and notes
+	 * its uploads in either ownership: without a record, a note lives for UploadRecords::FOLLOW.
+	 */
+	public function testARoundOfSendingEndsTheNotesThatNoRecordCounts(): void {
+		$this->state->addUploadNote(self::SENDER, 'old.pdf', TestClock::START - UploadRecords::FOLLOW);
+		$this->state->addUploadNote(self::SENDER, 'recent.pdf', TestClock::START - UploadRecords::FOLLOW + 1);
+
+		$this->service->process();
+
+		self::assertSame(['recent.pdf'], array_column($this->state->allUploadNotes(), 'name'));
+	}
+
 	/** Without the token, the files wait until the app is connected again. */
 	public function testTheFilesWaitWhileTheAppIsNotConnected(): void {
 		$id = $this->queue('Scans/receipt.pdf');
@@ -413,13 +427,13 @@ final class SendServiceTest extends TestCase {
 		self::assertSame(['receipt.pdf'], array_column($this->state->notes, 'name'));
 	}
 
-	/** Single ownership keeps no note of the upload of a sent file. */
-	public function testASentFileOfSingleOwnershipHasNoNote(): void {
+	/** Single ownership keeps a note of the upload of a sent file too, so that a split upload after a switch to per-user ownership counts it. */
+	public function testASentFileOfSingleOwnershipHasANoteToo(): void {
 		$this->queue('Scans/receipt.pdf');
 
 		$this->service->process();
 
-		self::assertSame([['receipt.pdf'], []], [$this->paperless->uploadAttempts, $this->state->notes]);
+		self::assertSame([['receipt.pdf'], [[self::SENDER, 'receipt.pdf', 'task-1']]], [$this->paperless->uploadAttempts, array_map(static fn (array $note): array => [$note['user_id'], $note['name'], $note['task_id']], $this->state->notes)]);
 	}
 
 	/**

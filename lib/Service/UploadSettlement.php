@@ -27,12 +27,12 @@ use Psr\Log\LoggerInterface;
  *   that Paperless queued for the parts, a record for each with the start of the upload, so that
  *   each part's document gets its owner, and the report says that Paperless split the upload.
  *   A task of another upload of the app, which UploadNotes keeps, is no part. Parts that the app
- *   can't tie to this upload alone, as when another upload that Paperless named alike ran at the
- *   same time and Paperless split it, or its task ended otherwise than with a document, or an
- *   upload of the time of the split whose answer never came may have the name of one or may have
- *   been split, get no owner: the record holds the documents of the account, and the report names
- *   the parts, until someone in Paperless gives each of them its owner, or until
- *   UploadRecords::FOLLOW.
+ *   can't tie to this upload alone, as when another task of the account that Paperless named
+ *   alike ran at the same time and Paperless split it, or it ended otherwise than with a document,
+ *   or an upload of the time of the split whose answer never came may have the name of one or may
+ *   have been split, get no owner: the record holds the documents of the account, and the report
+ *   names the parts, until someone in Paperless gives each of them its owner, or until
+ *   UploadRecords::FOLLOW. No later run ties them, whatever it knows then.
  * - A document that a task of a user names is never the upload of the user's record of that
  *   content without a task, which takes its ID as its own. Such a record also takes the ID of a
  *   document that it finds while another record of its content still follows a task, and looks
@@ -107,10 +107,6 @@ final class UploadSettlement {
 	 */
 	public function settle(SyncReport $report, array $reports, array &$documents = []): bool {
 		$this->noteTasks = [];
-		if (!$this->dryRun) {
-			// A note ends as a record of the same start does, after which no split upload lists its task.
-			$this->state->deleteUploadNotesUntil($this->now - UploadRecords::FOLLOW);
-		}
 		$records = $this->state->allUploads();
 		if ($records === []) {
 			return false;
@@ -303,7 +299,9 @@ final class UploadSettlement {
 	 * that Paperless named alike still runs, the record waits.
 	 * Otherwise the record of the upload stays and holds the documents of the account, and the
 	 * report names the parts, until the documents of all of them have an owner other than the
-	 * account, which someone in Paperless gave them.
+	 * account, which someone in Paperless gave them, or until the record ends. The record keeps
+	 * that it holds them (held_at), so that no later run ties them once a note that held them has
+	 * ended, or its user is gone.
 	 *
 	 * @param list<array{array<string, int|string|null>, SplitUpload}> $splits
 	 * @param array<string, string> $followedTasks the tasks that a record follows, with its content, to which the run adds those of the parts
@@ -343,32 +341,43 @@ final class UploadSettlement {
 		foreach ($rounds as [$record, $parts, $split]) {
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
-			try {
-				$noted = $this->claimsOfNotes($record, $parts, $split, $notes, $splitTasks, $known + $splitTasks, $user);
-			} catch (\Throwable $exception) {
-				$hold = true;
-				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
-				continue;
-			}
-			// A noted upload of the same name still runs, and its parts may be among these: the record waits for its end.
-			if ($noted === null) {
-				$hold = true;
-				continue;
-			}
-			foreach ($noted as $taskId => $users) {
-				$noted[$taskId] = ($claims[$taskId] ?? []) + $users;
-			}
-			if (self::tied($parts, $noted + $claims, $followedTasks, self::contentOf($record))) {
-				foreach ($parts as $part) {
-					$followedTasks[$part['taskId']] = self::contentOf($record);
-					$followed[] = ['task_id' => $part['taskId']] + $record;
-					if (!$this->dryRun) {
-						$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at'])));
-					}
+			// Once a run found that the parts can't be told apart, no later run ties them: what the app
+			// knew of the other uploads then, such as a note that ends first or a user who is deleted
+			// since, may be gone by now.
+			$held = (int)($record['held_at'] ?? 0) > 0;
+			if (!$held) {
+				try {
+					$noted = $this->claimsOfNotes($record, $parts, $split, $notes, $splitTasks, $known + $splitTasks, $user);
+				} catch (\Throwable $exception) {
+					$hold = true;
+					($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
+					continue;
 				}
-				$this->end($record);
-				($reports[$user] ?? $report)->uploadSplit($path, count($parts));
-				continue;
+				// A noted upload of the same name still runs, and its parts may be among these: the record waits for its end.
+				if ($noted === null) {
+					$hold = true;
+					continue;
+				}
+				foreach ($noted as $taskId => $users) {
+					$noted[$taskId] = ($claims[$taskId] ?? []) + $users;
+				}
+				if (self::tied($parts, $noted + $claims, $followedTasks, self::contentOf($record))) {
+					foreach ($parts as $part) {
+						$followedTasks[$part['taskId']] = self::contentOf($record);
+						$followed[] = ['task_id' => $part['taskId']] + $record;
+						if (!$this->dryRun) {
+							$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at'])));
+						}
+					}
+					$this->end($record);
+					($reports[$user] ?? $report)->uploadSplit($path, count($parts));
+					continue;
+				}
+			}
+			// The parts stay held until the record ends, also when Paperless can't answer next; a split
+			// that lists no part yet holds only until it lists them.
+			if (!$held && $parts !== [] && !$this->dryRun) {
+				$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), (string)($record['task_id'] ?? ''), ['held_at' => $this->now]);
 			}
 			try {
 				if ($this->partsHaveTheirOwners($parts, $account, $documents)) {
@@ -405,13 +414,19 @@ final class UploadSettlement {
 	 *   may have split as well, when UploadNotes::mayStem() says that it may have given its file the
 	 *   stem of the parts. Paperless's name of such an upload can't be read, so the comparisons are
 	 *   on the safe side: a part that it may be counts as claimed, which holds the parts and never
-	 *   ties them. Its task, when Paperless lists one that may be it (lostTasks()), counts as the
-	 *   task of a noted upload, also when the upload went up long before the split, as its task
-	 *   may have waited in the queue of Paperless; when it lists none, the upload claims every part.
+	 *   ties them. Its task, when Paperless lists one that may be it and created it within
+	 *   CLAIM_MARGIN of the note (lostTasks()), counts as the task of a noted upload, also when the
+	 *   upload went up long before the split, as its task may have waited in the queue of Paperless;
+	 *   when it lists none, the upload claims every part.
 	 * - The user of a noted upload whose task Paperless no longer lists, as after someone deleted
 	 *   it in Paperless or an upgrade of Paperless dropped its tasks, which counts as an upload whose
 	 *   answer never came that Paperless lists no task of: it claims every part when Paperless may
 	 *   have given its file the stem of the parts.
+	 * - Every other task of the account whose name of the file has the stem of the parts, which no
+	 *   note or record names, as "t" and the task: it counts as the task of a noted upload, by its
+	 *   own times in the list, as the task of an upload whose note ended or went with its deleted
+	 *   user, of single ownership before every upload had a note, or of another client of the
+	 *   account. A task whose times Paperless doesn't name counts as one that ran beside the split.
 	 *
 	 * Otherwise a note without a task, or whose task Paperless no longer lists, counts only when its
 	 * upload is of the time of the split, from CLAIM_MARGIN before the start of the record of $user up to
@@ -419,6 +434,8 @@ final class UploadSettlement {
 	 * holds no split for the 30 days of its note.
 	 *
 	 * The uploads of $user count for nothing: whichever of them a part is, its document is theirs.
+	 * The answer holds only for this run: a record whose parts the app couldn't tell apart once
+	 * keeps them held until it ends (followParts()).
 	 *
 	 * @param array<string, int|string|null> $record the record of the split upload of $user
 	 * @param list<array{taskId: string, fileName: string, part: int}> $parts
@@ -435,6 +452,8 @@ final class UploadSettlement {
 		$stem = ltrim((string)preg_replace('/_document_\d+\.pdf$/D', '', $parts[0]['fileName']), ' ');
 		$from = (int)($record['created_at'] ?? 0) - self::CLAIM_MARGIN;
 		$end = self::endOfSplit($record, $split);
+		// How far the clock of Paperless is ahead of that of Nextcloud, by the start of the task of the split upload.
+		$ahead = $split->created !== null ? $split->created - self::lastAttempt($record) : null;
 		$claims = [];
 		foreach ($notes as $note) {
 			$other = 'u' . ($note['user_id'] ?? '');
@@ -463,7 +482,7 @@ final class UploadSettlement {
 				continue;
 			}
 			// A task that Paperless lists shows by its own times whether it ran while the split ran, also after a long queue.
-			$lost = $taskId === '' ? self::lostTasks($name, $stem, $split, $known) : [];
+			$lost = $taskId === '' ? self::lostTasks($name, $stem, $split, $known, $ahead === null ? null : $created + $ahead) : [];
 			if ($lost === [] && $ofItsTime) {
 				self::claimEvery($parts, $other, $claims);
 			}
@@ -473,18 +492,31 @@ final class UploadSettlement {
 				}
 			}
 		}
+		// Every other task of the account with the stem of the parts counts by its own times as well,
+		// as the task of an upload whose note ended or went with its user, of single ownership before
+		// the note of every upload, or of another client. One that Paperless created more than
+		// UploadRecords::FOLLOW before the split started, by its clock, is of no upload whose record
+		// is still open, as one that a stopped worker of Paperless left behind as running.
+		foreach ($split->times as $taskId => [$created]) {
+			$old = $created !== null && $split->created !== null && $created < $split->created - UploadRecords::FOLLOW;
+			if (!$old && !isset($known[$taskId]) && UploadNotes::stem(ltrim($split->names[$taskId] ?? '', ' ')) === $stem && !$this->claimsOfTask($taskId, $split, $parts, 't' . $taskId, $claims)) {
+				return null;
+			}
+		}
 
 		return $claims;
 	}
 
 	/**
-	 * Adds the claims of the task of an upload of the user $other, as "u" and the ID, whose name of
-	 * the file has the stem of the parts, to $claims: none when the task ended before the task of
+	 * Adds the claims of the task of an upload of $other, a user as "u" and the ID or a task that
+	 * no note names as "t" and the task, whose name of the file has the stem of the parts, to
+	 * $claims: none when the task ended before the task of
 	 * the split upload started, or Paperless created it after that one ended, by the times of the
 	 * list, which are times of the clock of Paperless, as it queued none of the parts then, and the
 	 * app asks nothing; else the parts of that upload, when Paperless split it; none, when the task
 	 * created a document, or is still in the queue of Paperless; and every part when it ended
-	 * otherwise, as with a failure after it queued parts, or when Paperless no longer lists it.
+	 * otherwise, as with a failure after it queued parts, or when Paperless no longer lists it,
+	 * or when it had run for longer than ImportPlanner::TASK_TIMEOUT when the split started.
 	 * The answer false says that the task still runs.
 	 *
 	 * Paperless-ngx 2.x and 3.x queue the parts of a split in BarcodePlugin.run(), which then ends
@@ -516,7 +548,10 @@ final class UploadSettlement {
 		// Paperless-ngx 2.x lists a failed task as ended a moment before it writes the reason, which taskStatus() reads as pending.
 		// Without the times of the task in the list, as for a task of another owner, a pending task may be such a failure as well.
 		$pending = $task['status'] === 'PENDING';
-		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null && (!$pending || isset($split->times[$taskId]))) {
+		// A task that has run for longer than ImportPlanner::TASK_TIMEOUT when the split started was
+		// left behind, as by a stopped worker of Paperless, and counts as one that ended otherwise.
+		$stale = !$pending && $started !== null && $split->created !== null && $split->created - $started > ImportPlanner::TASK_TIMEOUT;
+		if ($task['listed'] && !$succeeded && !in_array($task['status'], ImportPlanner::TASK_FAILED, true) && $ended === null && !$stale && (!$pending || isset($split->times[$taskId]))) {
 			// A task in the queue of Paperless starts after the end of the split, so none of its parts can be among these.
 			return $pending;
 		}
@@ -530,22 +565,36 @@ final class UploadSettlement {
 	/**
 	 * The tasks that Paperless lists of an upload whose answer never came, with the name that the
 	 * note keeps: the tasks of the account, the owner of the task of the split upload, that no note
-	 * or record names, whose name of the file has the stem of the parts, and which Paperless may
-	 * have made of that name (UploadNotes::mayName()).
+	 * or record names, whose name of the file has the stem of the parts, which Paperless may have
+	 * made of that name (UploadNotes::mayName()), and which Paperless created within CLAIM_MARGIN of
+	 * the note, whose time $noted is by the clock of Paperless, or null when Paperless doesn't name
+	 * the start of the split upload's task. A task without its start counts as one of the note's
+	 * time, and so does every task while $noted is null.
 	 *
 	 * @param array<string, true> $known the tasks that a note or a record names
 	 * @return list<string>
 	 */
-	private static function lostTasks(string $name, string $stem, SplitUpload $split, array $known): array {
+	private static function lostTasks(string $name, string $stem, SplitUpload $split, array $known, ?int $noted): array {
 		$tasks = [];
-		foreach (array_keys($split->times) as $taskId) {
+		foreach ($split->times as $taskId => [$created]) {
 			$named = $split->names[$taskId] ?? '';
-			if (!isset($known[$taskId]) && UploadNotes::stem(ltrim($named, ' ')) === $stem && UploadNotes::mayName($name, $named)) {
+			$ofTheNote = $noted === null || $created === null || abs($created - $noted) <= self::CLAIM_MARGIN;
+			if (!isset($known[$taskId]) && $ofTheNote && UploadNotes::stem(ltrim($named, ' ')) === $stem && UploadNotes::mayName($name, $named)) {
 				$tasks[] = $taskId;
 			}
 		}
 
 		return $tasks;
+	}
+
+	/**
+	 * The last attempt of the upload of a record by the clock of Nextcloud, at which its task
+	 * started: the record's start for a record that keeps no last attempt.
+	 *
+	 * @param array<string, int|string|null> $record
+	 */
+	private static function lastAttempt(array $record): int {
+		return max((int)($record['last_attempt_at'] ?? 0), (int)($record['created_at'] ?? 0));
 	}
 
 	/**
@@ -562,7 +611,7 @@ final class UploadSettlement {
 			return null;
 		}
 
-		return max((int)($record['last_attempt_at'] ?? 0), (int)($record['created_at'] ?? 0)) + $split->done - $split->created;
+		return self::lastAttempt($record) + $split->done - $split->created;
 	}
 
 	/**

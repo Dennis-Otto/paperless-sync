@@ -368,6 +368,7 @@ final class SyncStateRepositoryTest extends TestCase {
 			'known_id' => 12,
 			'task_id' => '',
 			'last_attempt_at' => 0,
+			'held_at' => 0,
 			'created_at' => TestClock::START - 60,
 			'updated_at' => TestClock::START,
 		]], $this->repository->findUploads('alice', 'sha-a'));
