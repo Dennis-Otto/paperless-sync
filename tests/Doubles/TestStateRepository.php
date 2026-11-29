@@ -48,6 +48,13 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	 */
 	public array $uploads = [];
 	/**
+	 * The notes of the uploads, in the order of their saves, with an ID as SyncStateRepository
+	 * gives each row.
+	 *
+	 * @var list<array<string, int|string|null>>
+	 */
+	public array $notes = [];
+	/**
 	 * Called with the values of each save of an export before it, to fail it as a database that
 	 * goes away, or a run that is killed, would.
 	 *
@@ -197,18 +204,59 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 		unset($this->uploads[$userId . '/' . $sha256 . '/' . $taskId]);
 	}
 
+	public function allUploadNotes(): array {
+		return $this->notes;
+	}
+
+	public function addUploadNote(string $userId, string $name, int $createdAt): void {
+		$this->notes[] = ['id' => count($this->notes) + 1, 'user_id' => $userId, 'name' => $name, 'task_id' => '', 'created_at' => $createdAt];
+	}
+
+	public function nameUploadNoteTask(string $userId, string $name, string $taskId): void {
+		$index = $this->noteIndex($userId, $name);
+		if ($index !== null) {
+			$this->notes[$index]['task_id'] = $taskId;
+		}
+	}
+
+	public function deleteUploadNote(string $userId, string $name): void {
+		$index = $this->noteIndex($userId, $name);
+		if ($index !== null) {
+			unset($this->notes[$index]);
+			$this->notes = array_values($this->notes);
+		}
+	}
+
+	public function deleteUploadNotesUntil(int $time): void {
+		$this->notes = array_values(array_filter($this->notes, static fn (array $note): bool => (int)$note['created_at'] > $time));
+	}
+
 	public function deleteOwner(string $userId): int {
 		$exports = &$this->exportsOf($userId);
 		$imports = &$this->importsOf($userId);
 		$sends = array_filter($this->sends, static fn (array $send): bool => $send['user_id'] === $userId);
 		$uploads = array_filter($this->uploads, static fn (array $upload): bool => $upload['user_id'] === $userId);
-		$deleted = count($exports) + count($imports) + count($sends) + count($uploads);
+		$notes = array_values(array_filter($this->notes, static fn (array $note): bool => $note['user_id'] !== $userId));
+		$deleted = count($exports) + count($imports) + count($sends) + count($uploads) + count($this->notes) - count($notes);
+		$this->notes = $notes;
 		$exports = [];
 		$imports = [];
 		$this->sends = array_diff_key($this->sends, $sends);
 		$this->uploads = array_diff_key($this->uploads, $uploads);
 
 		return $deleted;
+	}
+
+	/** The index of the newest note of this user and name without a task, or null for none. */
+	private function noteIndex(string $userId, string $name): ?int {
+		$found = null;
+		foreach ($this->notes as $index => $note) {
+			if ($note['user_id'] === $userId && $note['name'] === $name && $note['task_id'] === '') {
+				$found = $index;
+			}
+		}
+
+		return $found;
 	}
 
 	/** @return array<int, array<string, int|string|null>> */

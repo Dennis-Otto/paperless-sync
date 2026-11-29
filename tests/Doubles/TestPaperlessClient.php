@@ -57,6 +57,8 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	/** @var list<string> the tasks of the uploads whose parts a run looked for */
 	public array $partsAsked = [];
 	public ?\Throwable $partsException = null;
+	/** @var array<string, \Throwable> the failure of the list of the parts of the upload of a task, by the task, ahead of $partsException */
+	public array $partsFailures = [];
 	/**
 	 * @var array<string, int|list<int>> the ID of a document by a checksum of its original,
 	 *                                   SHA-256 or MD5, or the IDs of several documents with one
@@ -459,8 +461,9 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 
 	public function splitParts(string $taskId): array {
 		$this->partsAsked[] = $taskId;
-		if ($this->partsException !== null) {
-			throw $this->partsException;
+		$failure = $this->partsFailures[$taskId] ?? $this->partsException;
+		if ($failure !== null) {
+			throw $failure;
 		}
 
 		return $this->parts[$taskId] ?? [];

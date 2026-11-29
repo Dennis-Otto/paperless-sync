@@ -11,6 +11,7 @@ namespace OCA\PaperlessSync\Service;
 
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 final class SyncStateRepository implements SyncStateRepositoryInterface {
@@ -18,6 +19,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	private const IMPORT_TABLE = 'paperless_sync_import';
 	private const SEND_TABLE = 'paperless_sync_send';
 	private const UPLOAD_TABLE = 'paperless_sync_upload';
+	private const NOTE_TABLE = 'paperless_sync_upload_note';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -293,11 +295,53 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		}
 	}
 
+	/** @psalm-suppress MixedReturnTypeCoercion */
+	public function allUploadNotes(): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('*')
+			->from(self::NOTE_TABLE)
+			->orderBy('id');
+		$result = $query->executeQuery();
+		$rows = [];
+		while (($row = $result->fetchAssociative()) !== false) {
+			$rows[] = $this->normalizeRow($row);
+		}
+		$result->closeCursor();
+
+		return $rows;
+	}
+
+	public function addUploadNote(string $userId, string $name, int $createdAt): void {
+		$this->insert(self::NOTE_TABLE, ['user_id' => $userId, 'name' => $name, 'task_id' => '', 'created_at' => $createdAt]);
+	}
+
+	public function nameUploadNoteTask(string $userId, string $name, string $taskId): void {
+		$id = $this->noteId($userId, $name);
+		if ($id !== null) {
+			$this->update(self::NOTE_TABLE, ['task_id' => $taskId], ['id' => $id]);
+		}
+	}
+
+	public function deleteUploadNote(string $userId, string $name): void {
+		$id = $this->noteId($userId, $name);
+		if ($id !== null) {
+			$this->delete(self::NOTE_TABLE, ['id' => $id]);
+		}
+	}
+
+	public function deleteUploadNotesUntil(int $time): void {
+		$query = $this->connection->getQueryBuilder();
+		$query->delete(self::NOTE_TABLE)
+			->where($query->expr()->lte('created_at', $query->createNamedParameter($time, IQueryBuilder::PARAM_INT)));
+		$query->executeStatement();
+	}
+
 	public function deleteOwner(string $userId): int {
 		return $this->delete(self::EXPORT_TABLE, ['owner_uid' => $userId])
 			+ $this->delete(self::IMPORT_TABLE, ['owner_uid' => $userId])
 			+ $this->delete(self::SEND_TABLE, ['user_id' => $userId])
-			+ $this->delete(self::UPLOAD_TABLE, ['user_id' => $userId]);
+			+ $this->delete(self::UPLOAD_TABLE, ['user_id' => $userId])
+			+ $this->delete(self::NOTE_TABLE, ['user_id' => $userId]);
 	}
 
 	/**
@@ -372,6 +416,30 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		}
 
 		return null;
+	}
+
+	/**
+	 * The ID of the row of the newest note of this user and name without a task, or null for none.
+	 * The task decides in PHP, as for the records of the uploads.
+	 */
+	private function noteId(string $userId, string $name): ?int {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('*')
+			->from(self::NOTE_TABLE)
+			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
+			->andWhere($query->expr()->eq('name', $query->createNamedParameter($name)))
+			->orderBy('id');
+		$result = $query->executeQuery();
+		$id = null;
+		while (($row = $result->fetchAssociative()) !== false) {
+			$note = $this->normalizeRow($row);
+			if ((string)($note['task_id'] ?? '') === '') {
+				$id = (int)($note['id'] ?? 0);
+			}
+		}
+		$result->closeCursor();
+
+		return $id;
 	}
 
 	/** @param array<string, mixed> $row @return array<string, int|string|null> */

@@ -1,0 +1,3 @@
+### Bug fixes
+
+- In per-user ownership, a file that Paperless splits by its barcodes now gets as its parts only what Paperless made of that file: another file that Paperless Sync uploaded at the same time, such as one of the target user named like a part, `scan_document_2.pdf`, stays with whoever uploaded it, and so do the later parts of another split file of the same name. When the app can't tell the parts apart, as after another user's file named like a part went up without an answer, it gives them no owner and names them in the report. A file that you moved back from the error folder, and whose second upload got no answer, now also gets its second document, which Paperless-ngx 3.x creates, as yours.
