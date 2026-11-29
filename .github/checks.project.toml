@@ -172,6 +172,35 @@ docs = "tests/e2e/README.md#the-coming-nextcloud"
 autofix = """A change of a Nextcloud that isn't released yet needs a person, who decides
 how the app follows it."""
 
+# The required check of the contract tests: it only sums up both lines (decision 0595),
+# so the explanation of the line that failed, below, tells what to fix.
+[check."contract tests"]
+title = "Both lines of the contract tests against a real Paperless-ngx"
+problem = """A line of the contract tests, *Paperless-ngx 2.x* or *Paperless-ngx 3.x*,
+failed or was cancelled. This check runs no test of its own: it sums up both lines,
+which `.github/workflows/e2e.yml` runs in a pull request that changes how the app talks
+to Paperless, and passes once both have passed, also when the change touches none of
+those files and each line passes at once. The line that failed explains itself, with
+its first error, under its own name."""
+why = """The rules of `main` require this one check, not each line: a pull request that
+changes how the app talks to Paperless merges only once the app has passed against a
+real Paperless-ngx of both lines, so that a change of the app or a new image of
+Paperless can't break `main` unnoticed, while one that changes none of those files
+passes within seconds."""
+fix = """Open the line that failed, *Paperless-ngx 2.x* or *Paperless-ngx 3.x*, and follow
+its explanation; once it passes, this check passes with it. A line that was cancelled
+by a newer push runs again with that push; one that failed outside the tests, such as
+an image that couldn't be pulled, runs again when the flaky-test bot or the next update
+of the branch starts it once more."""
+commands = [
+  "bash tests/e2e/run-contract.sh 2  # the job Paperless-ngx 2.x",
+  "bash tests/e2e/run-contract.sh 3  # the job Paperless-ngx 3.x",
+]
+docs = "tests/e2e/README.md#contract-tests-against-a-real-paperless-ngx"
+autofix = """This check only sums up both lines, so it has nothing of its own to fix: the
+line that failed says whether the workflow Paperless fixtures commits new fixtures or a
+person decides."""
+
 [check."Paperless-ngx *"]
 title = "The contract tests against a real Paperless-ngx"
 problem = """The app talked to a real Paperless-ngx, the last release of 2.x or the current
