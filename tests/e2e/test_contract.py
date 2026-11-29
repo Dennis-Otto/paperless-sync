@@ -11,6 +11,7 @@ python3 tests/e2e/test_contract.py. They need no pytest; pytest finds them all t
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import json
@@ -276,6 +277,25 @@ def test_the_version_is_the_one_that_paperless_named() -> None:
         finally:
             contract.STATE = state
     assert out.getvalue() == "3.3.1\n"
+
+
+def test_no_name_of_a_function_hides_a_function_of_the_script() -> None:
+    """A local name such as a loop variable never hides a function of contract.py that the same
+    function calls: the loop variable names of api() once made its call of the scene names() fail."""
+    tree = ast.parse(Path(contract.__file__).read_text(encoding="utf-8"))
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    hidden = []
+    for function in (node for node in tree.body if isinstance(node, ast.FunctionDef)):
+        arguments = function.args.posonlyargs + function.args.args + function.args.kwonlyargs
+        local = {argument.arg for argument in arguments}
+        local |= {
+            node.id for node in ast.walk(function) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+        }
+        called = {
+            node.func.id for node in ast.walk(function) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        hidden += [f"{function.name}: {name}" for name in sorted(local & functions & called)]
+    assert hidden == [], f"Local names hide functions of contract.py that their function calls: {hidden}"
 
 
 def main() -> int:
