@@ -119,9 +119,11 @@ interface SyncStateRepositoryInterface {
 
 	/**
 	 * Every note of an upload of per-user ownership, the oldest first: its user, user_id, the name
-	 * of its file as Paperless cleans it, name, the ID of its task once Paperless names it, task_id,
-	 * '' until then or after a lost answer, and the time right before the upload, created_at, as
-	 * UploadNotes explains.
+	 * of its file as UploadNotes::cleaned() keeps it, name, which Paperless may clean further, the
+	 * ID of its task once Paperless names it, task_id, '' until then or after a lost answer, and
+	 * the time right before the upload, created_at, as UploadNotes explains: a noted task counts
+	 * by the name that Paperless gave it, and a note without a task compares its name on the safe
+	 * side.
 	 *
 	 * @return list<array<string, int|string|null>>
 	 */

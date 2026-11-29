@@ -16,6 +16,7 @@ use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentPermissions;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\RunError;
+use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
 use OCA\PaperlessSync\Service\FileVersions;
 use OCA\PaperlessSync\Service\InvalidSettingException;
@@ -3354,7 +3355,8 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame([
 			['taskId' => $ids['split scan_document_0.pdf'], 'fileName' => 'split scan_document_0.pdf', 'part' => 0],
 			['taskId' => $ids['split scan_document_1.pdf'], 'fileName' => 'split scan_document_1.pdf', 'part' => 1],
-		], $found);
+		], $found->parts);
+		self::assertSame('split scan.pdf', $found->names[$upload], 'The list names the file of the upload as Paperless cleaned it.');
 		self::assertSame(self::recordedQuery($line, 'task-upload-split'), self::sentQuery($this->requests[1]));
 		self::assertSame(self::recordedQuery($line, 'task-upload-split-parts'), self::sentQuery($this->requests[2]), 'The contract tests ask Paperless as the app does.');
 	}
@@ -3384,12 +3386,15 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::task('no-name', null, 3, '2026-01-01T08:01:00Z'),
 		]];
 
-		$parts = $this->service->splitParts('upload');
+		$split = $this->service->splitParts('upload');
 
 		self::assertSame([
 			['taskId' => 'part-0', 'fileName' => 'a.b (1)_document_0.pdf', 'part' => 0],
 			['taskId' => 'part-1', 'fileName' => 'a.b (1)_document_1.pdf', 'part' => 1],
-		], $parts);
+		], $split->parts);
+		self::assertSame((new \DateTimeImmutable('2026-01-01T08:05:00Z'))->getTimestamp(), $split->done, 'The end of the task of the upload counts with its offset.');
+		self::assertSame(['part-1', 'part-0', 'upload', 'earlier', 'later', 'other-owner', 'no-owner', 'no-time', 'bad-time', 'another-name', 'suffix', 'no-number', 'upper'], array_keys($split->names), 'The list names the file of every task with an ID and a name.');
+		self::assertSame('aXb (1)_document_2.pdf', $split->names['another-name']);
 		self::assertSame(['task_id' => 'upload', 'page_size' => '10'], self::sentQuery($this->requests[0]));
 		self::assertSame(['task_name' => 'consume_file'], self::sentQuery($this->requests[1]));
 	}
@@ -3413,7 +3418,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::task('later-upload', 'scan_document_4.pdf', 9, '2026-01-01T08:05:01Z'),
 		]];
 
-		$parts = $this->service->splitParts('upload');
+		$parts = $this->service->splitParts('upload')->parts;
 
 		self::assertSame([
 			['taskId' => 'part-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0],
@@ -3445,7 +3450,7 @@ final class PaperlessApiServiceTest extends TestCase {
 		$this->responses[] = [200, [self::task('upload', $name, 3, '2026-01-01T08:00:00Z', '2026-01-01T08:05:00Z')]];
 		$this->responses[] = [200, [self::task('part-0', "{$stem}_document_0.pdf", 3, '2026-01-01T08:01:00Z')]];
 
-		self::assertSame([['taskId' => 'part-0', 'fileName' => "{$stem}_document_0.pdf", 'part' => 0]], $this->service->splitParts('upload'));
+		self::assertSame([['taskId' => 'part-0', 'fileName' => "{$stem}_document_0.pdf", 'part' => 0]], $this->service->splitParts('upload')->parts);
 	}
 
 	/**
@@ -3469,7 +3474,7 @@ final class PaperlessApiServiceTest extends TestCase {
 	public function testAnUploadWithoutItsTaskHasNoParts(array $upload): void {
 		$this->responses[] = [200, $upload];
 
-		self::assertSame([], $this->service->splitParts('upload'));
+		self::assertEquals(new SplitUpload(), $this->service->splitParts('upload'));
 		self::assertCount(1, $this->requests);
 	}
 
@@ -3482,7 +3487,7 @@ final class PaperlessApiServiceTest extends TestCase {
 		$this->responses[] = [200, $upload];
 		$this->responses[] = [200, ['count' => 2, 'next' => 'https://paperless.example.test/api/tasks/?page=2', 'results' => [$part]]];
 
-		self::assertSame([['taskId' => 'part-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0]], $this->service->splitParts('upload'));
+		self::assertSame([['taskId' => 'part-0', 'fileName' => 'scan_document_0.pdf', 'part' => 0]], $this->service->splitParts('upload')->parts);
 		$this->expectExceptionObject(new \UnexpectedValueException('Paperless listed only some of its tasks.'));
 		$this->service->splitParts('upload');
 	}
