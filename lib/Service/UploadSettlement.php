@@ -33,6 +33,13 @@ use Psr\Log\LoggerInterface;
  *   have been split, get no owner: the record holds the documents of the account, and the report
  *   names the parts, until someone in Paperless gives each of them its owner, or until
  *   UploadRecords::FOLLOW. No later run ties them, whatever it knows then.
+ * - Paperless gives the document of each part the name of the upload's file as its original
+ *   name, and names the task of the upload after that name as it writes the file
+ *   (UploadNotes::fileName()), so the record of a part keeps the name of that task, split_name,
+ *   and a part's document gets its owner only when its original name gives that name. A task
+ *   among the parts whose document has another original name, or none, such as a single file of
+ *   the account named like a part, is no part of the upload: its record ends, the report names
+ *   the part's file, and the document stays with the account, whoever uploaded it.
  * - A document that a task of a user names is never the upload of the user's record of that
  *   content without a task, which takes its ID as its own. Such a record also takes the ID of a
  *   document that it finds while another record of its content still follows a task, and looks
@@ -287,8 +294,9 @@ final class UploadSettlement {
 
 	/**
 	 * Hands the records of the uploads that Paperless split by their barcodes over to the tasks of
-	 * their parts: a record for each part, with the start and the content of the upload, which the
-	 * run settles next, while the record of the upload ends. The task of an upload of the app,
+	 * their parts: a record for each part, with the start and the content of the upload, the name
+	 * of the task of the upload and that of the part, which the run settles next, while the record
+	 * of the upload ends. The task of an upload of the app,
 	 * which a note names, is no part. The other parts are the upload's for sure when Paperless
 	 * numbered them from 0 on, each once, no split upload of another user may have queued one of
 	 * them, as Paperless gave both files the same stem, whether a record or a note follows that
@@ -364,9 +372,12 @@ final class UploadSettlement {
 				if (self::tied($parts, $noted + $claims, $followedTasks, self::contentOf($record))) {
 					foreach ($parts as $part) {
 						$followedTasks[$part['taskId']] = self::contentOf($record);
-						$followed[] = ['task_id' => $part['taskId']] + $record;
+						$values = array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at']));
+						$values['split_name'] = $split->fileName;
+						$values['part_name'] = $part['fileName'];
+						$followed[] = ['task_id' => $part['taskId']] + $values + $record;
 						if (!$this->dryRun) {
-							$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], array_intersect_key($record, array_flip(['source', 'path', 'md5', 'known_id', 'last_attempt_at', 'created_at'])));
+							$this->state->saveUpload($user, (string)($record['sha256'] ?? ''), $part['taskId'], $values);
 						}
 					}
 					$this->end($record);
@@ -673,7 +684,10 @@ final class UploadSettlement {
 	 * the account of the app still owns it, and names it in the user's report. A document that has
 	 * its owner already ends the record, as after the inbox gave it; one of another owner ends it
 	 * only when the task named it, as someone in Paperless then gave it its owner, and else isn't
-	 * the upload's. While Paperless refuses the owner for a reason that may pass, the record waits
+	 * the upload's. The document of a part gets the owner only when its original name gives the
+	 * name of the task of the split upload, as UploadNotes::fileName() makes it; otherwise the
+	 * record ends, the report names the part's file, and the document keeps the account as its
+	 * owner. While Paperless refuses the owner for a reason that may pass, the record waits
 	 * for it, and the run holds the documents of the account; a refusal for good, such as 403 for an
 	 * account that may not change the document, ends the record, and the document keeps the owner
 	 * that Paperless gave it, as for the inbox, which the report says.
@@ -684,7 +698,8 @@ final class UploadSettlement {
 	 */
 	private function giveOwner(array $record, int $owner, ?int $account, int $document, bool $byTask, SyncReport $report, array &$documents): void {
 		$path = (string)($record['path'] ?? '');
-		$current = $this->ownerOf($document, $documents);
+		$read = $this->read($document, $documents);
+		$current = self::owner($read);
 		if ($current === $owner) {
 			$this->settled($record, $byTask, $document);
 			return;
@@ -693,6 +708,17 @@ final class UploadSettlement {
 			if ($byTask) {
 				$this->end($record);
 			}
+			return;
+		}
+		$split = (string)($record['split_name'] ?? '');
+		/** @psalm-suppress MixedAssignment */
+		$original = $read['original_file_name'] ?? null;
+		// A task among the parts whose document Paperless names otherwise than the split upload is
+		// no part of it, such as a single file of the account named like a part: its document stays
+		// with the account, and the report names the part's file alone.
+		if ($split !== '' && (!is_string($original) || UploadNotes::fileName($original) !== $split)) {
+			$this->end($record);
+			$report->error(new RunError('Import %1$s: Paperless split the upload by its barcodes, but the document of %2$s has another original name, so it is no part of the upload and goes where the documents of the account of the app go', [$path, (string)($record['part_name'] ?? '')]), null, $path);
 			return;
 		}
 		if (!$this->dryRun) {
@@ -734,13 +760,34 @@ final class UploadSettlement {
 	 * @param list<array<string, mixed>> $documents
 	 */
 	private function ownerOf(int $document, array $documents): ?int {
+		return self::owner($this->read($document, $documents));
+	}
+
+	/**
+	 * A document as the run read it, or as Paperless shows it, with its owner and its original
+	 * name, or null for one that Paperless doesn't show.
+	 *
+	 * @param list<array<string, mixed>> $documents
+	 * @return array<string, mixed>|null
+	 */
+	private function read(int $document, array $documents): ?array {
 		$read = null;
 		foreach ($documents as $candidate) {
 			if (is_numeric($candidate['id'] ?? null) && (int)$candidate['id'] === $document) {
 				$read = $candidate;
 			}
 		}
-		$read ??= $this->paperless->document($document);
+
+		return $read ?? $this->paperless->document($document);
+	}
+
+	/**
+	 * The owner of a document as the run read it, or null for one without one or that Paperless
+	 * doesn't show.
+	 *
+	 * @param array<string, mixed>|null $read
+	 */
+	private static function owner(?array $read): ?int {
 		/** @psalm-suppress MixedAssignment */
 		$owner = $read['owner'] ?? null;
 

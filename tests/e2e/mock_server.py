@@ -217,14 +217,21 @@ def split_task(task_id, task):
     """Ends the task of an upload as Paperless does when it splits the file by its barcodes: with
     "Barcode splitting complete!" and no document, after it queued a task for each of two parts,
     with the owner of the upload and named after the stem of its file, <stem>_document_<n>.pdf,
-    which end with a document each (src/documents/barcodes.py)."""
+    which end with a document each (src/documents/barcodes.py). Each document of a part keeps
+    the original name of the upload, as Paperless-ngx 2.20.15 and 3.5.1 give it."""
     task["status"] = "success"
     task["result_data"] = {"reason": "Barcode splitting complete!"}
     stem = PurePosixPath(task["filename"]).stem
     for part in range(2):
         # Far from the numbers of the uploads, whose documents are 500 and their number.
         number = 1000 + sum("-part-" in key for key in STATE["tasks"])
-        queued = {"id": number, "filename": f"{stem}_document_{part}.pdf", "status": "pending", "result_data": None}
+        queued = {
+            "id": number,
+            "filename": f"{stem}_document_{part}.pdf",
+            "original": task["filename"],
+            "status": "pending",
+            "result_data": None,
+        }
         task_end(queued, "success", number)
         STATE["tasks"][f"{task_id}-part-{part}"] = queued
 
@@ -496,11 +503,19 @@ def scenario_documents():
                 if task["status"] == "success" and "document_id" in (task["result_data"] or {})
             }
             owners.update({change["document"]: change["owner"] for change in STATE["ownerChanges"]})
+            # The document of a part of a split upload has the original name of the upload.
+            originals = {
+                task["result_data"]["document_id"]: task["original"]
+                for task in STATE["tasks"].values()
+                if "original" in task and "document_id" in (task["result_data"] or {})
+            }
         sent = []
         for document_id, owner in owners.items():
             letter = document(f"Sent letter {document_id}")
             letter["id"] = document_id
             letter["owner"] = owner
+            if document_id in originals:
+                letter["original_file_name"] = originals[document_id]
             sent.append(letter)
         return [document(), other, *sent], []
     if scenario == "user-tags":

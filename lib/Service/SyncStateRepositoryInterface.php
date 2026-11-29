@@ -94,9 +94,11 @@ interface SyncStateRepositoryInterface {
 	 * the highest ID of a document with that content before the first upload of the content, the
 	 * ID of its task once Paperless names it, '' until then or after a lost answer, the times of
 	 * its last attempt, of the first run that couldn't tell the parts of its split upload apart,
-	 * held_at, 0 while none did, and of the start of the first upload, created_at, as
-	 * UploadRecords and UploadSettlement explain. A user has a record for each task of the uploads of a content, and at most one
-	 * without a task.
+	 * held_at, 0 while none did, and of the start of the first upload, created_at, and, for the
+	 * record of a part of a split upload, the name of the file of the split upload's task,
+	 * split_name, and of the part's task, part_name, '' for every other record, as UploadRecords
+	 * and UploadSettlement explain. A user has a record for each task of the uploads of a content,
+	 * and at most one without a task.
 	 *
 	 * @return list<array<string, int|string|null>>
 	 */

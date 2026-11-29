@@ -851,7 +851,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		}
 		usort($parts, static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
 
-		return new SplitUpload($parts, $names, $to->getTimestamp(), $from->getTimestamp(), $times);
+		return new SplitUpload($parts, $names, $to->getTimestamp(), $from->getTimestamp(), $times, $name);
 	}
 
 	/** The time of a task, such as 2026-01-01T00:00:00.000000Z, or null for none or another value. */

@@ -111,11 +111,15 @@ CODE39 = {
     "T": "000010110",
 }
 # The upload that Paperless splits by its barcodes, under a name that Paperless cleans: it takes
-# the colon and the question mark out, and names the parts after the stem of what is left.
+# the colon and the question mark out, and names the parts after the stem of what is left. The
+# document of each part keeps the name of the upload as its original name, before that cleaning,
+# which UploadNotes::fileName() turns into the name of the task of the upload. A single file of the
+# account named like the next part keeps its own name.
 SPLIT = "split: scan?.pdf"
 SPLIT_CLEANED = "split scan.pdf"
 SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
 SPLIT_RESULT = "Barcode splitting complete!"
+LIKE_A_PART = "split scan_document_2.pdf"
 # Names of files and what Paperless-ngx 2.x and 3.x name their tasks, which
 # UploadNotesTest::namesThatPaperlessGivesFiles() holds as well: names that Paperless cleans as the
 # app does, and names that it cleans further, which the app compares on the safe side. Django's
@@ -141,6 +145,17 @@ NAMES = {
     "Strom&amp;Gas.pdf": ("Strom&Gas.pdf", "Strom&Gas.pdf"),
     "Hans&notes.pdf": ("Hans\N{NOT SIGN}es.pdf", "Hans\N{NOT SIGN}es.pdf"),
     "Mu\N{COMBINING DIAERESIS}ller.pdf": ("Mu\N{COMBINING DIAERESIS}ller.pdf", "M\N{LATIN SMALL LETTER U WITH DIAERESIS}ller.pdf"),
+}
+# The original name that Paperless-ngx 2.x and 3.x keep of the names of NAMES where it differs
+# from the name of the task: the name as Django gave it, composed to NFC on 3.x, before
+# pathvalidate cleans it for the file that names the task, which UploadNotes::fileName() does, as
+# UploadNotesTest::namesOfTheFilesThatPaperlessWrites() holds. Paperless names the file in the
+# reason of a failed task by that original name, as it names a document.
+ORIGINALS = {
+    "x\"; filename*=utf-8''scan_document_2.pdf": "x; filename*=utf-8''scan_document_2.pdf",
+    "aux.pdf": "aux.pdf",
+    "CON.pdf": "CON.pdf",
+    "con.scan.pdf": "con.scan.pdf",
 }
 
 
@@ -725,6 +740,7 @@ def api(url, line):
     if line == "3":
         versions(paperless)
     split(paperless, app, app_user)
+    split_beside_a_file_named_like_a_part(paperless, app)
     names(app, line)
 
     save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids})
@@ -889,21 +905,67 @@ def split(paperless, app, app_user):
         check(part["status"] == "SUCCESS" and part["related_document"], f"The part ended as {part!r}.")
         documents.append(int(part["related_document"]))
     for document in documents:
+        original = paperless.get(f"/api/documents/{document}/?fields=id,original_file_name")["original_file_name"]
+        check(original == SPLIT, f"The document {document} of a part has the original name {original!r}, not that of its upload {SPLIT!r}.")
+    for document in documents:
         paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": documents})
+
+
+def split_beside_a_file_named_like_a_part(paperless, app):
+    """A single file of the account named like the next part of a split upload, which the account
+    uploads right after the split upload, while Paperless works on it, so that the task of the file
+    may look like a part by its name and its time: the document of each part has the name of the
+    split upload as its original name, as Paperless got it, and the document of the single file
+    has its own, which UploadSettlement compares before a part's document gets the user of the
+    split upload. After split, recorded nowhere, and the documents go again."""
+    known = {item.get("task_id") for item in paperless.results("/api/tasks/?task_name=consume_file")}
+    paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True})
+    try:
+        scan = pdf_of([text_page("Synthetic contract test letter beside a file, page one."), barcode_page("PATCHT"), text_page("Synthetic contract test letter beside a file, page two.")])
+        _, _, split_task = app.upload(SPLIT, scan)
+        _, _, single_task = app.upload(LIKE_A_PART, pdf("Synthetic contract test file named like a part."))
+        single = paperless.task(single_task)
+        deadline = time.monotonic() + TASK_TIMEOUT
+        while True:
+            listed = paperless.results("/api/tasks/?task_name=consume_file")
+            parts = [item for item in listed if item.get("task_id") not in known and item.get("task_file_name") in SPLIT_PARTS]
+            if len(parts) == len(SPLIT_PARTS) and all(ended(item) for item in parts):
+                break
+            check(time.monotonic() < deadline, f"The parts of the split upload beside a file didn't end within {TASK_TIMEOUT} s: {listed!r}")
+            time.sleep(1)
+    finally:
+        paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": None})
+    upload = paperless.task(split_task)
+    check(upload["status"] == "SUCCESS" and upload["result"] == SPLIT_RESULT, f"The task of the split upload beside a file ended as {upload!r}.")
+    check(single["task_file_name"] == LIKE_A_PART, f"Paperless names the file named like a part {single['task_file_name']!r}.")
+    originals, expected = {}, {}
+    for task, name in [*((part, SPLIT) for part in parts), (single, LIKE_A_PART)]:
+        check(task["status"] == "SUCCESS" and task["related_document"], f"The task {task!r} ended without its document.")
+        document = int(task["related_document"])
+        originals[document] = paperless.get(f"/api/documents/{document}/?fields=id,original_file_name")["original_file_name"]
+        expected[document] = name
+    check(originals == expected, f"Paperless gives the documents of the parts and of the file named like a part the original names {originals!r} instead of {expected!r}.")
+    for document in originals:
+        paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
+    paperless.request("POST", "/api/trash/", {"action": "empty", "documents": list(originals)})
 
 
 def names(app, line):
     """The names that Paperless gives the files of uploads, which name their tasks and the parts of
     a split upload: the account of the app uploads a file that is no PDF under each name of NAMES,
-    so that no document stays, and the task names the file as Paperless cleaned it. Last of the
-    answers, as split, and recorded nowhere, so that the fixtures stay as they are."""
+    so that no document stays, and the task names the file as Paperless cleaned it, while the
+    reason of its failure names it by the original name that a document of it would keep
+    (ORIGINALS). Last of the answers, as split, and recorded nowhere, so that the fixtures stay as
+    they are."""
     for name, cleaned in NAMES.items():
         _, _, task_id = app.upload(name, b"%PDF-1.4 Synthetic broken contract test file.\n" + name.encode())
         task = app.task(task_id)
         expected = cleaned[0 if line == "2" else 1]
         check(task.get("task_file_name") == expected, f"Paperless names the upload {name!r} {task.get('task_file_name')!r} instead of {expected!r}.")
         check(task["status"] == "FAILURE" and task.get("related_document") is None, f"The upload {name!r} ended as {task!r}.")
+        original = ORIGINALS.get(name, expected)
+        check(str(task.get("result") or "").startswith(f"{original}: "), f"Paperless names the upload {name!r} in the reason {task.get('result')!r} otherwise than {original!r}.")
 
 
 def shared(paperless, app, app_user):

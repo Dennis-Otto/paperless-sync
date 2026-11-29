@@ -795,6 +795,7 @@ OC.L10N.register(
 			"只要 {uploads} 的上傳仍可能建立其文件，本應用程式帳號的文件就保持原位。"
 		],
 		"Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload": "匯入 %s：Paperless 依條碼分割了這次上傳，但沒有列出其各部分的工作，因此本應用程式帳號的文件保持原位，直到它列出為止，最長為上傳後 30 天",
+		"Import %1$s: Paperless split the upload by its barcodes, but the document of %2$s has another original name, so it is no part of the upload and goes where the documents of the account of the app go": "匯入 %1$s：Paperless 依條碼分割了這次上傳，但 %2$s 的文件有另一個原始檔名，因此它不屬於這次上傳，會去往本應用程式帳號的文件所去的地方",
 		"Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner": "匯入 %1$s：Paperless 依條碼分割了這次上傳，但其各部分 %2$s 無法與另一次同名上傳的部分區分開，因此它們保留在本應用程式的帳號下，直到有人在 Paperless 中為它們設定擁有者",
 		"_Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it._::_Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it._": [
 			"Paperless 依條碼將其分割為 %n 份文件，每份文件在 Paperless 建立後取得其擁有者。"
