@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Amended by [0595](0595-the-contract-tests-are-one-required-check.md): the contract tests are a required check, by one job that sums up both lines, so a pull request that changes how the app talks to Paperless merges only once both have passed
 
 ## Context
 
@@ -17,7 +18,7 @@ The users of the app run two lines of Paperless-ngx: 2.x, whose last release is 
 
 ## Decision
 
-Option 3. `tests/e2e/run-contract.sh` starts Paperless-ngx 2.20 or the current 3.x next to Nextcloud, checks every answer of Paperless that the app reads, runs the app against it, and records the answers into `tests/fixtures/paperless-ngx-<line>/`, which `PaperlessApiServiceTest` reads. A later run compares the shapes of the answers with the fixtures and fails when a field that the tests read is gone or has another type. The job `paperless` of `.github/workflows/e2e.yml` runs it for both lines every Monday, when started by hand and in pull requests that change the client of Paperless, the mock, the fixtures or the contract tests. It is no required check: like the canary of the coming Nextcloud, it gives notice in an issue, and a failure of Paperless itself blocks no other change. Renovate keeps both images current by their digests, 2.x within 2.x.
+Option 3. `tests/e2e/run-contract.sh` starts Paperless-ngx 2.20 or the current 3.x next to Nextcloud, checks every answer of Paperless that the app reads, runs the app against it, and records the answers into `tests/fixtures/paperless-ngx-<line>/`, which `PaperlessApiServiceTest` reads. A later run compares the shapes of the answers with the fixtures and fails when a field that the tests read is gone or has another type. The job `paperless` of `.github/workflows/e2e.yml` runs it for both lines every Monday, when started by hand and in pull requests that change the client of Paperless, the mock, the fixtures or the contract tests. It is no required check: like the canary of the coming Nextcloud, it gives notice in an issue, and a failure of Paperless itself blocks no other change. ([0595](0595-the-contract-tests-are-one-required-check.md) makes it one, for the pull requests that change those files alone.) Renovate keeps both images current by their digests, 2.x within 2.x.
 
 ## Consequences
 

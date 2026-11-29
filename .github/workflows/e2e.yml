@@ -45,15 +45,18 @@ name: Docker E2E
 # fixtures of the unit tests (tests/fixtures/). In a pull request whose app passes against
 # that Paperless, the fixtures that differ from its answers become an artifact
 # fixes-paperless-ngx-<line>, which paperless-fixtures.yml commits onto a branch of this
-# repository and suggests on one from a fork. They are no required check either; a
-# failure on Monday opens the issue "The contract tests against Paperless-ngx fail",
-# or adds the run to it, each with its first error, and closes it once they pass again.
+# repository and suggests on one from a fork. The job contract tests sums up both lines
+# and is a required check (decision 0595), so a pull request merges only once both have
+# passed; one that changes nothing of the filter passes it within seconds. A push to
+# main doesn't run them: it lands the tree that its pull request tested. A failure on
+# Monday opens the issue "The contract tests against Paperless-ngx fail", or adds the
+# run to it, each with its first error, and closes it once they pass again.
 #
 # On the same Monday, when started by hand, and in a pull request that changes the demo
 # (tests/e2e/affected.sh), tests/e2e/demo.sh starts the demo that the README offers
 # (demo/compose.yaml): with the app from the App Store, as people get it, and with that of
-# the checkout, the only one in a pull request. No required check either; a failure on Monday
-# opens the issue "The demo of the README fails", as above.
+# the checkout, the only one in a pull request. No required check, like the canary; a
+# failure on Monday opens the issue "The demo of the README fails", as above.
 #
 # A job that fails says what failed, why that matters and how to fix it, from
 # .github/checks.project.toml: in its summary, as its annotation and, after the checks,
@@ -455,6 +458,57 @@ jobs:
           path: ${{ runner.temp }}/fixes-paperless-ngx-${{ matrix.line }}/
           if-no-files-found: ignore
           retention-days: 3
+
+  # The rules of main require this one check, not each line of Paperless-ngx: a matrix
+  # that its condition skips reports none of its legs, and a new line, such as 4.x, would
+  # leave a required check behind that never reports (decision 0595). It sums up both
+  # lines, as the job variants of the blueprint's workflow Variants does, so it passes
+  # when both passed, also when the filter skipped their tests and each passed at once,
+  # and fails when one failed or was cancelled. always() lets it report then: with the
+  # default success(), a line that failed would skip it, and GitHub counts a required
+  # check that was skipped as passed. Its if names the events of the job paperless, so
+  # it reports on every pull request; a push to main shows it as skipped, as it does the
+  # lines. It prints no error of its own, so that the flaky-test bot gives the line that
+  # failed the row, not this job as well.
+  contract:
+    name: contract tests
+    needs: paperless
+    if: >-
+      always() &&
+      (github.event.schedule == '17 5 * * 1' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Record the network traffic of the job
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Require both lines of Paperless-ngx to pass
+        env:
+          RESULT: ${{ needs.paperless.result }}
+        run: |
+          echo "The contract tests against Paperless-ngx 2.x and 3.x: $RESULT"
+          [[ "$RESULT" == success ]]
+      # The PR coach needs blueprint.py and .github/checks.project.toml, nothing else.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: failure()
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      # The PR coach: what failed, why it matters and how to fix it, in the summary
+      # of the check and as its annotation, from .github/checks.project.toml.
+      - name: Explain the failure
+        if: failure()
+        env:
+          CHECK: contract tests
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          [[ -f "$script" ]] || { echo "No blueprint.py: the checkout failed, so the PR coach has nothing to explain."; exit 0; }
+          python3 "$script" coach explain "$CHECK"
 
   demo:
     name: Demo ${{ matrix.source }}

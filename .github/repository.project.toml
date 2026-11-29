@@ -4,9 +4,15 @@
 # https://github.com/Dennis-Otto/repo-blueprint#settings-as-code
 
 # The end-to-end tests against every supported Nextcloud version, and against the
-# newest one on PostgreSQL, and on MariaDB with S3 (e2e.yml, decision 0007).
+# newest one on PostgreSQL, and on MariaDB with S3 (e2e.yml, decision 0007), and the
+# contract tests against both lines of Paperless-ngx, by the one job that sums them up,
+# never by the name of a line (decision 0595).
 [branch]
-required_checks = ["nextcloud", "nextcloud on PostgreSQL, MariaDB and S3"]
+required_checks = [
+  "nextcloud",
+  "nextcloud on PostgreSQL, MariaDB and S3",
+  "contract tests",
+]
 
 # An environment of this project and the secrets it needs:
 # [environments.deploy]
