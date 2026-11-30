@@ -307,6 +307,7 @@ async function checkAnotherUser(browser) {
 	}
 }
 
+const started = Date.now()
 const browser = await launch('files')
 try {
 	const admin = await signIn(browser, ADMIN)
@@ -347,3 +348,4 @@ try {
 } finally {
 	await browser.close()
 }
+console.log(`Files: every check passes, after ${Math.round((Date.now() - started) / 1000)} s.`)

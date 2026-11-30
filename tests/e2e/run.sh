@@ -5,9 +5,11 @@
 
 set -euo pipefail
 
-# Git Bash on Windows would turn the path of a setting of PHP inside the container,
-# opcache.file_cache=/tmp of PHP_CLI below, into a path of Windows before docker sees it.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache="
+# Git Bash on Windows would turn a path inside the container into a path of Windows before
+# docker or curl sees it: the setting of PHP opcache.file_cache=/tmp of PHP_CLI below, a folder
+# below /var/www/html/ that docker exec gets, and the path=/ of a share that curl sends to
+# Nextcloud.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache=;/var/www/html/;path=/"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
@@ -291,7 +293,8 @@ mock_state() {
 # page that broke, and the browser fails at the end. With E2E_ARTIFACTS, each window records
 # a trace, and what a check that failed kept, its traces and screenshots (browser.mjs), comes
 # back through standard output, as a tar archive, into BROWSER_ARTIFACTS, which keep_evidence
-# takes along; everything the browser says goes to standard error. Unlike a mounted folder,
+# takes along; everything the browser says goes to standard error, also how long that copy
+# took, so that a slow run shows whether the copy or the checks grew. Unlike a mounted folder,
 # that works with any Docker and leaves no files of root on the runner. With E2E_COVERAGE=1,
 # each check records the coverage of the scripts of the app in its pages, and coverage.mjs
 # then reports the share of their lines and branches that the checks run and fails below the
@@ -303,7 +306,12 @@ BROWSER_CHECKS='
 	set -e
 	exec 3>&1 1>&2
 	mkdir /tmp/browser /tmp/artifacts
-	trap "tar -C /tmp/artifacts -cf - . >&3" EXIT
+	copy_artifacts() {
+		copy_started=$(date +%s)
+		tar -C /tmp/artifacts -cf - . >&3
+		echo "The copy of the artifacts out of the browser took $(($(date +%s) - copy_started)) s."
+	}
+	trap copy_artifacts EXIT
 	cd /tmp/browser
 	tar -xf -
 	npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
