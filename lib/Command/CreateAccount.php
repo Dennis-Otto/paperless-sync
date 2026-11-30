@@ -95,7 +95,6 @@ final class CreateAccount extends Base {
 			return self::FAILED;
 		}
 		$permissions = $this->permissions->of($config);
-		/** @var string $username an option with a required value and a default */
 		$username = $input->getOption('username');
 		try {
 			$account = $this->accountSetup->setUp(PaperlessConnection::of($config, $superuserToken), $username, $permissions, $input->getOption('update') === true);
@@ -154,7 +153,6 @@ final class CreateAccount extends Base {
 	 * or null after it said what is missing.
 	 */
 	private function superuserToken(InputInterface $input, OutputInterface $output): ?string {
-		/** @var string|null $file an option with a required value */
 		$file = $input->getOption('admin-token-file');
 		if ($file === null || $file === '') {
 			$this->error($output, 'Name the file with the API token of a superuser of Paperless: --admin-token-file=FILE, or --admin-token-file=- for standard input.');
