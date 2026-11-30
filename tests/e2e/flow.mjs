@@ -32,6 +32,7 @@ async function savedTags(page) {
 	}, OPERATION)
 }
 
+const started = Date.now()
 const browser = await launch('flow')
 try {
 	const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } })
@@ -78,3 +79,4 @@ try {
 } finally {
 	await browser.close()
 }
+console.log(`Flow: every check passes, after ${Math.round((Date.now() - started) / 1000)} s.`)

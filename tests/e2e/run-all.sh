@@ -36,9 +36,12 @@
 # except an upgrade, which runs none of the scenarios.
 # E2E_PLAN=1 only prints the runs that it would start.
 # KEEP_E2E=1 keeps the containers of each, as with run.sh.
-# E2E_VERSION_TIMEOUT, by default 15m from its own start, ends a run that hangs before the
+# E2E_VERSION_TIMEOUT, by default 18m from its own start, ends a run that hangs before the
 # job of the CI ends after 25 minutes, also a run that first waited for a processor, so
-# that the logs of all are still printed. The table of the
+# that the logs and the artifacts of all are still kept. The newest Nextcloud took up to
+# 14 min 38 s in a first attempt that passed; a second attempt keeps the snapshots of its
+# traces, which adds about a fifth of the time of the checks in the browser, and the two
+# second attempts that 15m stopped would have needed about 16.5 and 17 minutes. The table of the
 # results gives the time of each phase of each run, from the lines of its log, so that a
 # run that gets slower shows where.
 # E2E_PARALLEL, by default the number of processors, limits the runs at once: a run that
@@ -299,7 +302,7 @@ fi
 # macOS, they run without a limit.
 limit=()
 if timeout --version >/dev/null 2>&1; then
-	limit=(timeout --kill-after=30s "${E2E_VERSION_TIMEOUT:-15m}")
+	limit=(timeout --kill-after=30s "${E2E_VERSION_TIMEOUT:-18m}")
 fi
 
 # The script of one run, which scripts/check-project.sh replaces to check the limit.

@@ -20,7 +20,10 @@
 // Paperless, while a tag that Paperless doesn't have yet can still be typed. Getting started,
 // which run.sh walks through on the new installation, hides after the first successful run,
 // comes back on request, leads each step to its place on the page and follows Disconnect,
-// connecting again and the schedule as they happen. run.sh starts it in the image of Playwright,
+// connecting again and the schedule as they happen. Only the answer to the newest request of the
+// preview shows, and the next run, the last call of the webhook and the entries of a report show
+// each of their ways on purpose, so that the coverage counts the same branches in every run.
+// run.sh starts it in the image of Playwright,
 // inside the network of the Compose project, after the accessibility check, while
 // Paperless and the saved configuration of run.sh are there, and it leaves that
 // configuration as it found it. At its end, a member of the group that run.sh delegated the
@@ -74,6 +77,7 @@ async function setLanguage(language) {
 	}
 }
 
+const started = Date.now()
 const browser = await launch('settings')
 try {
 	const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -496,6 +500,67 @@ try {
 	expect(await unsaved.isHidden(), 'Without the switch, nothing is unsaved.')
 	console.log('Settings: the switch of the storage paths shows the paths anew, and the preview names the storage paths that the archive can\'t follow.')
 
+	// Only the answer to the newest request of the preview is shown: an answer that comes after
+	// the next request went out shows neither its paths nor its error, and the preview stays busy
+	// until the newest answer is there. The route holds every request, so the order is fixed and
+	// no timing decides it: the late answer comes once the next request is out, and the newest
+	// answer only after it. Whether a late answer happened by chance in the rest of the checks
+	// would otherwise decide which blocks of updatePreview() V8 reports, and so the count of the
+	// branches of js/settings.js.
+	const previewArea = page.locator('#paperless-sync-path-preview')
+	const previewStatus = page.locator('#paperless-sync-path-preview-status')
+	const heldPreviews = []
+	let previewHeld = () => {}
+	await page.route(`**${preview}`, (route) => {
+		heldPreviews.push(route)
+		previewHeld(route)
+	})
+	// The template changes, the typing pauses, and the request of the preview waits in the route.
+	const heldPreview = async (value) => {
+		const held = new Promise((resolve) => {
+			previewHeld = resolve
+		})
+		await template.fill(value)
+		return held
+	}
+	// An answer, which the browser has whole before the check goes on.
+	const answerPreview = async (route, answer) => {
+		await route.fulfill(answer)
+		await (await route.request().response()).finished()
+	}
+	const previewAnswer = (paths) => ({ json: { template: savedTemplate, connected: true, paths, unsupportedStoragePaths: [] } })
+	// Everything that the preview shows on the way, from each change of the page.
+	await previewArea.evaluate((area) => {
+		window.shownPreviews = []
+		new MutationObserver(() => {
+			window.shownPreviews.push(area.textContent)
+		}).observe(area, { childList: true, subtree: true, characterData: true })
+	})
+	const late = await heldPreview('Late/{{ title }} [P{{ id }}]')
+	const newest = await heldPreview('Newest/{{ title }} [P{{ id }}]')
+	await answerPreview(late, previewAnswer([{ id: 3, title: 'Late', path: 'Late/Late [P3].pdf', skipped: false }]))
+	expect((await previewArea.getAttribute('aria-busy')) === 'true', 'The preview stays busy while the newest request waits for its answer.')
+	await answerPreview(newest, previewAnswer([{ id: 7, title: 'Rent', path: 'Newest/Rent [P7].pdf', skipped: false }]))
+	await previewList.locator('li', { hasText: 'Newest/Rent [P7].pdf' }).waitFor({ timeout: 5000 })
+	await page.locator('#paperless-sync-path-preview:not([aria-busy])').waitFor({ timeout: 5000 })
+	// A late error shows nothing either, and marks no field, while the newest answer comes after it.
+	const lateError = await heldPreview('{{ late }} [P{{ id }}]')
+	const newestEmpty = await heldPreview('Empty/{{ title }} [P{{ id }}]')
+	await answerPreview(lateError, { status: 400, json: { message: 'Unknown archive path variable: {{ late }}.', setting: 'path_template' } })
+	expect((await previewArea.getAttribute('aria-busy')) === 'true', 'The preview stays busy after a late error.')
+	await answerPreview(newestEmpty, previewAnswer([]))
+	await previewStatus.filter({ hasText: 'Paperless has no documents yet, so there is no path to show.' }).waitFor({ timeout: 5000 })
+	await page.locator('#paperless-sync-path-preview:not([aria-busy])').waitFor({ timeout: 5000 })
+	const shownPreviews = await page.evaluate(() => window.shownPreviews)
+	expect(heldPreviews.length === 4, `The preview must have asked four times, not ${heldPreviews.length}.`)
+	expect(!shownPreviews.some((text) => text.includes('Late/Late [P3].pdf') || text.includes('{{ late }}')), `A late answer must show nothing: ${JSON.stringify(shownPreviews)}`)
+	expect((await template.getAttribute('aria-invalid')) === null && await previewList.isHidden(), 'A late error marks no field, and Paperless without documents shows no paths.')
+	await page.unroute(`**${preview}`)
+	await template.fill(savedTemplate)
+	await previewList.locator('li').first().waitFor({ timeout: 5000 })
+	expect(await unsaved.isHidden(), 'With the saved template, nothing is unsaved.')
+	console.log('Settings: only the answer to the newest request of the preview shows, with its paths or that Paperless has no documents, and a late answer or error shows nothing.')
+
 	// A dry-run tries the unsaved settings of the form, and the report says so; without a
 	// change, it sends none. The status that a save asked for before it, which the server
 	// answered with the report from before the dry-run, may arrive after the report of the
@@ -894,6 +959,138 @@ try {
 	expect((await message.textContent()) === 'Status refreshed.', `The status must refresh again: ${await message.textContent()}`)
 	console.log('Settings: a failed connection and an ended session say what to do.')
 
+	// The next run, the last call of the webhook and the entries of a report, each in every way
+	// that the page words it. The routes change only that part of the answers of the server, and
+	// Refresh, which asks for the status and the webhook together, brings each answer; once the
+	// buttons are free again, the page shows it. So every way runs on purpose: V8 reports a block
+	// only when it ran a different number of times than the block around it, and a way that only
+	// the timing of a run brought about, such as a next run whose time has just passed, would
+	// move the count of the branches of js/settings.js.
+	let statusChanges = {}
+	let webhookChanges = {}
+	await page.route(`**${STATUS}`, async (route) => {
+		const response = await route.fetch({ maxRetries: 3 })
+		await (response.ok() ? route.fulfill({ status: response.status(), json: { ...(await response.json()), ...statusChanges } }) : route.fulfill({ response }))
+	})
+	await page.route(`**${SETTINGS}/webhook`, async (route) => {
+		if (route.request().method() !== 'GET') {
+			await route.continue()
+			return
+		}
+		const response = await route.fetch({ maxRetries: 3 })
+		await (response.ok() ? route.fulfill({ status: response.status(), json: { ...(await response.json()), ...webhookChanges } }) : route.fulfill({ response }))
+	})
+	const refreshed = async (why) => {
+		await refresh.click()
+		await settle()
+		expect((await message.textContent()) === 'Status refreshed.', `${why}: the status must refresh: ${await message.textContent()}`)
+	}
+	const nextRunLine = page.locator('#paperless-sync-next-run')
+	const inSeconds = Math.floor(Date.now() / 1000)
+	for (const [nextRun, shown] of [[inSeconds + 3600, /^≈ \S/], [inSeconds - 3600, /^With the next background job$/], [null, /^Off$/]]) {
+		statusChanges = { nextRun }
+		await refreshed(`A next run of ${nextRun}`)
+		const text = await nextRunLine.textContent()
+		expect(shown.test(text), `A next run of ${nextRun} must show ${shown}: ${text}`)
+	}
+	console.log('Settings: the next run shows its time, the next background job once that time has passed, and Off without a schedule.')
+
+	const lastCall = page.locator('#paperless-sync-webhook-last-call')
+	const lastCalls = [
+		['exported', 'P7 exported.'],
+		['moved', 'P7 moved.'],
+		['removed', 'the copy of P7 removed, as the settings exclude the document.'],
+		['reassigned', 'the copy of P7 removed, as the document goes to another user now.'],
+		['tagged', 'the tags of P7 changed.'],
+		['unchanged', 'the copy of P7 was current already.'],
+		['excluded', 'the settings exclude P7, such as a document in the inbox of Paperless.'],
+		['missing', 'Paperless shows no active document P7. A scheduled run handles a document in the trash or deleted.'],
+		['queued', 'P7 waits for the next background jobs.'],
+		['off', 'nothing changed for P7, as scheduled synchronization or the export is off.'],
+		['failed', 'P7 failed: Synthetic failure.'],
+	]
+	statusChanges = {}
+	for (const [result, words] of lastCalls) {
+		webhookChanges = { configured: true, lastCall: { at: inSeconds, document: 7, result, message: result === 'failed' ? 'Synthetic failure.' : '' } }
+		await refreshed(`A last call that ${result} the document`)
+		const text = await lastCall.textContent()
+		expect(await lastCall.isVisible() && text.startsWith('Last call, ') && text.endsWith(`: ${words}`), `A last call that ${result} the document must say so: ${text}`)
+	}
+	// A result of a newer version of the app, which this page doesn't know, shows no line.
+	webhookChanges = { configured: true, lastCall: { at: inSeconds, document: 7, result: 'renamed', message: '' } }
+	await refreshed('A last call of an unknown result')
+	expect(await lastCall.isHidden() && (await lastCall.textContent()) === '', `A last call of an unknown result shows nothing: ${await lastCall.textContent()}`)
+	webhookChanges = { configured: false, lastCall: null }
+	await refreshed('A webhook without a secret')
+	expect(
+		(await page.locator('#paperless-sync-webhook-state').textContent()) === 'The webhook is off: it refuses every call until you create its secret.'
+			&& (await page.locator('#paperless-sync-webhook-create').textContent()) === 'Create secret'
+			&& await page.locator('#paperless-sync-webhook-remove').isHidden(),
+		'A webhook without a secret says that it is off, offers to create one and nothing to turn off.',
+	)
+	webhookChanges = {}
+	console.log('Settings: the last call of the webhook says what came of it for each result, shows nothing for an unknown one, and a webhook without a secret says that it is off.')
+
+	// The report of a dry-run with the entries that no other check shows, and one whose dry-run
+	// stopped before its end and changed nothing.
+	const reportEntries = [
+		[{ type: 'remove-excluded', document: 11, path: 'Documents/Paperless/Archive/Excluded [P11].pdf' }, 'REMOVE EXCLUDED P11: Documents/Paperless/Archive/Excluded [P11].pdf'],
+		[{ type: 'remove-reassigned', document: 12, path: 'Documents/Paperless/Archive/Reassigned [P12].pdf', user: DELEGATE }, 'REMOVE REASSIGNED P12: Documents/Paperless/Archive/Reassigned [P12].pdf'],
+		[{ type: 'scan-incomplete', values: { list: 'documents', received: 40, listed: 41 } }, 'SCAN INCOMPLETE: documents (40 of 41 received)'],
+		[{ type: 'scan-incomplete', values: { list: 'trashed documents', received: 2, listed: 3 } }, 'SCAN INCOMPLETE: trashed documents (2 of 3 received)'],
+		[{ type: 'trash-empty', values: { missing: 2, scans: 3, deletes: 1 } }, 'TRASH EMPTY: documents of the archive are gone from Paperless (2)'],
+		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Letter.pdf' }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Letter.pdf'],
+		[{ type: 'import-error', path: 'Documents/Paperless/Inbox/Broken.pdf', target: 'Documents/Paperless/Inbox/Error/Broken.pdf' }, 'IMPORT ERROR: Documents/Paperless/Inbox/Broken.pdf'],
+		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Twice.pdf' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Twice.pdf'],
+		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
+		[{ type: 'tags', document: 9, path: 'Documents/Paperless/Archive/P9.pdf', values: { added: 'Taxes', removed: 'Rent' } }, 'TAGS P9: +Taxes -Rent'],
+	]
+	statusChanges = {
+		report: {
+			dryRun: true,
+			unsavedSettings: false,
+			completedAt: inSeconds,
+			actions: reportEntries.map(([, line]) => line),
+			entries: reportEntries.map(([entry]) => entry),
+			omittedActions: 0,
+		},
+	}
+	await refreshed('A report with every kind of entry')
+	const entryTexts = await page.locator('#paperless-sync-report-entries').evaluate((list) => Array.from(list.querySelectorAll('.paperless-sync-entry-text'), (text) => text.textContent))
+	const expectedTexts = [
+		'The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.',
+		'This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.',
+		'The list of documents of Paperless came back incomplete or changed while the run read it (40 of 41 received), so no document counts as missing in this run.',
+		'The trash of Paperless came back incomplete or changed while the run read it (2 of 3 received), so no document counts as missing in this run.',
+		'2 documents of the archive are gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after 3 missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership.',
+		'Paperless imported it.',
+		'Paperless could not import it, so it moves to the error folder: ',
+		'Paperless refused it, so it stays in the inbox until it changes: ',
+		'Tags: Invoices, Taxes',
+		'Tags in Nextcloud added: Taxes · Tags in Nextcloud removed: Rent',
+	]
+	const missingTexts = expectedTexts.filter((text) => !entryTexts.includes(text))
+	expect(missingTexts.length === 0 && entryTexts.length === expectedTexts.length, `The report must word each entry: missing ${JSON.stringify(missingTexts)} in ${JSON.stringify(entryTexts)}`)
+	const entryUsers = await page.locator('#paperless-sync-report-entries .paperless-sync-entry-user').allTextContents()
+	expect(JSON.stringify(entryUsers) === JSON.stringify([DELEGATE]), `An entry of per-user ownership names its user: ${JSON.stringify(entryUsers)}`)
+	statusChanges = { report: { dryRun: true, actions: [], entries: [] } }
+	await refreshed('A dry-run that stopped before its end')
+	const stopped = await page.locator('#paperless-sync-report').evaluate((report) => [
+		report.querySelector('#paperless-sync-report-title').textContent,
+		report.querySelector('#paperless-sync-report-meta').textContent,
+		report.querySelector('#paperless-sync-report-entries').textContent,
+	])
+	expect(
+		JSON.stringify(stopped) === JSON.stringify(['Dry-run — nothing was changed', 'Dry-run, stopped before its end', 'No file changes were required.']),
+		`A dry-run that stopped before its end and changed nothing must say so: ${JSON.stringify(stopped)}`,
+	)
+	statusChanges = {}
+	await page.unroute(`**${SETTINGS}/webhook`)
+	await page.unroute(`**${STATUS}`)
+	await refreshed('The answers of the server again')
+	expect((await page.locator('#paperless-sync-webhook-create').textContent()) === 'Create a new secret', 'Without the route, the page shows the webhook as the server keeps it.')
+	console.log('Settings: the report words every kind of entry, also without a reason or a document, and a dry-run that stopped before its end and changed nothing.')
+
 	// Disconnect deletes the token and turns off the schedule, and the form shows what
 	// stays, as a reload of the page shows it too.
 	let question = ''
@@ -1177,3 +1374,4 @@ try {
 } finally {
 	await browser.close()
 }
+console.log(`Settings: every check passes, after ${Math.round((Date.now() - started) / 1000)} s.`)
