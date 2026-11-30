@@ -96,8 +96,11 @@ final class SyncService {
 			if (!$dryRun) {
 				$this->configService->keepDefaultNames();
 				$this->storage->prepare($config);
-				// The notes of the uploads that no record counts any more end, in either ownership.
-				UploadNotes::end($this->state, $this->now());
+				// The notes of the uploads that no record counts any more end here in single ownership;
+				// per-user ownership ends them after the export that held what they catch (syncUsers()).
+				if (!$config->perUser()) {
+					UploadNotes::end($this->state, $this->now());
+				}
 			}
 			if ($separate) {
 				$this->syncUsers($paperless, $config, $report, $author);
@@ -484,6 +487,13 @@ final class SyncService {
 						$this->exportArchives($paperless, $config, $report, $read, $owners, $archives, $reports, $held, $waitingDocuments, $document === null);
 						if ($document === null && !$report->dryRun) {
 							$this->keepTagArchives($config, $tagged);
+							// In per-user ownership, the notes end only after a scheduled run that held
+							// with a row every document of the account that they catch: one whose lists
+							// are complete, while no upload holds the documents of the account, and
+							// that listed none without its owner whose name a note may give.
+							if ($waitingDocuments !== null && $held === null && $read['complete'] && $waitingDocuments->sure()) {
+								UploadNotes::end($this->state, $this->now());
+							}
 						}
 					}
 				} elseif ($settlement !== null) {
@@ -537,7 +547,7 @@ final class SyncService {
 		// The account of the app is the held owner while an upload waits; otherwise the run asks for
 		// it only while a note or a row may hold one of its documents.
 		$account = $held ?? ($waiting?->catches() === true ? $waiting->account($paperless) : null);
-		$waits = $waiting !== null && $account !== null ? $waiting->hold($read['documents'], $account, $held, $scheduled, $read['complete'], $report, $reports) : [];
+		$waits = $waiting !== null && $account !== null ? $waiting->hold($read['documents'], $read['trash'], $account, $held, $scheduled, $read['complete'], $report, $reports) : [];
 		foreach ($read['documents'] as $document) {
 			$documentId = is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
 			// A document without a valid ID fails the export of the target user, as in single ownership.

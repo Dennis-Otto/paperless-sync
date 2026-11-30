@@ -2259,6 +2259,225 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertSame([[], [], []], [$this->exportsOf([77], $report), $this->errorsOf($report, 'alice'), $this->heldDocuments()]);
 	}
 
+	/**
+	 * Without the ID of the account, the export waits, also once alice's upload is more than 30
+	 * days old: her note stays. Once Paperless names the account, the run holds her parts with
+	 * rows, and only then ends the note.
+	 */
+	public function testWithoutTheIdOfTheAccountThePartsOfASplitUploadWaitAlsoAfter30Days(): void {
+		$this->paperless->accountId = null;
+		$this->aliceSplitsHerScan();
+
+		$reports = $this->runs([300, 31 * 86400]);
+
+		foreach ($reports as $report) {
+			self::assertContains(self::ACCOUNT_UNKNOWN, $report->errorMessages);
+		}
+		self::assertSame([[], 1], [$this->heldDocuments(), count($this->state->notes)]);
+		$this->paperless->accountId = self::ACCOUNT;
+
+		$this->assertTheyWait([77, 78], [...$reports, ...$this->runs([300, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * While bob's upload waits, the hold of the uploads holds every document of the account and
+	 * writes no row, also past the 30 days of alice's note, which stays: the first run after bob's
+	 * record has ended holds her parts with rows, and only then ends the note.
+	 */
+	public function testANoteOutlastsAnUploadThatHoldsTheDocumentsOfTheAccount(): void {
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/letter.pdf'] = '%PDF-bob';
+		$this->aliceSplitsHerScan();
+		self::assertSame(['scan.pdf', 'letter.pdf'], $this->paperless->uploadAttempts);
+		$this->paperless->tasks['task-2'] = ['status' => 'STARTED', 'message' => ''];
+
+		$reports = $this->runs([300, 86400, 10 * 86400, 10 * 86400, 9 * 86400 - 600]);
+
+		self::assertSame([[], ['alice', 'bob']], [$this->heldDocuments(), array_column($this->state->notes, 'user_id')]);
+
+		$this->assertTheyWait([77, 78], [...$reports, ...$this->runs([900, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * A send of bob that waits for its answer holds every document of the account, also 31 days
+	 * after alice's upload, without a record that keeps her note: the note stays while the send
+	 * waits, and the first run after it holds her parts with rows.
+	 */
+	public function testANoteOutlastsASendThatHoldsTheDocumentsOfTheAccount(): void {
+		$this->aliceSplitsHerScan();
+		$this->state->saveSend('bob', 5, ['path' => 'Scans/letter.pdf', 'status' => SendService::PENDING]);
+
+		$reports = $this->runs([31 * 86400]);
+
+		self::assertSame([[], 1], [$this->heldDocuments(), count($this->state->notes)]);
+		$this->state->sends = [];
+
+		$this->assertTheyWait([77, 78], [...$reports, ...$this->runs([300, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * While the export is off, no run holds a document with a row, so alice's note stays, also
+	 * 90 days after her upload; the first run with the export holds her parts with rows.
+	 */
+	public function testANoteStaysWhileTheExportIsOff(): void {
+		$this->configService->save(['export_enabled' => false, 'ownership' => SyncConfig::PER_USER] + self::validSettings(), 'test-token');
+		$this->aliceSplitsHerScan();
+
+		$this->runs([300, 30 * 86400, 30 * 86400, 30 * 86400]);
+
+		self::assertSame([[], 1], [$this->heldDocuments(), count($this->state->notes)]);
+		$this->configService->save(['ownership' => SyncConfig::PER_USER] + self::validSettings(), 'test-token');
+
+		$this->assertTheyWait([77, 78], $this->runs([300, 300]), 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * No run comes for 31 days after alice's upload, as while the cron of Nextcloud stops. The
+	 * run of the webhook and a dry-run end no note and write no row; the first scheduled run holds
+	 * her parts with rows, and only then ends the note.
+	 */
+	public function testThePartsOfASplitUploadWaitWhenNoRunCameWithinThe30Days(): void {
+		$this->configService->save(['enabled' => true] + self::validSettings() + ['ownership' => SyncConfig::PER_USER]);
+		$this->aliceSplitsHerScan();
+		$this->clock->advance(31 * 86400);
+		$this->paperless->documents = $this->documentsOfTheAccount([77, 78]);
+		$this->paperless->contents = [77 => '%PDF-content', 78 => '%PDF-content'];
+
+		$webhook = $this->service->syncDocument(77);
+		$dryRun = $this->service->run(true);
+
+		self::assertSame([[], [], [], 1], [$this->exportsOf([77, 78], $webhook), $this->exportsOf([77, 78], $dryRun), $this->heldDocuments(), count($this->state->notes)]);
+
+		$this->assertTheyWait([77, 78], $this->runs([0, 300]), 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * A run whose lists are incomplete may have left out a part, so it ends no note: alice's note
+	 * stays past its 30 days until a run with complete lists holds what it catches.
+	 */
+	public function testANoteOutlastsTheRunsWhoseListsAreIncomplete(): void {
+		$this->aliceSplitsHerScan();
+		$this->paperless->trashListed = 1;
+
+		$reports = $this->runs([31 * 86400]);
+
+		self::assertSame([[[77, 'alice'], [78, 'alice']], 1], [$this->heldDocuments(), count($this->state->notes)]);
+		$this->paperless->trashListed = null;
+
+		$this->assertTheyWait([77, 78], [...$reports, ...$this->runs([300, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+	}
+
+	/**
+	 * A waiting part that someone moves into the trash of Paperless keeps its row there, and names
+	 * itself in the notice; restored after the note of its upload has ended, it still waits. A part
+	 * that Paperless lists neither among its documents nor in its trash ends its row.
+	 */
+	public function testAWaitingPartKeepsItsRowInTheTrash(): void {
+		$this->aliceSplitsHerScan();
+		$reports = $this->runs([300]);
+		$this->paperless->trash = $this->documentsOfTheAccount([77]);
+		$this->clock->advance(86400);
+
+		$trashed = $this->sync($this->documentsOfTheAccount([78]));
+
+		self::assertSame([[[77, 'alice'], [78, 'alice']], 1], [$this->heldDocuments(), count($this->state->notes)]);
+		self::assertContains('[alice] ' . $this->waitingNotice('alice', 'P77, P78'), $trashed->actions);
+		$this->paperless->trash = [];
+
+		$this->assertTheyWait([77, 78], [...$reports, $trashed, ...$this->runs([30 * 86400, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+
+		$this->sync($this->documentsOfTheAccount([78]));
+
+		self::assertSame([[78, 'alice']], $this->heldDocuments());
+	}
+
+	/**
+	 * A part that is in the trash of Paperless from the first run after the split gets its row and
+	 * its line in that run, as the other part does: restored after the note has ended, it waits.
+	 */
+	public function testAPartInTheTrashGetsItsRowInTheFirstRun(): void {
+		$this->aliceSplitsHerScan();
+		$this->paperless->trash = $this->documentsOfTheAccount([77]);
+		$this->clock->advance(300);
+
+		$first = $this->sync($this->documentsOfTheAccount([78]));
+
+		self::assertSame([$this->waitingError(78, 'scan.pdf'), $this->waitingError(77, 'scan.pdf')], $this->errorsOf($first, 'alice'));
+		self::assertSame([[78, 'alice'], [77, 'alice']], $this->heldDocuments());
+		$later = [];
+		foreach ([10 * 86400, 10 * 86400, 11 * 86400] as $step) {
+			$this->clock->advance($step);
+			$later[] = $this->sync($this->documentsOfTheAccount([78]));
+		}
+		self::assertSame([], $this->state->notes);
+		$this->paperless->trash = [];
+
+		$this->assertTheyWait([78, 77], [$first, ...$later, ...$this->runs([86400])], 'scan.pdf');
+	}
+
+	/**
+	 * A run that lists a part without its owner field can't tell whether the account owns it, so
+	 * it writes no row for it and ends no note that may name it: alice's note stays past its 30
+	 * days until a run lists the owner and holds the parts with rows. A document without its owner
+	 * field whose name no note gives, or that a row holds already, keeps no note.
+	 */
+	public function testANoteOutlastsTheRunsThatListItsPartsWithoutTheirOwner(): void {
+		$this->aliceSplitsHerScan();
+		$withoutOwner = array_map(static function (array $document): array {
+			unset($document['owner']);
+
+			return $document;
+		}, [...$this->documentsOfTheAccount([77, 78]), ...$this->documentsOfTheAccount([79], 'letter.pdf')]);
+
+		$reports = $this->runs([300, 10 * 86400, 10 * 86400, 11 * 86400], $withoutOwner);
+
+		self::assertSame([[], 1], [$this->heldDocuments(), count($this->state->notes)]);
+
+		$this->assertTheyWait([77, 78], [...$reports, ...$this->runs([900, 300])], 'scan.pdf');
+		self::assertSame([[[77, 'alice'], [78, 'alice']], []], [$this->heldDocuments(), $this->state->notes]);
+		$this->state->addUploadNote('alice', 'scan.pdf', TestClock::START);
+
+		$this->sync([$withoutOwner[0], $withoutOwner[2], $this->document(78, self::ACCOUNT)]);
+
+		self::assertSame([], $this->state->notes);
+	}
+
+	/**
+	 * Alice's scan goes up from her inbox, with a note, and Paperless splits it by its barcodes
+	 * into the parts 77 and 78, which keep the account as their owner.
+	 */
+	private function aliceSplitsHerScan(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
+		$this->sync([]);
+		$this->splitIntoParts('task-1', 'scan', 2);
+		$this->paperless->tasks['part-0'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->tasks['part-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 78];
+	}
+
+	/**
+	 * The scheduled runs after each of the $steps in seconds, which list $documents, by default
+	 * the parts 77 and 78 of alice's scan.
+	 *
+	 * @param list<int> $steps
+	 * @param list<array<string, mixed>>|null $documents
+	 * @return list<SyncReport>
+	 */
+	private function runs(array $steps, ?array $documents = null): array {
+		$reports = [];
+		foreach ($steps as $step) {
+			$this->clock->advance($step);
+			$reports[] = $this->sync($documents ?? $this->documentsOfTheAccount([77, 78]));
+		}
+
+		return $reports;
+	}
+
 	/** Single ownership catches nothing by a name and keeps no row: the parts of a split upload go to the target user, as ever. */
 	public function testSingleOwnershipHoldsNoDocumentByItsName(): void {
 		$this->configService->save(self::validSettings() + ['ownership' => SyncConfig::SINGLE], 'test-token');
