@@ -87,7 +87,6 @@ final class Run extends Base {
 	 * after it said what is wrong with the options.
 	 */
 	private function batchSize(InputInterface $input, OutputInterface $output): ?int {
-		/** @var string|null $value an option with a required value, without a default */
 		$value = $input->getOption('batch-size');
 		$unlimited = $input->getOption('unlimited') === true;
 		if ($value !== null && $unlimited) {

@@ -192,6 +192,17 @@ final class RunTest extends TestCase {
 		self::assertSame(1, $this->configService->get()->batchSize);
 	}
 
+	/** A batch size of 1, the smallest, is a valid option and still takes the place of the settings'. */
+	public function testBatchSizeOfOneIsTheSmallest(): void {
+		$this->configService->save(['batch_size' => 3] + self::validSettings(), 'secret-token');
+		$this->documents(3);
+
+		self::assertSame(Run::OK, $this->execute(['--dry-run' => true, '--batch-size' => '1', '--output' => 'json']));
+		self::assertSame(1, $this->report()['exported']);
+		self::assertSame('', $this->command->getErrorOutput());
+		self::assertSame(3, $this->configService->get()->batchSize);
+	}
+
 	/**
 	 * Scheduled runs may stay on during a long run without a limit: its signs of life keep them
 	 * from starting beside it, also after Nextcloud let its lock expire.
