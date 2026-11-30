@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.12](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.11...v1.10.12) (2026-11-30)
+
+
+### Bug fixes
+
+* **inbox:** in per-user ownership, the parts of a split upload wait for their owner ([#622](https://github.com/Dennis-Otto/paperless-sync/issues/622)) ([602e411](https://github.com/Dennis-Otto/paperless-sync/commit/602e41154d158d04cd7d25d4381364780c84548e))
+
 ## [1.10.11](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.10...v1.10.11) (2026-11-29)
 
 ### Bug fixes
