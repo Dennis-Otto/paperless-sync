@@ -215,7 +215,7 @@ final class ImportExecutor {
 			if ($recorded) {
 				$newRecord = UploadRecords::begin($this->state, $this->config->targetUser, UploadRecords::INBOX, $path, $content, $this->knownContent->found, $this->now()) ? $content->sha256 : null;
 			}
-			// The note comes first as well: no task of this upload counts as the part of another one.
+			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
 			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids']);
 			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
@@ -399,7 +399,7 @@ final class ImportExecutor {
 			} elseif (!$this->dryRun) {
 				$this->state->saveImport($this->config->targetUser, $path, ['etag' => $action->etag, 'status' => 'success', 'last_error' => null]);
 			}
-			// The record of an upload that Paperless split reports it with its parts, as UploadSettlement settles it.
+			// The record of an upload that Paperless split reports the split, as UploadSettlement settles it.
 			if (!$action->split || UploadRecords::owner($this->scope, $this->paperless) === null) {
 				$this->report->uploadSucceeded($path, $action->document);
 			}
@@ -421,8 +421,8 @@ final class ImportExecutor {
 	 * asks again; a refusal that repeats for good, or one that lasts as long as a task may take,
 	 * ends the import as imported, as the document is in Paperless, with its owner as Paperless has
 	 * it, which the report names as an error of this run alone (#439). The parts of an upload that
-	 * Paperless split by its barcodes get their owners from the record of the upload, which
-	 * UploadSettlement settles.
+	 * Paperless split by its barcodes get no owner from the app: they stay with the account of the
+	 * app until someone in Paperless gives them their owner, as WaitingDocuments explains.
 	 */
 	private function giveOwner(ImportSucceeded $action): void {
 		$path = $action->context->path;

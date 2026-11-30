@@ -20,6 +20,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	private const SEND_TABLE = 'paperless_sync_send';
 	private const UPLOAD_TABLE = 'paperless_sync_upload';
 	private const NOTE_TABLE = 'paperless_sync_upload_note';
+	private const HELD_TABLE = 'paperless_sync_held';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -337,6 +338,35 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		$query->delete(self::NOTE_TABLE)
 			->where($query->expr()->lte('created_at', $query->createNamedParameter($time, IQueryBuilder::PARAM_INT)));
 		$query->executeStatement();
+	}
+
+	/** @psalm-suppress MixedReturnTypeCoercion */
+	public function allHeldDocuments(): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('*')
+			->from(self::HELD_TABLE)
+			->orderBy('id');
+		$result = $query->executeQuery();
+		$rows = [];
+		while (($row = $result->fetchAssociative()) !== false) {
+			$rows[] = $this->normalizeRow($row);
+		}
+		$result->closeCursor();
+
+		return $rows;
+	}
+
+	public function holdDocument(int $documentId, string $userId, int $createdAt): void {
+		foreach ($this->allHeldDocuments() as $row) {
+			if ($row['document_id'] === $documentId && $row['user_id'] === $userId) {
+				return;
+			}
+		}
+		$this->insert(self::HELD_TABLE, ['document_id' => $documentId, 'user_id' => $userId, 'created_at' => $createdAt]);
+	}
+
+	public function releaseDocument(int $documentId): void {
+		$this->delete(self::HELD_TABLE, ['document_id' => $documentId]);
 	}
 
 	public function deleteOwner(string $userId): int {

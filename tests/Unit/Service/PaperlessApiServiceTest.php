@@ -3387,8 +3387,6 @@ final class PaperlessApiServiceTest extends TestCase {
 			['taskId' => $ids['split scan_document_0.pdf'], 'fileName' => 'split scan_document_0.pdf', 'part' => 0],
 			['taskId' => $ids['split scan_document_1.pdf'], 'fileName' => 'split scan_document_1.pdf', 'part' => 1],
 		], $found->parts);
-		self::assertSame('split scan.pdf', $found->names[$upload], 'The list names the file of the upload as Paperless cleaned it.');
-		self::assertSame('split scan.pdf', $found->fileName, 'The name of the upload, which the original name of each part gives.');
 		self::assertSame(self::recordedQuery($line, 'task-upload-split'), self::sentQuery($this->requests[1]));
 		self::assertSame(self::recordedQuery($line, 'task-upload-split-parts'), self::sentQuery($this->requests[2]), 'The contract tests ask Paperless as the app does.');
 	}
@@ -3424,44 +3422,8 @@ final class PaperlessApiServiceTest extends TestCase {
 			['taskId' => 'part-0', 'fileName' => 'a.b (1)_document_0.pdf', 'part' => 0],
 			['taskId' => 'part-1', 'fileName' => 'a.b (1)_document_1.pdf', 'part' => 1],
 		], $split->parts);
-		self::assertSame((new \DateTimeImmutable('2026-01-01T08:05:00Z'))->getTimestamp(), $split->done, 'The end of the task of the upload counts with its offset.');
-		self::assertSame(['part-1', 'part-0', 'upload', 'earlier', 'later', 'other-owner', 'no-owner', 'no-time', 'bad-time', 'another-name', 'suffix', 'no-number', 'upper'], array_keys($split->names), 'The list names the file of every task with an ID and a name.');
-		self::assertSame('aXb (1)_document_2.pdf', $split->names['another-name']);
-		self::assertSame('a.b (1).pdf', $split->fileName, 'The name of the upload is that of its own task.');
 		self::assertSame(['task_id' => 'upload', 'page_size' => '10'], self::sentQuery($this->requests[0]));
 		self::assertSame(['task_name' => 'consume_file'], self::sentQuery($this->requests[1]));
-	}
-
-	/**
-	 * The list names when Paperless created and ended the task of the split upload, and every
-	 * task of the owner of that task, each with its offset, and null for a time that it doesn't
-	 * name or can't be read; the tasks of another owner, or of none, have no times, as no upload
-	 * of the app is theirs.
-	 */
-	public function testTheListNamesTheTimesOfTheTasksOfTheOwnerOfTheUpload(): void {
-		$this->responses[] = [200, [self::task('upload', 'scan.pdf', 3, '2026-01-01T10:00:00.000000+02:00', '2026-01-01T10:05:00.000000+02:00')]];
-		$this->responses[] = [200, [
-			self::task('upload', 'scan.pdf', 3, '2026-01-01T10:00:00.000000+02:00', '2026-01-01T10:05:00.000000+02:00'),
-			self::task('ended', 'scan.pdf', 3, '2026-01-01T07:59:00Z', '2026-01-01T08:02:00Z'),
-			self::task('running', 'scan.pdf', 3, '2026-01-01T08:01:00Z', null),
-			self::task('bad-time', 'scan.pdf', 3, 'not a time', 'not a time'),
-			self::task('no-name', null, 3, '2026-01-01T08:01:00Z'),
-			self::task('other-owner', 'scan.pdf', 4, '2026-01-01T08:01:00Z'),
-			self::task('no-owner', 'scan.pdf', null, '2026-01-01T08:01:00Z'),
-			self::task('', 'scan.pdf', 3, '2026-01-01T08:01:00Z'),
-		]];
-
-		$split = $this->service->splitParts('upload');
-
-		$at = static fn (string $time): int => (new \DateTimeImmutable($time))->getTimestamp();
-		self::assertSame([$at('2026-01-01T08:00:00Z'), $at('2026-01-01T08:05:00Z')], [$split->created, $split->done]);
-		self::assertSame([
-			'upload' => [$at('2026-01-01T08:00:00Z'), $at('2026-01-01T08:05:00Z')],
-			'ended' => [$at('2026-01-01T07:59:00Z'), $at('2026-01-01T08:02:00Z')],
-			'running' => [$at('2026-01-01T08:01:00Z'), null],
-			'bad-time' => [null, null],
-			'no-name' => [$at('2026-01-01T08:01:00Z'), $at('2026-01-01T09:00:00Z')],
-		], $split->times);
 	}
 
 	/**

@@ -464,9 +464,12 @@ final class SyncService {
 			// so that a document that an upload created reaches its user in the same run; the run of
 			// one document leaves that to them.
 			$settlement = $config->perUser() && $document === null ? new UploadSettlement($paperless, $this->state, $owners, $this->logger, $this->now(), $report->dryRun) : null;
+			// The documents of the account that a user's upload may have made wait for their owner, in
+			// every run of per-user ownership.
+			$waitingDocuments = $config->perUser() ? new WaitingDocuments($this->state, $owners, $this->now()) : null;
 			if ($config->exportEnabled) {
 				// The run of one document holds the documents of the account while any upload may have created one.
-				$held = $this->heldOwner($paperless, $config, $owners, $document !== null);
+				$held = $this->heldOwner($paperless, $config, $owners, $waitingDocuments, $document !== null);
 				if ($held !== false) {
 					// The archives that the tags fill are kept before a copy moves, also by a run of one
 					// document or one that fails later, so that a later run reaches them once their line is gone.
@@ -475,10 +478,10 @@ final class SyncService {
 					}
 					$read = $this->readForExport($paperless, $config, $report, $document, $users);
 					if ($settlement !== null) {
-						$held = $settlement->settle($report, $reports, $read['documents']) ? $paperless->accountId() ?? false : $this->heldOwner($paperless, $config, $owners);
+						$held = $settlement->settle($report, $reports, $read['documents']) ? $paperless->accountId() ?? false : $this->heldOwner($paperless, $config, $owners, $waitingDocuments);
 					}
 					if ($held !== false) {
-						$this->exportArchives($paperless, $config, $report, $read, $owners, $archives, $reports, $held);
+						$this->exportArchives($paperless, $config, $report, $read, $owners, $archives, $reports, $held, $waitingDocuments, $document === null);
 						if ($document === null && !$report->dryRun) {
 							$this->keepTagArchives($config, $tagged);
 						}
@@ -488,7 +491,7 @@ final class SyncService {
 					$settlement->settle($report, $reports);
 				}
 				if ($held === false) {
-					$report->error(new RunError('Paperless did not name its account, which per-user ownership needs while an upload waits for its owner, so the export waits until it has it: in Paperless, under Users & Groups, give the account the permission View for UI Settings.'));
+					$report->error(new RunError('Paperless did not name its account, which per-user ownership needs while an upload or a document of the account waits for its owner, so the export waits until it has it: in Paperless, under Users & Groups, give the account the permission View for UI Settings.'));
 				}
 			} elseif ($settlement !== null) {
 				$settlement->settle($report, $reports);
@@ -509,15 +512,17 @@ final class SyncService {
 	 * the user gets, and the others, of which those that another archive takes leave it.
 	 *
 	 * The documents of the user of Paperless $held, the account of the app while an upload waits
-	 * for its owner, stay where their copies are, as WaitingUploads explains. Those whose permissions
-	 * the run can't read go to their owner and stay in every archive that has them, and the report
-	 * says how many there are.
+	 * for its owner, stay where their copies are, as WaitingUploads explains, and so do the
+	 * documents of the account that $waiting holds, as WaitingDocuments explains, before the tags
+	 * could give them to a user. Those whose permissions the run can't read go to their owner and
+	 * stay in every archive that has them, and the report says how many there are.
 	 *
 	 * @param ExportRead $read
 	 * @param array<array-key, SyncConfig> $archives the archives that the run reaches, by the IDs of their users, which PHP turns into numbers when they are digits
 	 * @param array<array-key, SyncReport> $reports
+	 * @param bool $scheduled whether it is a scheduled run, which reads every document, or the run of one document
 	 */
-	private function exportArchives(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, array $read, Owners $owners, array $archives, array $reports, ?int $held): void {
+	private function exportArchives(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, array $read, Owners $owners, array $archives, array $reports, ?int $held, ?WaitingDocuments $waiting, bool $scheduled): void {
 		// A user whose line names a tag that Paperless doesn't have keeps the copies that they have,
 		// as an archive that Nextcloud can't reach does, rather than lose those of a renamed tag.
 		foreach ($read['unknownTags'] as $user => $names) {
@@ -529,12 +534,17 @@ final class SyncService {
 		$mine = array_fill_keys(array_keys($archives), []);
 		$reached = array_keys($archives);
 		$unknown = 0;
+		// The account of the app is the held owner while an upload waits; otherwise the run asks for
+		// it only while a note or a row may hold one of its documents.
+		$account = $held ?? ($waiting?->catches() === true ? $waiting->account($paperless) : null);
+		$waits = $waiting !== null && $account !== null ? $waiting->hold($read['documents'], $account, $held, $scheduled, $read['complete'], $report, $reports) : [];
 		foreach ($read['documents'] as $document) {
 			$documentId = is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
 			// A document without a valid ID fails the export of the target user, as in single ownership.
 			// Without a held owner ($held null), no owner equals it.
 			$route = match (true) {
 				$documentId <= 0 => ['users' => [$config->targetUser], 'known' => true],
+				isset($waits[$documentId]) => ['users' => [], 'known' => false],
 				is_numeric($document['owner'] ?? null) && (int)$document['owner'] === $held => ['users' => [], 'known' => false],
 				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $config->targetUser, $document, $read['tagNames']),
 			};
@@ -577,11 +587,14 @@ final class SyncService {
 	 * The user of Paperless whose documents the export of a run of per-user ownership holds, while
 	 * an upload of the inbox or of Send to Paperless waits for its owner, as WaitingUploads explains:
 	 * their copies stay where they are. Null holds nothing; false holds every document, when
-	 * Paperless doesn't name its account. $watched holds them also for a record that only the look
-	 * of the scheduled runs follows.
+	 * Paperless doesn't name its account, also while a note or a row of $waiting may hold a
+	 * document of the account (WaitingDocuments), which the run can't tell without it. $watched holds
+	 * them also for a record that only the look of the scheduled runs follows.
 	 */
-	private function heldOwner(PaperlessClientInterface $paperless, SyncConfig $config, Owners $owners, bool $watched = false): int|false|null {
-		return WaitingUploads::held(WaitingUploads::owners($this->state, $config, $owners, $this->now(), $watched), $paperless);
+	private function heldOwner(PaperlessClientInterface $paperless, SyncConfig $config, Owners $owners, ?WaitingDocuments $waiting, bool $watched = false): int|false|null {
+		$held = WaitingUploads::held(WaitingUploads::owners($this->state, $config, $owners, $this->now(), $watched), $paperless);
+
+		return $held === null && $waiting?->catches() === true && $waiting->account($paperless) === null ? false : $held;
 	}
 
 	/**

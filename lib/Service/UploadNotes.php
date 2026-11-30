@@ -10,49 +10,22 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Service;
 
 /**
- * The notes of the uploads of the app. Paperless names the parts of an upload that it split by
- * its barcodes by their name and their time alone: tasks of the account named
- * <stem>_document_<n>.pdf that it created while the task of the upload ran. A task of another
- * upload of the account with such a name would pass as a part, so the app keeps a note of every
- * upload that it makes, in single ownership too, also of a user who gets no record, as the target
- * user, a user without a user of Paperless and the user of the account: the user of Nextcloud,
- * the name of the file as cleaned() keeps it, the time right before the upload, and its task once
- * Paperless names it. A note without a task is an upload whose answer never came, or one whose
- * answer the app has not saved yet.
+ * The notes of the uploads of the app. The app keeps a note of every upload that it makes, in
+ * single ownership too, also of a user who gets no record, as the target user, a user without a
+ * user of Paperless and the user of the account: the user of Nextcloud, the name of the file as
+ * cleaned() keeps it, the time right before the upload, and its task once Paperless names it. A
+ * note without a task is an upload whose answer never came, or one whose answer the app has not
+ * saved yet.
  *
- * UploadSettlement takes no task of a note as a part, and counts the parts of a noted upload that
- * Paperless split as that upload's own when Paperless gave the file of its task the stem of the
- * parts: it reads that name from Paperless's list of tasks, never from the note. When such a task
- * ended otherwise than with a split or a document, or Paperless no longer lists it, every part
- * counts as that upload's, as Paperless may have queued parts before the task failed. Paperless
- * cleans a name further than the app can for sure, so a note without a task compares its name on
- * the safe side, and leaves the parts of a split upload of its time untold when its file may have
- * become one of them (mayName()), or when Paperless may have given its file the stem of the parts
- * (mayStem()) and split it: then its task counts as a noted one when Paperless lists a task that
- * may be it, and otherwise every part counts as its upload's. A task of the account with the stem
- * of the parts that no note names counts by its own times as well, so a note that ended, or went
- * with its deleted user, takes nothing from a split whose task Paperless still lists. A note holds
- * no document of the account: the holds stay with the records of UploadRecords, and a record that
- * held its parts once keeps them held until it ends. Each note ends UploadRecords::FOLLOW after its
- * upload, and not before the records that started within that time have ended (end()).
- *
- * A single file of the account named like a part, which no note names, as an upload of another
- * client or of a user whom Nextcloud deleted with their notes, gets no owner from the split all
- * the same: its document keeps its own original name, which UploadSettlement compares with the
- * name of the split upload (fileName()).
+ * In per-user ownership, a note of a user whose user of Paperless isn't the account catches the
+ * documents of the account whose original name may be the name of its file, as Paperless gives
+ * the document of an upload, and of each part of an upload that it split by its barcodes, the
+ * original name of the uploaded file: such a document waits until someone in Paperless gives it
+ * its owner, as WaitingDocuments explains. Paperless cleans a name further than the app can for sure,
+ * so the comparison is on the safe side (mayName()). Each note ends UploadRecords::FOLLOW after
+ * its upload, and not before the records that started within that time have ended (end()).
  */
 final class UploadNotes {
-	/**
-	 * The words that Windows reserves for a name, in capitals, as pathvalidate 3.3.1 of
-	 * Paperless-ngx 2.x and 3.x lists them for every platform; its colon of macOS is left out, as no
-	 * name keeps a colon (cleaned()).
-	 */
-	private const RESERVED = [
-		'CON', 'PRN', 'AUX', 'CLOCK$', 'NUL',
-		'COM0', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', "COM\u{00B9}", "COM\u{00B2}", "COM\u{00B3}",
-		'LPT0', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9', "LPT\u{00B9}", "LPT\u{00B2}", "LPT\u{00B3}",
-	];
-
 	/**
 	 * Saves the note of an upload of the user $user right before it, without a task, so that an
 	 * answer that never comes, and the moment between the task that Paperless creates and the
@@ -105,34 +78,9 @@ final class UploadNotes {
 	}
 
 	/**
-	 * The name of the file that Paperless writes for an upload whose document has $original as its
-	 * original name, which names the task of that upload: PostDocumentView of Paperless-ngx 2.x and
-	 * 3.x keeps the name that Django's parser gave the file, composed to NFC on 3.x, as the original
-	 * name of the document, and of the document of each part once it splits the upload by its
-	 * barcodes, and names its file, and so its task, with pathvalidate.sanitize_filename() of that
-	 * name: without the characters of cleaned(), cut to 255 bytes of UTF-8, and then with "_" after
-	 * every occurrence of its text before the first dot when that text is a word that Windows
-	 * reserves, or else without spaces at its ends and dots at its end, unless it is a dot or two.
-	 * tests/e2e/contract.py checks both names of the parts and of a single file on both lines.
-	 */
-	public static function fileName(string $original): string {
-		$name = mb_strcut((string)preg_replace('/[\x00-\x1f\x7f\/\\\\:*?"<>|]/', '', $original), 0, 255, 'UTF-8');
-		$root = in_array($name, ['.', '..'], true) || str_starts_with($name, '...') ? $name : (preg_match('/^[^.]+/', $name, $match) === 1 ? $match[0] : '');
-		if (in_array(mb_strtoupper($root, 'UTF-8'), self::RESERVED, true)) {
-			return str_replace($root, $root . '_', $name);
-		}
-		if (in_array($name, ['.', '..'], true)) {
-			return $name;
-		}
-		$trimmed = trim($name, ' ');
-
-		return in_array($trimmed, ['.', '..'], true) ? $trimmed : rtrim($trimmed, ' .');
-	}
-
-	/**
 	 * Whether Paperless may have named the file of a note as $name, where $noted is the name that
-	 * the note keeps: on the safe side, as the note can't read Paperless's name of an upload whose
-	 * answer never came. Paperless-ngx 2.x and 3.x clean a name in these steps: Django's
+	 * the note keeps: on the safe side, as the note can't read the name that Paperless gave the
+	 * file, and a document that it may name waits for its owner (WaitingDocuments). Paperless-ngx 2.x and 3.x clean a name in these steps: Django's
 	 * MultiPartParser.sanitize_file_name() replaces HTML entities, also those without their
 	 * semicolon, such as "&not" in "&notes", keeps what follows the last slash or backslash, and
 	 * drops every character that Python doesn't count as printable, such as a no-break space, a
@@ -154,9 +102,9 @@ final class UploadNotes {
 	 * Paperless gets the name that the app sends, without quotation marks
 	 * (PaperlessApiService::postDocument()), so the cuts of a name at a quotation mark that
 	 * Django's parser of the header of the upload would make don't happen. What stays is the cut of
-	 * pathvalidate at 255 bytes, after HTML entities grew in Django: this comparison misses a name
-	 * that the cut makes the name of a part only when that name of a part is itself 254 or 255
-	 * bytes long.
+	 * pathvalidate at 255 bytes, which only the name of the file and the task has: WaitingDocuments
+	 * compares the original name of a document, which Paperless keeps whole, so no cut hides a
+	 * document from its note.
 	 *
 	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there
 	 */
@@ -204,27 +152,6 @@ final class UploadNotes {
 		}
 
 		return $ends;
-	}
-
-	/**
-	 * Whether Paperless may have given the file of a note the stem $stem, which it names the parts
-	 * of a split upload after, where $noted is the name that the note keeps: on the safe side, as
-	 * mayName() compares. The stem is the name that Paperless made of the file up to its last dot,
-	 * which is a dot of the noted name or an HTML entity of it that becomes one, unless Paperless
-	 * dropped every character after the dot; so the text of the noted name before each of its dots
-	 * and each of its entities counts, and so does the whole name, without a dot.
-	 *
-	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there
-	 */
-	public static function mayStem(string $noted, string $stem, ?bool $decompose = null): bool {
-		preg_match_all('/[.&]/', $noted, $matches, PREG_OFFSET_CAPTURE);
-		foreach ([...array_column($matches[0], 1), strlen($noted)] as $end) {
-			if (self::mayName(substr($noted, 0, $end), $stem, $decompose)) {
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	/**

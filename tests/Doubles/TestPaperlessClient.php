@@ -55,29 +55,6 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $tasks = [];
 	/** @var array<string, list<array{taskId: string, fileName: string, part: int}>> the tasks that Paperless lists for the parts of an upload that it split by its barcodes, by the task of the upload, as splitParts() picks them from its list of tasks */
 	public array $parts = [];
-	/**
-	 * @var array<string, string> the name of the file of each task as Paperless lists it, by the
-	 *                            task: an upload names its task by the name that the app sent,
-	 *                            which a test sets to the name that Paperless makes of it
-	 */
-	public array $taskFileNames = [];
-	/** @var array<string, int> the end of the task of an upload that Paperless split by its barcodes, as a Unix time, by the task; unknown without one */
-	public array $splitsDone = [];
-	/**
-	 * @var array<string, int> the start of the task of an upload that Paperless split by its
-	 *                         barcodes, as a Unix time, by the task: the start of TestClock when
-	 *                         only its end is set, and unknown without either
-	 */
-	public array $splitsCreated = [];
-	/**
-	 * @var array<string, array{int|null, int|null}> when Paperless created and ended a task of the
-	 *                                               account, as Unix times, by the task: every
-	 *                                               task of $taskFileNames is one of the account,
-	 *                                               with both times unknown unless set here
-	 */
-	public array $taskTimes = [];
-	/** @var list<string> the tasks of $taskFileNames of another owner than the account, which the list names without their times */
-	public array $tasksOfOtherOwners = [];
 	/** @var list<string> the tasks of the uploads whose parts a run looked for */
 	public array $partsAsked = [];
 	/** @var list<string> every task that a run asked for */
@@ -478,7 +455,6 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		$this->uploads[$filename] = is_string($content) ? $content : '';
 		$this->uploadTags[$filename] = $tags;
 		$taskId = 'task-' . count($this->uploads);
-		$this->taskFileNames[$taskId] ??= $filename;
 
 		return $taskId;
 	}
@@ -499,14 +475,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 			throw $failure;
 		}
 
-		return new SplitUpload(
-			$this->parts[$taskId] ?? [],
-			$this->taskFileNames,
-			$this->splitsDone[$taskId] ?? null,
-			$this->splitsCreated[$taskId] ?? (isset($this->splitsDone[$taskId]) ? TestClock::START : null),
-			array_diff_key($this->taskTimes + array_map(static fn (): array => [null, null], $this->taskFileNames), array_flip($this->tasksOfOtherOwners)),
-			$this->taskFileNames[$taskId] ?? '',
-		);
+		return new SplitUpload($this->parts[$taskId] ?? []);
 	}
 
 	/** The original of a document, when it has one of its own, or else its archived version. */

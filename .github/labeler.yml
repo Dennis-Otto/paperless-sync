@@ -98,6 +98,7 @@
           - lib/Service/UploadRecords.php
           - lib/Service/UploadSettlement.php
           - lib/Service/UploadNotes.php
+          - lib/Service/WaitingDocuments.php
           - tests/Unit/Service/InboxFileTypesTest.php
           - tests/Unit/Service/InboxTagsTest.php
           - tests/Unit/Service/UploadRecordsTest.php
@@ -120,6 +121,8 @@
           - tests/Unit/Migration/Version000230*
           - lib/Migration/Version000240Date20261130000000.php
           - tests/Unit/Migration/Version000240*
+          - lib/Migration/Version000250Date20261130120000.php
+          - tests/Unit/Migration/Version000250*
           - lib/Service/FileActions.php
           - lib/Service/SendService.php
           - lib/Controller/FileActionController.php

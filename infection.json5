@@ -33,8 +33,6 @@
         "\\$ruleId = \\(int\\)\\(\\$send\\['rule_id'\\] \\?\\? 0\\);",
         "\\$documentId = \\(int\\)\\(\\$entry\\['document_id'\\] \\?\\? 0\\);",
         "\\$attempts\\[\\$path\\] = \\(int\\)\\(\\$pending\\['attempts'\\] \\?\\? 0\\);",
-        "\\$from = \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\) - self::CLAIM_MARGIN;",
-        "\\$created = \\(int\\)\\(\\$note\\['created_at'\\] \\?\\? 0\\);",
         // A string of digits finds the same route as its number: PHP keeps the keys of the
         // routes as integers.
         "\\$id = is_int\\(\\$owner\\) \\|\\| \\(is_string\\(\\$owner\\) && ctype_digit\\(\\$owner\\)\\) \\? \\(int\\)\\$owner : 0;"
@@ -52,9 +50,6 @@
         "\\$path = \\(string\\)\\(\\$pending\\['path'\\] \\?\\? ''\\);",
         "\\$status = \\(string\\)\\(\\$pending\\['status'\\] \\?\\? ''\\);",
         "\\$taskId = \\(string\\)\\(\\$pending\\['task_id'\\] \\?\\? ''\\);",
-        // So is the name of the split upload of a record, which the records of the parts that a
-        // run follows take from it as a string.
-        "\\$name = \\(string\\)\\(\\$record\\['split_name'\\] \\?\\? ''\\);",
         // A route by the name or the table has its user of Nextcloud; only the others have none.
         "Owners::NAME, Owners::TABLE => ConnectionCheck::passed\\(.*",
         // The number of the line goes into the message as %s, which writes 2 and '2' alike.
@@ -90,16 +85,7 @@
         // has checked, and a scheduled run, without the document, needs no ID.
         "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
         // A document without a valid ID is the same with -1 as with 0: both are below 1.
-        "\\$documentId = is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
-        // The columns of a record of an upload are NOT NULL with a default as well, so the state
-        // always has its last attempt and its start.
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
-      ]
-    },
-    "Coalesce": {
-      "ignoreSourceCodeByRegex": [
-        // As for DecrementInteger: the state always has the start of a record.
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
+        "\\$documentId = is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;"
       ]
     },
     "GreaterThan": {
@@ -125,8 +111,7 @@
         "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
         // The run of one document reads that document alone, so each archive has one document
         // to change: a batch of two changes the same as a batch of one.
-        "\\$this->sync(Users|Exports)\\(\\$paperless, \\$config->withBatchSize\\(1\\), .*",
-        "return max\\(\\(int\\)\\(\\$record\\['last_attempt_at'\\] \\?\\? 0\\), \\(int\\)\\(\\$record\\['created_at'\\] \\?\\? 0\\)\\);"
+        "\\$this->sync(Users|Exports)\\(\\$paperless, \\$config->withBatchSize\\(1\\), .*"
       ]
     },
     "LogicalAnd": {
@@ -144,9 +129,7 @@
         "\\$matched\\[\\$key\\] = true;",
         // The owners whose uploads wait are the keys, which array_diff_key() compares alone.
         "\\$waiting\\[\\$owner\\] = true;",
-        "return array_diff_key\\(\\$waiting, \\[\\$account => true\\]\\) === \\[\\] \\? null : \\$account;",
-        // tied() counts the users who claim a part, the keys of its claims.
-        "\\$claims\\[\\$part\\['taskId'\\]\\]\\[\\$other\\] = true;"
+        "return array_diff_key\\(\\$waiting, \\[\\$account => true\\]\\) === \\[\\] \\? null : \\$account;"
       ]
     },
     "UnwrapArrayFilter": {
