@@ -157,6 +157,7 @@ final class CreateAccountTest extends TestCase {
 	/** @return iterable<string, array{array<string, string>, string}> the options and what the command says */
 	public static function missingTokens(): iterable {
 		yield 'no file' => [[], 'Name the file with the API token of a superuser of Paperless: --admin-token-file=FILE, or --admin-token-file=- for standard input.'];
+		yield 'an empty file name' => [['--admin-token-file' => ''], 'Name the file with the API token of a superuser of Paperless: --admin-token-file=FILE, or --admin-token-file=- for standard input.'];
 		yield 'a file that is missing' => [['--admin-token-file' => '/nowhere/token'], "The file /nowhere/token can't be read, or holds no token."];
 		yield 'an empty standard input' => [['--admin-token-file' => '-'], 'Standard input holds no token.'];
 		yield 'an unknown output format' => [['--output' => 'xml'], 'The output format must be plain, json or json_pretty.'];

@@ -58,7 +58,6 @@ abstract class Base extends Command {
 	 * @return 'plain'|'json'|'json_pretty'|null
 	 */
 	protected function outputFormat(InputInterface $input, OutputInterface $output): ?string {
-		/** @var string $format an option with a required value and a default */
 		$format = $input->getOption('output');
 		if ($format === 'plain' || $format === 'json' || $format === 'json_pretty') {
 			return $format;
