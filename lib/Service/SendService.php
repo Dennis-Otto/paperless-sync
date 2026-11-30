@@ -84,9 +84,13 @@ final class SendService {
 
 	/** One round over the sent files: the uploads that are due, and the tasks of the earlier ones. */
 	public function process(): void {
-		// The notes of the uploads that no record counts any more end here as well, as this job
-		// runs while scheduled synchronization is off, and it writes notes in either ownership.
-		UploadNotes::end($this->state, $this->timeFactory->getTime());
+		// The notes of the uploads that no record counts any more end here as well in single
+		// ownership, as this job runs while scheduled synchronization is off. In per-user ownership,
+		// a note ends only after a scheduled run that held what it catches (SyncService::syncUsers()),
+		// so while that synchronization is off, the notes stay.
+		if (!$this->configService->settings()->perUser()) {
+			UploadNotes::end($this->state, $this->timeFactory->getTime());
+		}
 		$sends = $this->state->allSends();
 		if ($sends === []) {
 			return;

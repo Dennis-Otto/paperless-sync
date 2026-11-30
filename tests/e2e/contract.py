@@ -920,6 +920,21 @@ def split(paperless, app, app_user):
     for document in documents:
         original = paperless.get(f"/api/documents/{document}/?fields=id,original_file_name")["original_file_name"]
         check(original == SPLIT, f"The document {document} of a part has the original name {original!r}, not that of its upload {SPLIT!r}.")
+    # A part in the trash keeps its owner and its original name in the trash that the account
+    # lists, by which the note of its upload catches it there, and keeps both once it comes back.
+    part = documents[0]
+    paperless.request("DELETE", f"/api/documents/{part}/", expect=204)
+    trashed = [item for item in app.results("/api/trash/?page=1&page_size=1000") if item.get("id") == part]
+    check(
+        len(trashed) == 1 and trashed[0].get("owner") == app_user["id"] and trashed[0].get("original_file_name") == SPLIT,
+        f"The account lists the part {part} in its trash as {trashed!r}.",
+    )
+    paperless.request("POST", "/api/trash/", {"action": "restore", "documents": [part]})
+    restored = app.get(f"/api/documents/{part}/?fields=id,owner,original_file_name")
+    check(
+        restored.get("owner") == app_user["id"] and restored.get("original_file_name") == SPLIT,
+        f"The part {part} came back from the trash as {restored!r}.",
+    )
     for document in documents:
         paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": documents})

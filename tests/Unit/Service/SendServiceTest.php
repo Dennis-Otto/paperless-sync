@@ -68,9 +68,9 @@ final class SendServiceTest extends TestCase {
 	}
 
 	/**
-	 * A round of sending ends the notes of the uploads that no record counts any more, as a
-	 * synchronization does, since sending runs while scheduled synchronization is off and notes
-	 * its uploads in either ownership: without a record, a note lives for UploadRecords::FOLLOW.
+	 * A round of sending in single ownership ends the notes of the uploads that no record counts
+	 * any more, as a synchronization does, since sending runs while scheduled synchronization is
+	 * off and notes its uploads: without a record, a note lives for UploadRecords::FOLLOW.
 	 */
 	public function testARoundOfSendingEndsTheNotesThatNoRecordCounts(): void {
 		$this->state->addUploadNote(self::SENDER, 'old.pdf', TestClock::START - UploadRecords::FOLLOW);
@@ -79,6 +79,19 @@ final class SendServiceTest extends TestCase {
 		$this->service->process();
 
 		self::assertSame(['recent.pdf'], array_column($this->state->allUploadNotes(), 'name'));
+	}
+
+	/**
+	 * A round of sending in per-user ownership ends no note: there, a note ends only after a
+	 * scheduled run that kept a row for every document of the account that it catches.
+	 */
+	public function testARoundOfSendingInPerUserOwnershipEndsNoNote(): void {
+		$this->configService->save(['send_group' => 'scanners', 'ownership' => 'per-user'] + self::validSettings());
+		$this->state->addUploadNote(self::SENDER, 'old.pdf', TestClock::START - 2 * UploadRecords::FOLLOW);
+
+		$this->service->process();
+
+		self::assertSame(['old.pdf'], array_column($this->state->allUploadNotes(), 'name'));
 	}
 
 	/** Without the token, the files wait until the app is connected again. */

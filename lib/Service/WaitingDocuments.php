@@ -30,8 +30,13 @@ use OCA\PaperlessSync\Model\SyncReport;
  * that first catches a document keeps a row for it and each user whose note names it, and the
  * report of each of them names it as an error. From then on the row holds the document, whatever
  * the notes say, and each run names the waiting documents of each user in one notice, until
- * Paperless names another owner for the document, also none, or a full run no longer lists it. To
- * send a waiting document to the target user, an admin removes its owner in Paperless.
+ * Paperless names another owner for the document, also none, or a full run lists it neither among
+ * its documents nor in its trash. To send a waiting document to the target user, an admin removes
+ * its owner in Paperless.
+ *
+ * A note holds a document only while the note exists, so in per-user ownership a note ends only
+ * after a scheduled run that held with a row every document of the account that it catches
+ * (UploadNotes::end()), in the documents and in the trash of Paperless alike.
  *
  * A document that the hold of WaitingUploads holds already, while an upload waits, gets no row and
  * no line. The run of one document, which the webhook starts, holds what the rows and the notes
@@ -48,6 +53,8 @@ final class WaitingDocuments {
 	/** Whether the run asked Paperless for its account already. */
 	private bool $asked = false;
 	private ?int $account = null;
+	/** Whether the run listed a document without its owner field whose name a note may give, and that no row holds. */
+	private bool $unsure = false;
 
 	public function __construct(
 		private SyncStateRepositoryInterface $state,
@@ -75,6 +82,15 @@ final class WaitingDocuments {
 		return $this->notes !== [] || $this->rows !== [];
 	}
 
+	/**
+	 * Whether the run may end the notes after hold() (UploadNotes::end()): unless it listed a
+	 * document without its owner field whose name a note may give, and that no row holds, as the run
+	 * can't tell whether the account owns it, and so held it with no row.
+	 */
+	public function sure(): bool {
+		return !$this->unsure;
+	}
+
 	/** The ID of the account of the app, which the run asks Paperless for once, or null when Paperless doesn't name it. */
 	public function account(PaperlessClientInterface $paperless): ?int {
 		if (!$this->asked) {
@@ -86,19 +102,27 @@ final class WaitingDocuments {
 	}
 
 	/**
-	 * The documents among $documents that wait, by their IDs: those of the account $account that a
-	 * row holds or a note catches. A scheduled run ($scheduled) writes a row for each document that a
-	 * note catches first, unless it is the dry-run or the hold of the uploads holds the documents of
-	 * $held already, and names it in the report of each user whose note names it; then each user's
-	 * waiting documents come in one notice of their report, or of $report for a user without one. A
-	 * row goes once Paperless names another owner for its document, and, when the lists of the
-	 * scheduled run are complete ($complete), once Paperless no longer lists it.
+	 * The documents among $documents and $trash that wait, by their IDs: those of the account
+	 * $account that a row holds or a note catches. A scheduled run ($scheduled) writes a row for each
+	 * document that a note catches first, unless it is the dry-run or the hold of the uploads holds
+	 * the documents of $held already, and names it in the report of each user whose note names it;
+	 * then each user's waiting documents come in one notice of their report, or of $report for a user
+	 * without one. A row goes once Paperless names another owner for its document, and, when the
+	 * lists of the scheduled run are complete ($complete), once Paperless lists it neither among its
+	 * documents nor in its trash.
+	 *
+	 * The trash of Paperless counts like its documents, so that a document of the account that
+	 * someone moves into the trash, before or after a run caught it, keeps or gets its row there and
+	 * still waits once it comes back, also after the note of its upload has ended. The run routes
+	 * no document of the trash: it only holds it. The run of one document, which reads no trash,
+	 * passes null.
 	 *
 	 * @param list<array<string, mixed>> $documents
+	 * @param list<array<string, mixed>>|null $trash
 	 * @param array<array-key, SyncReport> $reports
 	 * @return array<int, true>
 	 */
-	public function hold(array $documents, int $account, ?int $held, bool $scheduled, bool $complete, SyncReport $report, array $reports): array {
+	public function hold(array $documents, ?array $trash, int $account, ?int $held, bool $scheduled, bool $complete, SyncReport $report, array $reports): array {
 		$writes = $scheduled && !$report->dryRun;
 		/** @var array<int, true> $waiting */
 		$waiting = [];
@@ -106,7 +130,7 @@ final class WaitingDocuments {
 		$listed = [];
 		/** @var array<int, true> $caught the documents that a note caught in this run, which the report names as an error */
 		$caught = [];
-		foreach ($documents as $document) {
+		foreach ([...$documents, ...$trash ?? []] as $document) {
 			$id = is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
 			if ($id <= 0) {
 				continue;
@@ -115,6 +139,8 @@ final class WaitingDocuments {
 			// document without an owner field is one that the run holds anyway (SyncService::ownerOf()).
 			$listed[$id] = true;
 			if (!array_key_exists('owner', $document)) {
+				// The run can't tell whether the account owns it, so no note that may name it ends.
+				$this->unsure = $this->unsure || (!isset($this->rows[$id]) && $this->usersWhoseNotesName($document, $account) !== []);
 				continue;
 			}
 			if (!is_numeric($document['owner']) || (int)$document['owner'] !== $account) {

@@ -23,7 +23,8 @@ namespace OCA\PaperlessSync\Service;
  * original name of the uploaded file: such a document waits until someone in Paperless gives it
  * its owner, as WaitingDocuments explains. Paperless cleans a name further than the app can for sure,
  * so the comparison is on the safe side (mayName()). Each note ends UploadRecords::FOLLOW after
- * its upload, and not before the records that started within that time have ended (end()).
+ * its upload, and not before the records that started within that time have ended (end()); in
+ * per-user ownership, only in a scheduled run that held what it catches with rows.
  */
 final class UploadNotes {
 	/**
@@ -47,11 +48,20 @@ final class UploadNotes {
 	}
 
 	/**
-	 * Ends the notes that no record can count any more, in each scheduled run of either ownership:
-	 * those of uploads UploadRecords::FOLLOW before now, or before the start of the oldest record
-	 * that has not ended, when that is older, so that a note counts for as long as a record of its
-	 * time is open, also one whose task waited long in the queue of Paperless. Every note ends, at
-	 * the latest twice UploadRecords::FOLLOW after its upload.
+	 * Ends the notes that no record can count any more: those of uploads UploadRecords::FOLLOW
+	 * before now, or before the start of the oldest record that has not ended, when that is older,
+	 * so that a note counts for as long as a record of its time is open, also one whose task waited
+	 * long in the queue of Paperless.
+	 *
+	 * Single ownership ends them at the start of each run that is no dry-run, and in each round of
+	 * Send to Paperless (SendService::process()). Per-user ownership ends them only after the
+	 * export of a scheduled run that is no dry-run, whose lists of the documents and of the trash
+	 * are complete, in which no waiting upload held the documents of the account, and which listed
+	 * no document without its owner field whose name a note may give (SyncService::syncUsers()): such
+	 * a run held with a row every document of the account that a note catches, so each such
+	 * document still waits once the note has ended (WaitingDocuments). While no such run comes, as
+	 * while the export or scheduled synchronization is off, or Paperless doesn't name its account,
+	 * the notes stay, and so does the hold of what they catch.
 	 */
 	public static function end(SyncStateRepositoryInterface $state, int $now): void {
 		$oldest = $now;
