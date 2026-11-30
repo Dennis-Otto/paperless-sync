@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.12](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.11...v1.10.12) (2026-11-30)
+
+### Bug fixes
+
+- In per-user ownership, the parts of a file that Paperless splits by its barcodes no longer get an owner from Paperless Sync. They stay with the account of the app, no archive gets them, and the report names them until someone in Paperless gives them their owner. A document of the account whose original name is that of one of your uploads of the last 30 days waits in the same way. While such a document waits, or an upload of the last 30 days may make one, the account of the app needs the permission **View** for UI Settings, or the export waits, as [the security page](https://dennis-otto.github.io/paperless-sync/security.html) says. Earlier versions could leave such a part to the target user: look through the target user's archive for parts of split uploads since 1.10.6 and give them their owner in Paperless.
+
 ## [1.10.11](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.10...v1.10.11) (2026-11-29)
 
 ### Bug fixes
