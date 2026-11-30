@@ -9,13 +9,16 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessSync\Tests\Unit\Service;
 
+use OCA\PaperlessSync\Migration\Version000250Date20261130120000;
 use OCA\PaperlessSync\Service\SyncStateRepository;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCP\DB\Exception;
 use OCP\DB\IResult;
+use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IExpressionBuilder;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use OCP\Migration\IOutput;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -28,9 +31,10 @@ final class SyncStateRepositoryTest extends TestCase {
 	private const SENDS = 'paperless_sync_send';
 	private const UPLOADS = 'paperless_sync_upload';
 	private const NOTES = 'paperless_sync_upload_note';
+	private const HELD = 'paperless_sync_held';
 
 	/** @var array<string, list<array<string, string|null>>> the rows of each table, as the database driver returns them */
-	private array $tables = [self::EXPORTS => [], self::IMPORTS => [], self::SENDS => [], self::UPLOADS => [], self::NOTES => []];
+	private array $tables = [self::EXPORTS => [], self::IMPORTS => [], self::SENDS => [], self::UPLOADS => [], self::NOTES => [], self::HELD => []];
 	/** @var list<string> the kind of every statement that changed a table, in order */
 	private array $statements = [];
 	/** The queries that read a table. */
@@ -455,6 +459,54 @@ final class SyncStateRepositoryTest extends TestCase {
 		self::assertSame(['b.pdf'], array_column($this->repository->allUploadNotes(), 'name'));
 	}
 
+	/**
+	 * A document waits once for each user, from the time of its first hold, and its release ends
+	 * the holds of every user with one statement, which leaves the other documents held.
+	 */
+	public function testADocumentWaitsOnceForEachUserUntilItsRelease(): void {
+		$this->repository->holdDocument(77, 'alice', TestClock::START);
+		$this->repository->holdDocument(77, 'alice', TestClock::START + 60);
+		$this->repository->holdDocument(77, 'bob', TestClock::START + 60);
+		$this->repository->holdDocument(78, 'alice', TestClock::START + 120);
+
+		self::assertSame(['insert', 'insert', 'insert'], $this->statements, 'A document that the user holds already keeps its row.');
+		self::assertSame([
+			['id' => 1, 'document_id' => 77, 'user_id' => 'alice', 'created_at' => TestClock::START],
+			['id' => 2, 'document_id' => 77, 'user_id' => 'bob', 'created_at' => TestClock::START + 60],
+			['id' => 3, 'document_id' => 78, 'user_id' => 'alice', 'created_at' => TestClock::START + 120],
+		], $this->repository->allHeldDocuments());
+		$this->statements = [];
+
+		$this->repository->releaseDocument(77);
+
+		self::assertSame(['delete'], $this->statements);
+		self::assertSame([78], array_column($this->repository->allHeldDocuments(), 'document_id'));
+	}
+
+	/**
+	 * The update ends the records of the parts in the database of Nextcloud, leaves a note of the
+	 * name of each, and says so; a database without such records hears nothing.
+	 */
+	public function testTheUpdateEndsTheRecordsOfThePartsInTheDatabase(): void {
+		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START);
+		$this->repository->nameUploadNoteTask('alice', 'scan.pdf', 'task-1');
+		$this->repository->saveUpload('alice', 'sha-a', 'task-1', ['path' => 'Eingang/scan.pdf', 'held_at' => TestClock::START]);
+		$this->repository->saveUpload('alice', 'sha-a', 'part-1', ['path' => 'Eingang/scan.pdf', 'split_name' => 'scan.pdf', 'part_name' => 'scan_document_1.pdf']);
+		$this->repository->saveUpload('bob', 'sha-b', 'task-0', ['path' => 'Scans/brief.pdf', 'created_at' => TestClock::START - 60]);
+		$output = $this->createMock(IOutput::class);
+		$output->expects(self::once())->method('info')->with('Paperless Sync gives the parts of a split upload no owner any more: it ended 2 records of uploads and left 1 notes, by whose names the documents of the account wait for their owner.');
+		$step = new Version000250Date20261130120000($this->repository);
+
+		$step->postSchemaChange($output, fn (): ISchemaWrapper => $this->createStub(ISchemaWrapper::class), []);
+
+		self::assertSame(['task-1'], array_column($this->repository->allUploads(), 'task_id'));
+		self::assertSame([['alice', 'scan.pdf', 'task-1'], ['bob', 'brief.pdf', '']], array_map(static fn (array $note): array => [$note['user_id'], $note['name'], $note['task_id']], $this->repository->allUploadNotes()));
+		$quiet = $this->createMock(IOutput::class);
+		$quiet->expects(self::never())->method('info');
+
+		$step->postSchemaChange($quiet, fn (): ISchemaWrapper => $this->createStub(ISchemaWrapper::class), []);
+	}
+
 	/** A user whom Nextcloud deleted leaves no state behind for a new account with the same ID, and the others keep theirs. */
 	public function testEveryStateOfADeletedUserGoesAndThatOfOthersStays(): void {
 		$this->repository->saveExport('alice', 1, ['path' => 'Archiv/a.pdf']);
@@ -468,6 +520,7 @@ final class SyncStateRepositoryTest extends TestCase {
 		$this->repository->saveUpload('bob', 'sha-a', '', ['path' => 'Eingang/scan.pdf']);
 		$this->repository->addUploadNote('alice', 'scan.pdf', TestClock::START);
 		$this->repository->addUploadNote('bob', 'scan.pdf', TestClock::START);
+		$this->repository->holdDocument(77, 'alice', TestClock::START);
 
 		self::assertSame(6, $this->repository->deleteOwner('alice'));
 
@@ -480,6 +533,7 @@ final class SyncStateRepositoryTest extends TestCase {
 		self::assertSame(['bob'], array_column($this->repository->allSends(), 'user_id'));
 		self::assertSame(['bob'], array_column($this->repository->allUploads(), 'user_id'), 'The records of the uploads of a deleted user go as well.');
 		self::assertSame(['bob'], array_column($this->repository->allUploadNotes(), 'user_id'), 'So do the notes of their uploads.');
+		self::assertSame([77], array_column($this->repository->allHeldDocuments(), 'document_id'), 'The documents that wait for their owner stay held.');
 		self::assertSame(0, $this->repository->deleteOwner('alice'), 'A user without state deletes nothing.');
 	}
 

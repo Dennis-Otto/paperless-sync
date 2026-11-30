@@ -132,7 +132,7 @@ final class SyncReportTest extends TestCase {
 			'IMPORT: Eingang/Steuer/n.pdf (tags: scanned, Steuer)',
 			'IMPORT SUCCESS: Eingang/i.pdf -> P456',
 			'IMPORT SUCCESS: Eingang/j.pdf',
-			'IMPORT SUCCESS: Eingang/o.pdf: split by its barcodes into 2 documents',
+			'IMPORT SUCCESS: Eingang/o.pdf: split by its barcodes into 2 documents, which stay with the account of the app until someone in Paperless gives them their owner',
 			'IMPORT ERROR: Eingang/k.pdf -> Fehler/k.pdf',
 			'IMPORT REJECTED: Eingang/l.bin: File type not supported',
 			'EXPORT STOPPED: Nextcloud cannot store files in the archive.',

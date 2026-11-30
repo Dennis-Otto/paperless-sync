@@ -69,6 +69,8 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_STORAGE_PATHS_UNSUPPORTED = 'storage-paths-unsupported';
 	/** A notice: uploads of per-user ownership may still create their documents, so the documents of the account stay where they are. */
 	public const TYPE_UPLOADS_WAITING = 'uploads-waiting';
+	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
+	public const TYPE_DOCUMENTS_WAITING = 'documents-waiting';
 
 	/**
 	 * The priority of a line by its type, 1 the highest. A full report gives up its last line of
@@ -242,11 +244,13 @@ final class SyncReport implements \JsonSerializable {
 	}
 
 	/**
-	 * A file that Paperless split by its barcodes into $parts documents, of which each gets its
-	 * owner once Paperless has created it, in per-user ownership.
+	 * A file that Paperless split by its barcodes into $parts documents, in per-user ownership, which
+	 * stay with the account of the app until someone in Paperless gives them their owner; 0 while
+	 * Paperless lists no part.
 	 */
 	public function uploadSplit(string $path, int $parts): void {
-		$this->action("IMPORT SUCCESS: {$path}: split by its barcodes into {$parts} documents", ['type' => self::TYPE_UPLOAD_SUCCEEDED, 'path' => $path, 'values' => ['parts' => $parts]]);
+		$documents = $parts > 0 ? "{$parts} documents" : 'documents';
+		$this->action("IMPORT SUCCESS: {$path}: split by its barcodes into {$documents}, which stay with the account of the app until someone in Paperless gives them their owner", ['type' => self::TYPE_UPLOAD_SUCCEEDED, 'path' => $path, 'values' => ['parts' => $parts]]);
 	}
 
 	/** A file of the inbox that Paperless could not import, for $reason, which moves to $destination in the error folder. */
@@ -271,7 +275,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {

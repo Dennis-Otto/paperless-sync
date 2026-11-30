@@ -198,7 +198,7 @@ final class SendService {
 				if ($recorded) {
 					$newRecord = UploadRecords::begin($this->state, $userId, UploadRecords::SEND, $path, $content, $knownContent->found, $now) ? $content->sha256 : null;
 				}
-				// The note comes first as well: no task of this upload counts as the part of another one.
+				// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 				UploadNotes::begin($this->state, $userId, $node['name'], $now);
 				$noted = $node['name'];
 				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids']);

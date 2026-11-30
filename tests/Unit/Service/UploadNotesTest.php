@@ -39,80 +39,6 @@ final class UploadNotesTest extends TestCase {
 	}
 
 	/**
-	 * Original names of documents and the names of the files that Paperless writes for them, which
-	 * name the tasks of their uploads, as pathvalidate.sanitize_filename() of Paperless-ngx 2.20.15
-	 * and 3.5.1 gave them, the same on both: the original name of the split upload
-	 * "split: scan?.pdf" of tests/e2e/contract.py, which names its task "split scan.pdf", and the
-	 * other names of its ORIGINALS, which its scene names checks against both lines, the words that
-	 * Windows reserves, the cut at 255 bytes and the trimmed ends.
-	 *
-	 * @return array<string, array{string, string}>
-	 */
-	public static function namesOfTheFilesThatPaperlessWrites(): array {
-		return [
-			'a name that Paperless keeps' => ['scan.pdf', 'scan.pdf'],
-			'the split upload of the contract tests' => ['split: scan?.pdf', 'split scan.pdf'],
-			'the characters that Windows forbids' => ['a<b>c|d*e"f\g/h.pdf', 'abcdefgh.pdf'],
-			'control characters' => ["a\tb\x00c\x1fd\x7f.pdf", 'abcd.pdf'],
-			'a semicolon' => ['a;b.pdf', 'a;b.pdf'],
-			'an extended filename, whose star the file loses' => ["x; filename*=utf-8''scan_document_2.pdf", "x; filename=utf-8''scan_document_2.pdf"],
-			'a word that Windows reserves' => ['aux.pdf', 'aux_.pdf'],
-			'a reserved word in capitals' => ['CON.pdf', 'CON_.pdf'],
-			'a reserved word of a printer' => ['prn.pdf', 'prn_.pdf'],
-			'the last reserved word' => ["LPT\u{00B3}.x.pdf", "LPT\u{00B3}_.x.pdf"],
-			'a reserved word in mixed case, each time' => ['Con.Con.pdf', 'Con_.Con_.pdf'],
-			'a reserved word before the first dot and in a word' => ['con.icon.pdf', 'con_.icon_.pdf'],
-			'a reserved word with a superscript digit' => ["lpt\u{00B9}.pdf", "lpt\u{00B9}_.pdf"],
-			'a reserved word with a digit' => ['com0.pdf', 'com0_.pdf'],
-			'a reserved word with a dollar sign' => ['clock$.x.pdf', 'clock$_.x.pdf'],
-			'a reserved word without a suffix' => ['nul', 'nul_'],
-			'a reserved word after a removed character' => ['co:n.pdf', 'con_.pdf'],
-			'a reserved word that keeps its dot at the end' => ['con. ', 'con_. '],
-			'a reserved word after the first dot' => ['x.con.pdf', 'x.con.pdf'],
-			'a reserved word in a longer word' => ['auxiliary.pdf', 'auxiliary.pdf'],
-			'a reserved word with an underscore' => ['aux_document_2.pdf', 'aux_document_2.pdf'],
-			'a letter that becomes a capital of ASCII' => ["\u{0131}con.pdf", "\u{0131}con.pdf"],
-			'a dot first' => ['.con.pdf', '.con.pdf'],
-			'three dots first' => ['...con.pdf', '...con.pdf'],
-			'spaces at the start and the end' => ['  scan.pdf ', 'scan.pdf'],
-			'a dot at the end' => ['scan.pdf.', 'scan.pdf'],
-			'a space and a dot at the end' => ['a .', 'a'],
-			'two dots in the middle' => ['a..b.pdf', 'a..b.pdf'],
-			'a dot' => ['.', '.'],
-			'two dots' => ['..', '..'],
-			'a dot between spaces' => [' . ', '.'],
-			'two dots between spaces' => [' .. ', '..'],
-			'dots and a space alone' => ['. .', ''],
-			'three dots' => ['...', ''],
-			'a no-break space, which Django drops before' => ["a\u{00A0}.pdf", "a\u{00A0}.pdf"],
-			'letters of other scripts' => ['Größe – 収据.pdf', 'Größe – 収据.pdf'],
-			'more than 255 bytes' => [str_repeat('a', 300) . '.pdf', str_repeat('a', 255)],
-			'a letter of two bytes across the cut' => [str_repeat("\u{00E4}", 128) . '.pdf', str_repeat("\u{00E4}", 127)],
-			'255 bytes with the suffix' => [str_repeat("\u{00E4}", 125) . 'a.pdf', str_repeat("\u{00E4}", 125) . 'a.pdf'],
-		];
-	}
-
-	/**
-	 * The name of the file that Paperless writes for a document is what the app compares with the
-	 * name of the task of a split upload, before a part's document gets the user of that upload.
-	 */
-	#[DataProvider('namesOfTheFilesThatPaperlessWrites')]
-	public function testTheOriginalNameOfADocumentGivesTheNameOfTheFileThatPaperlessWrites(string $original, string $file): void {
-		self::assertSame($file, UploadNotes::fileName($original));
-	}
-
-	/**
-	 * A single file named like a part of a split upload never gives the name of the task of that
-	 * upload: the name that Paperless writes for it is its own, which names its own task.
-	 */
-	public function testASingleFileNamedLikeAPartNeverGivesTheNameOfTheSplitUpload(): void {
-		foreach (['scan_document_2.pdf' => 'scan.pdf', 'split scan_document_2.pdf' => 'split scan.pdf', 'con.scan_document_2.pdf' => 'con_.scan.pdf', 'Scan: August?_document_2.pdf' => 'Scan August.pdf'] as $single => $split) {
-			self::assertSame(UploadNotes::stem($split) . '_document_2.pdf', UploadNotes::fileName($single));
-			self::assertNotSame($split, UploadNotes::fileName($single));
-		}
-	}
-
-	/**
 	 * Names of files and what Paperless-ngx 2.x and 3.x name them, as Django's
 	 * MultiPartParser.sanitize_file_name(), NFC on 3.x and pathvalidate.sanitize_filename() clean
 	 * them, which tests/e2e/contract.py checks against both: names that Paperless cleans as the
@@ -196,40 +122,6 @@ final class UploadNotesTest extends TestCase {
 			'a name that a quotation mark no longer cuts' => ['scan_document_2.pdf";x.pdf', 'scan_document_2.pdf', null],
 			'a letter of Unicode 13.0, which every Python keeps' => ["scan\u{08BE}.pdf", 'scan.pdf', true],
 		];
-	}
-
-	/**
-	 * Noted names, the stem of the parts of a split upload, and whether Paperless may have given the
-	 * file of the note that stem: the text before the last dot of a name that it may make of the
-	 * noted name, a dot that may also come of an HTML entity, or the whole name without a dot. On
-	 * the safe side, the text before each dot counts, as Paperless may drop all that follows one.
-	 *
-	 * @return array<string, array{string, string, bool}>
-	 */
-	public static function stemsOfNotedNames(): array {
-		return [
-			'the stem of the name' => ['scan.pdf', 'scan', true],
-			'a character that Paperless drops' => ["scan\u{00AD}.pdf", 'scan', true],
-			'a word that Windows reserves' => ['aux.pdf', 'aux_', true],
-			'two suffixes' => ['scan.v2.pdf', 'scan.v2', true],
-			'the text before an earlier dot' => ['scan.v2.pdf', 'scan', true],
-			'an HTML entity that becomes the dot' => ['scan&period;pdf', 'scan', true],
-			'an HTML entity that becomes a slash' => ['x&sol;scan.pdf', 'scan', true],
-			'a name without a dot' => ['scan', 'scan', true],
-			'a letter that not every Python knows' => ["scan\u{1E290}.pdf", 'scan', true],
-			'another stem' => ['invoice.pdf', 'scan', false],
-			'the name of a part' => ['scan_document_2.pdf', 'scan', false],
-			'a longer stem' => ['scans.pdf', 'scan', false],
-			'the suffix' => ['scan.pdf', 'pdf', false],
-			'the stem after a dot' => ['x.scan.pdf', 'scan', false],
-		];
-	}
-
-	#[DataProvider('stemsOfNotedNames')]
-	public function testANoteMayClaimTheStemOfEveryNameThatPaperlessGivesItsFile(string $noted, string $stem, bool $may): void {
-		foreach ([null, true, false] as $decompose) {
-			self::assertSame($may, UploadNotes::mayStem(UploadNotes::cleaned($noted), $stem, $decompose));
-		}
 	}
 
 	/**

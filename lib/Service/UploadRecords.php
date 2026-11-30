@@ -45,7 +45,8 @@ final class UploadRecords {
 	 * How long the app follows an upload after its start, in seconds: 30 days. Paperless keeps a
 	 * task that its worker has not started as long as its queue lasts, so a worker that stopped
 	 * over the holidays, or a queue that many large uploads filled, still gives the document its
-	 * owner. After that the record ends, so that nothing is held for good.
+	 * owner. After that the record ends, so that no record holds the documents of the account for
+	 * good; a document of the account that a note catches waits by its own row (WaitingDocuments).
 	 */
 	public const FOLLOW = 30 * 86400;
 	/**

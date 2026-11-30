@@ -840,13 +840,25 @@ elif mode in ("per-user", "per-user-sent"):
             raise AssertionError(f"{mode}: a copy left the archive of another user than the target user: {entry!r}")
 elif mode == "per-user-split":
     # Paperless split the upload of e2e-owner by its barcodes: the report says so, and the document
-    # of each of the two parts became that of e2e-owner and went into their archive alone.
+    # of each of the two parts stays with the account of the app, which no archive gets; the report
+    # of e2e-owner names each once as an error.
     split = [entry for entry in payload.get("entries", []) if entry.get("type") == "import-success" and (entry.get("values") or {}).get("parts") == 2]
-    if payload.get("errors") != 0 or [(entry.get("user"), entry.get("path")) for entry in split] != [("e2e-owner", "Documents/Paperless/Inbox/letters.pdf")]:
+    if [(entry.get("user"), entry.get("path")) for entry in split] != [("e2e-owner", "Documents/Paperless/Inbox/letters.pdf")]:
         raise AssertionError(f"{mode}: the report doesn't say that Paperless split the upload of e2e-owner: {payload!r}")
+    waiting = sorted(entry.get("document") for entry in payload["entries"] if entry["type"] == "error" and entry.get("user") == "e2e-owner")
+    if payload.get("errors") != 2 or len(waiting) != 2 or any(document <= 500 for document in waiting):
+        raise AssertionError(f"{mode}: the report doesn't name the two parts of e2e-owner, which wait for their owner: {payload!r}")
+    exports = [entry for entry in payload["entries"] if entry["type"] == "export" and entry.get("document") in waiting]
+    if exports:
+        raise AssertionError(f"{mode}: an archive got a part that waits for its owner: {exports!r}")
+elif mode == "per-user-split-assigned":
+    # Someone in Paperless gave both parts to e2e-owner: they went into their archive alone, and
+    # nothing waits any more.
     exports = sorted((entry.get("user"), entry.get("document")) for entry in payload["entries"] if entry["type"] == "export")
-    if len(exports) != 2 or any(user != "e2e-owner" or document <= 500 for user, document in exports):
+    if payload.get("errors") != 0 or len(exports) != 2 or any(user != "e2e-owner" or document <= 500 for user, document in exports):
         raise AssertionError(f"{mode}: the run exported {exports!r} instead of the two parts to e2e-owner")
+    if any(entry["type"] == "documents-waiting" for entry in payload["entries"]):
+        raise AssertionError(f"{mode}: a document still waits: {payload!r}")
 elif mode == "mock-owner-changes":
     # The document of the file of the inbox of e2e-owner became that of e2e-owner in Paperless.
     changes = payload.get("ownerChanges")

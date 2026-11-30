@@ -78,6 +78,7 @@ const EVERY_KIND = [
 	['EXPORT STOPPED: Nextcloud cannot store files in the archive; the other documents wait for the next run.', { type: 'export-stopped' }],
 	['STORAGE PATHS NOT FOLLOWED: The archive can\'t follow the storage path Correspondents of Paperless, which uses logic of Jinja, a filter or a variable that the path template doesn\'t know, or a custom field that Paperless doesn\'t have, or which the account of the app can\'t see, so its documents go where the archive path template puts them.', { type: 'storage-paths-unsupported', values: { names: 'Correspondents', count: 1 } }],
 	['UPLOADS WAITING: the documents of the account of the app stay where they are while an upload may still create its document, of alice (2026-11-23 10:00 UTC).', { type: 'uploads-waiting', values: { uploads: 'alice (2026-11-23 10:00 UTC)', count: 1 } }],
+	['DOCUMENTS WAITING: no archive gets the documents of the account of the app that may come from uploads of alice until someone in Paperless gives them their owner: P77, P78.', { type: 'documents-waiting', values: { user: 'alice', documents: 'P77, P78', count: 2 } }],
 	['TAGS UNKNOWN: Paperless shows the account no tag named 2026, so the files of the inbox go to Paperless without it. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".', { type: 'tags-unknown', values: { names: '2026', count: 1 } }],
 	['TAGS TAKEN: Nextcloud has tags named Invoice that Paperless Sync did not make, so the copies go without them. Rename the tag in Nextcloud or in Paperless.', { type: 'tags-taken', values: { names: 'Invoice', count: 1 } }],
 	['TAGS NOT CREATED: Nextcloud lets only users and the command line create tags, so the copies get the tags named Paid, Tax 2026 with the next run of the background jobs by cron or of occ paperless_sync:run.', { type: 'tags-not-created', values: { names: 'Paid, Tax 2026', count: 2 } }],
@@ -89,7 +90,7 @@ const EVERY_KIND = [
 	['DELETE P4: Documents/Paperless/Deleted/older.pdf', { type: 'delete', document: 4, path: 'Documents/Paperless/Deleted/older.pdf' }],
 	['WAIT P5: missing run 1/3', { type: 'wait', document: 5, path: 'Documents/Paperless/Archive/gone.pdf', values: { scans: 1, limit: 3 } }],
 	['IMPORT SUCCESS: Documents/Paperless/Inbox/scan.pdf -> P456', { type: 'import-success', path: 'Documents/Paperless/Inbox/scan.pdf', document: 456 }],
-	['IMPORT SUCCESS: Documents/Paperless/Inbox/letters.pdf: split by its barcodes into 2 documents', { type: 'import-success', path: 'Documents/Paperless/Inbox/letters.pdf', values: { parts: 2 } }],
+	['IMPORT SUCCESS: Documents/Paperless/Inbox/letters.pdf: split by its barcodes into 2 documents, which stay with the account of the app until someone in Paperless gives them their owner', { type: 'import-success', path: 'Documents/Paperless/Inbox/letters.pdf', values: { parts: 2 } }],
 	['TAGS P1: +Tax 2026 -Inbox', { type: 'tags', document: 1, path: 'Documents/Paperless/Archive/invoice.pdf', values: { added: 'Tax 2026', removed: 'Inbox' } }],
 ]
 const REPORT_STATUS = {

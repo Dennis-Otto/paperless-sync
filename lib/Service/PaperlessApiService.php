@@ -812,9 +812,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 * consumption that the account may see and picks the parts itself. The account sees its own
 	 * tasks and those without an owner, so the owner of each task still counts: a superuser sees
 	 * every task. A list in pages that holds only some of the tasks fails, so that no part of
-	 * the upload is missed. The same list names the file of every other upload of the account as
-	 * Paperless cleaned it, and when Paperless created and ended each task of the owner of the
-	 * upload's task, which UploadSettlement compares with the parts.
+	 * the upload is missed.
 	 */
 	public function splitParts(string $taskId): SplitUpload {
 		$upload = $this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10])['results'][0] ?? null;
@@ -831,27 +829,18 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		}
 		$pattern = '/^' . preg_quote(UploadNotes::stem($name), '/') . '_document_(\d+)\.pdf$/D';
 		$parts = [];
-		$names = [];
-		$times = [];
 		foreach ($page['results'] as $task) {
 			$id = self::text($task['task_id'] ?? null);
 			$file = self::text($task['task_file_name'] ?? null);
-			if ($id !== '' && $file !== '') {
-				$names[$id] = $file;
-			}
 			$created = self::taskTime($task['date_created'] ?? null);
-			$ofTheOwner = self::id($task['owner'] ?? null) === $owner;
-			if ($id !== '' && $ofTheOwner) {
-				$times[$id] = [$created?->getTimestamp(), self::taskTime($task['date_done'] ?? null)?->getTimestamp()];
-			}
-			if ($id === '' || $id === $taskId || !$ofTheOwner || $created === null || $created < $from || $created > $to || preg_match($pattern, $file, $match) !== 1) {
+			if ($id === '' || $id === $taskId || self::id($task['owner'] ?? null) !== $owner || $created === null || $created < $from || $created > $to || preg_match($pattern, $file, $match) !== 1) {
 				continue;
 			}
 			$parts[] = ['taskId' => $id, 'fileName' => $file, 'part' => (int)$match[1]];
 		}
 		usort($parts, static fn (array $first, array $second): int => $first['part'] <=> $second['part']);
 
-		return new SplitUpload($parts, $names, $to->getTimestamp(), $from->getTimestamp(), $times, $name);
+		return new SplitUpload($parts);
 	}
 
 	/** The time of a task, such as 2026-01-01T00:00:00.000000Z, or null for none or another value. */

@@ -775,6 +775,13 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["permissions"][int(document_id)] = None if kind == "none" else {kind: [int(member)]}
             self._json(200, {"document": int(document_id), kind: member})
             return
+        if match := re.fullmatch(r"/control/owner/(\d+)/(\d+)", parsed.path):
+            # Someone in Paperless gives a document its owner: /control/owner/<document>/<user>.
+            document_id, owner = (int(item) for item in match.groups())
+            with LOCK:
+                STATE["ownerChanges"].append({"document": document_id, "owner": owner})
+            self._json(200, {"document": document_id, "owner": owner})
+            return
         if match := re.fullmatch(r"/control/left-out/(none|\d+(?:,\d+)*)", parsed.path):
             # The documents that the scan leaves out: /control/left-out/123,124, or none.
             left_out = [] if match.group(1) == "none" else [int(item) for item in match.group(1).split(",")]

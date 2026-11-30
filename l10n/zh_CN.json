@@ -682,7 +682,6 @@
 		"Paperless did not list its users, which the archive path template needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless 未列出其用户，而归档路径模板中的 {{ owner_username }} 需要用户列表；API 令牌所属的用户需要查看用户的权限：%s",
 		"Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s": "Paperless 未列出其自定义字段，而归档路径模板使用了自定义字段；API 令牌所属的用户需要查看自定义字段的权限：%s",
 		"Archive of %1$s: %2$s Its documents wait until Nextcloud can store them.": "%1$s 的归档：%2$s 其文档会等到 Nextcloud 能够存储时再处理。",
-		"Paperless did not name its account, which per-user ownership needs while an upload waits for its owner, so the export waits until it has it: in Paperless, under Users & Groups, give the account the permission View for UI Settings.": "Paperless 未告知其账号，而在上传的文件等待分配所有者期间，按用户分配所有权需要该账号，因此导出会等到获得该账号后再进行：请在 Paperless 的“用户 & 组”中，为该账号授予 UI 设置的查看权限。",
 		"Paperless did not say who may view %s documents, so only their owners get them, and their copies stay in every archive that has them. Check that no proxy changes the answers of Paperless.": "Paperless 未说明谁可以查看 %s 个文档，因此只有其所有者会获得这些文档，其副本会保留在所有已有它们的归档中。请确认没有代理更改 Paperless 的响应。",
 		"Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s": "元数据：Paperless 未列出其自定义字段，而归档旁的元数据会列出这些字段，因此本次运行不写入任何元数据；API 令牌所属的用户需要查看自定义字段的权限：%s",
 		"A dry-run of unsaved settings uses the saved connection to Paperless and the saved users who get the documents. Save the settings to try others.": "未保存设置的试运行会使用已保存的 Paperless 连接以及已保存的文档接收用户。要试用其他连接或用户，请保存设置。",
@@ -793,12 +792,15 @@
 		"_The documents of the account of the app stay where they are while an upload of {uploads} may still create its document._::_The documents of the account of the app stay where they are while uploads of {uploads} may still create their documents._": [
 			"只要 {uploads} 的上传仍可能创建其文档，本应用账号的文档就保持原位。"
 		],
-		"Import %s: Paperless split the upload by its barcodes, but lists no task of its parts, so the documents of the account of the app stay where they are until it does, up to 30 days after the upload": "导入 %s：Paperless 按条形码拆分了这次上传，但没有列出其各部分的任务，因此本应用账号的文档保持原位，直到它列出为止，最长为上传后 30 天",
-		"Import %1$s: Paperless split the upload by its barcodes, but the document of %2$s has another original name, so it is no part of the upload and goes where the documents of the account of the app go": "导入 %1$s：Paperless 按条形码拆分了这次上传，但 %2$s 的文档有另一个原始文件名，因此它不属于这次上传，会去往本应用账号的文档所去的地方",
-		"Import %1$s: Paperless split the upload by its barcodes, and its parts %2$s can't be told apart from those of another upload of the same name, so they stay with the account of the app until someone in Paperless gives them their owner": "导入 %1$s：Paperless 按条形码拆分了这次上传，但其各部分 %2$s 无法与另一次同名上传的部分区分开，因此它们保留在本应用的账号下，直到有人在 Paperless 中为它们设置所有者",
-		"_Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it._::_Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it._": [
-			"Paperless 按条形码将其拆分为 %n 个文档，每个文档在 Paperless 创建后获得其所有者。"
-		]
+		"_Paperless split it by its barcodes into %n document, which stays with the account of the app until someone in Paperless gives it its owner._::_Paperless split it by its barcodes into %n documents, which stay with the account of the app until someone in Paperless gives them their owner._": [
+			"Paperless 按条形码将其拆分为 %n 个文档，这些文档保留在本应用的账号下，直到有人在 Paperless 中为它们设置所有者。"
+		],
+		"Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.": "Paperless 按条形码将其拆分为多个文档，这些文档保留在本应用的账号下，直到有人在 Paperless 中为它们设置所有者。",
+		"_No archive gets the document {documents} of the account of the app, which may come from an upload of {user}, until someone in Paperless gives it its owner._::_No archive gets the documents {documents} of the account of the app, which may come from uploads of {user}, until someone in Paperless gives them their owner._": [
+			"本应用账号的文档 {documents} 可能来自 {user} 的上传，因此在有人于 Paperless 中为其设置所有者之前，任何归档都不会获得它们。"
+		],
+		"Document %1$s (%2$s): the account of the app owns it, and it may come from an upload of yours, so no archive gets it until someone in Paperless gives it its owner": "文档 %1$s（%2$s）：它属于本应用的账号，且可能来自你的上传，因此在有人于 Paperless 中为其设置所有者之前，任何归档都不会获得它",
+		"Paperless did not name its account, which per-user ownership needs while an upload or a document of the account waits for its owner, so the export waits until it has it: in Paperless, under Users & Groups, give the account the permission View for UI Settings.": "Paperless 未告知其账号，而在上传的文件或该账号的文档等待分配所有者期间，按用户分配所有权需要该账号，因此导出会等到获得该账号后再进行：请在 Paperless 的“用户 & 组”中，为该账号授予 UI 设置的查看权限。"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }

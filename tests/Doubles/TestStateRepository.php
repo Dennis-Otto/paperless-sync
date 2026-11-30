@@ -55,6 +55,13 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	 */
 	public array $notes = [];
 	/**
+	 * The documents that wait for their owner, a row for each document and user, in the order of
+	 * their holds, with an ID as SyncStateRepository gives each row.
+	 *
+	 * @var list<array{id: int, document_id: int, user_id: string, created_at: int}>
+	 */
+	public array $held = [];
+	/**
 	 * Called with the values of each save of an export before it, to fail it as a database that
 	 * goes away, or a run that is killed, would.
 	 *
@@ -229,6 +236,23 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 
 	public function deleteUploadNotesUntil(int $time): void {
 		$this->notes = array_values(array_filter($this->notes, static fn (array $note): bool => (int)$note['created_at'] > $time));
+	}
+
+	public function allHeldDocuments(): array {
+		return $this->held;
+	}
+
+	public function holdDocument(int $documentId, string $userId, int $createdAt): void {
+		foreach ($this->held as $row) {
+			if ($row['document_id'] === $documentId && $row['user_id'] === $userId) {
+				return;
+			}
+		}
+		$this->held[] = ['id' => count($this->held) + 1, 'document_id' => $documentId, 'user_id' => $userId, 'created_at' => $createdAt];
+	}
+
+	public function releaseDocument(int $documentId): void {
+		$this->held = array_values(array_filter($this->held, static fn (array $row): bool => $row['document_id'] !== $documentId));
 	}
 
 	public function deleteOwner(string $userId): int {

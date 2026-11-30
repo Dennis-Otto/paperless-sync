@@ -113,8 +113,8 @@ CODE39 = {
 # The upload that Paperless splits by its barcodes, under a name that Paperless cleans: it takes
 # the colon and the question mark out, and names the parts after the stem of what is left. The
 # document of each part keeps the name of the upload as its original name, before that cleaning,
-# which UploadNotes::fileName() turns into the name of the task of the upload. A single file of the
-# account named like the next part keeps its own name.
+# by which the note of the upload holds it until someone in Paperless gives it its owner
+# (WaitingDocuments). A single file of the account named like the next part keeps its own name.
 SPLIT = "split: scan?.pdf"
 SPLIT_CLEANED = "split scan.pdf"
 SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
@@ -159,9 +159,9 @@ NAMES = {
 }
 # The original name that Paperless-ngx 2.x and 3.x keep of the names of NAMES where it differs
 # from the name of the task: the name as Django gave it, composed to NFC on 3.x, before
-# pathvalidate cleans it for the file that names the task, which UploadNotes::fileName() does, as
-# UploadNotesTest::namesOfTheFilesThatPaperlessWrites() holds. Paperless names the file in the
-# reason of a failed task by that original name, as it names a document.
+# pathvalidate cleans it for the file that names the task. The app compares a note with that
+# original name (WaitingDocuments), which keeps the whole name. Paperless names the file in the reason
+# of a failed task by that original name, as it names a document.
 ORIGINALS = {
     "x\"; filename*=utf-8''scan_document_2.pdf": "x; filename*=utf-8''scan_document_2.pdf",
     "aux.pdf": "aux.pdf",
@@ -930,8 +930,8 @@ def split_beside_a_file_named_like_a_part(paperless, app):
     uploads right after the split upload, while Paperless works on it, so that the task of the file
     may look like a part by its name and its time: the document of each part has the name of the
     split upload as its original name, as Paperless got it, and the document of the single file
-    has its own, which UploadSettlement compares before a part's document gets the user of the
-    split upload. After split, recorded nowhere, and the documents go again."""
+    has its own, so that a note of the split upload doesn't hold it. After split, recorded nowhere,
+    and the documents go again."""
     known = {item.get("task_id") for item in paperless.results("/api/tasks/?task_name=consume_file")}
     paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True})
     try:
@@ -1011,10 +1011,9 @@ def delete_documents(paperless, documents):
 def split_of_a_file_named_like_a_part(paperless, app):
     """A file of the account named like the next part of a split upload, with a separator sheet of
     its own, which the account uploads right after the split upload: Paperless splits it in turn,
-    and the documents of its parts have its original name, not that of the split upload, which
-    UploadSettlement compares before a part's document gets the user of the split upload, at every
-    level of the parts. After split_beside_a_file_named_like_a_part, recorded nowhere, and the
-    documents go again."""
+    and the documents of its parts have its original name, not that of the split upload, at every
+    level of the parts, so that a note of the split upload doesn't hold them. After
+    split_beside_a_file_named_like_a_part, recorded nowhere, and the documents go again."""
     known = {item.get("task_id") for item in paperless.results("/api/tasks/?task_name=consume_file")}
     paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True})
     try:
@@ -1043,8 +1042,9 @@ def split_of_a_part_again(paperless, app):
     separator sheet and a barcode with the prefix of an ASN: an ASN barcode keeps its page, which so
     starts the second part, and once Paperless consumes that part, the separator on its first page
     splits it again. Paperless queues each part with the metadata of the file that it splits, so the
-    document of the part of that part has the original name of the upload, which UploadSettlement
-    compares with the name of the user's upload, however often Paperless splits its parts. The
+    document of the part of that part has the original name of the upload, by which the note of the
+    user's upload holds it until someone in Paperless gives it its owner (WaitingDocuments), however
+    often Paperless splits its parts. The
     prefix is made of letters that barcode_page() prints, and a barcode without a number gives no
     ASN, so no document gets one; the settings go back to Paperless's own after the scene, so that
     no other scene splits at an ASN barcode. After split_of_a_file_named_like_a_part, recorded

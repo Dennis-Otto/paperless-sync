@@ -947,6 +947,7 @@
 			'inbox-set-aside': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'storage-paths-unsupported': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'uploads-waiting': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'documents-waiting': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			delete: { label: translate('Deletion'), tone: 'warning', rank: 2 },
 			'remove-excluded': { label: translate('Excluded'), tone: 'warning', rank: 2 },
 			'remove-reassigned': { label: translate('Other user'), tone: 'warning', rank: 2 },
@@ -1020,12 +1021,15 @@
 					{ names: values.names },
 				)
 			case 'import-success':
-				if (values.parts) {
-					return translatePlural(
-						'Paperless split it by its barcodes into %n document, which gets its owner once Paperless has created it.',
-						'Paperless split it by its barcodes into %n documents, each of which gets its owner once Paperless has created it.',
-						Number(values.parts) || 0,
-					)
+				// The parts of a split upload stay with the account of the app; 0 while Paperless lists none of them.
+				if (values.parts !== undefined) {
+					return Number(values.parts) > 0
+						? translatePlural(
+							'Paperless split it by its barcodes into %n document, which stays with the account of the app until someone in Paperless gives it its owner.',
+							'Paperless split it by its barcodes into %n documents, which stay with the account of the app until someone in Paperless gives them their owner.',
+							Number(values.parts),
+						)
+						: translate('Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.')
 				}
 				return entry.document
 					? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
@@ -1061,6 +1065,13 @@
 					'The documents of the account of the app stay where they are while uploads of {uploads} may still create their documents.',
 					Number(values.count) || 0,
 					{ uploads: values.uploads },
+				)
+			case 'documents-waiting':
+				return translatePlural(
+					'No archive gets the document {documents} of the account of the app, which may come from an upload of {user}, until someone in Paperless gives it its owner.',
+					'No archive gets the documents {documents} of the account of the app, which may come from uploads of {user}, until someone in Paperless gives them their owner.',
+					Number(values.count) || 0,
+					{ documents: values.documents, user: values.user },
 				)
 			case 'tags-unknown':
 				return translatePlural(

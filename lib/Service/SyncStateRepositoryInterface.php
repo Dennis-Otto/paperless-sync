@@ -92,13 +92,11 @@ interface SyncStateRepositoryInterface {
 	 * Every record of an upload of per-user ownership that has not ended, the oldest first: its
 	 * user, its source, inbox or send, the path of its file, the SHA-256 and the MD5 of its content,
 	 * the highest ID of a document with that content before the first upload of the content, the
-	 * ID of its task once Paperless names it, '' until then or after a lost answer, the times of
-	 * its last attempt, of the first run that couldn't tell the parts of its split upload apart,
-	 * held_at, 0 while none did, and of the start of the first upload, created_at, and, for the
-	 * record of a part of a split upload, the name of the file of the split upload's task,
-	 * split_name, and of the part's task, part_name, '' for every other record, as UploadRecords
-	 * and UploadSettlement explain. A user has a record for each task of the uploads of a content,
-	 * and at most one without a task.
+	 * ID of its task once Paperless names it, '' until then or after a lost answer, and the times of
+	 * its last attempt and of the start of the first upload, created_at, as UploadRecords and
+	 * UploadSettlement explain. The columns held_at, split_name and part_name of 1.10.9 to 1.10.11,
+	 * which followed the parts of a split upload, keep their defaults since the app follows no part.
+	 * A user has a record for each task of the uploads of a content, and at most one without a task.
 	 *
 	 * @return list<array<string, int|string|null>>
 	 */
@@ -145,10 +143,27 @@ interface SyncStateRepositoryInterface {
 	public function deleteUploadNotesUntil(int $time): void;
 
 	/**
+	 * Every document of the account of the app that waits for its owner in per-user ownership, a
+	 * row for each user whose upload it may come from, the oldest first: the ID of the document,
+	 * document_id, the user, user_id, and the time of the run that first held it, created_at, as
+	 * WaitingDocuments explains.
+	 *
+	 * @return list<array<string, int|string|null>>
+	 */
+	public function allHeldDocuments(): array;
+
+	/** Holds the document for the user from this time on; a document that the user holds already keeps its time. */
+	public function holdDocument(int $documentId, string $userId, int $createdAt): void;
+
+	/** Ends every hold of the document, which no longer waits. */
+	public function releaseDocument(int $documentId): void;
+
+	/**
 	 * Deletes every state of a user whom Nextcloud deleted: the exports of their archive, the
 	 * imports of their inbox, the files that they sent from Files and the records and the notes
 	 * of their uploads, so that a new account with the same ID starts without them. Returns how
-	 * many it deleted.
+	 * many it deleted. The documents that wait for their owner stay held, and the report names
+	 * them, as their user is gone but the documents aren't.
 	 */
 	public function deleteOwner(string $userId): int;
 }
