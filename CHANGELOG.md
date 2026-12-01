@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.13](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.12...v1.10.13) (2026-12-01)
+
+
+### Bug fixes
+
+* **inbox:** in per-user ownership, a note ends only after a run that held what it catches ([#626](https://github.com/Dennis-Otto/paperless-sync/issues/626)) ([96f3728](https://github.com/Dennis-Otto/paperless-sync/commit/96f372864082b3bc5966f5d505e34e5976bfc759))
+
 ## [1.10.12](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.11...v1.10.12) (2026-11-30)
 
 ### Bug fixes
