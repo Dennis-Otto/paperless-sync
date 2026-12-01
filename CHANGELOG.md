@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.13](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.12...v1.10.13) (2026-12-01)
+
+### Bug fixes
+
+- In per-user ownership, a document of the account of the app that may come from one of your uploads, such as a part of a file that Paperless split by its barcodes, now waits until someone in Paperless gives it its owner, however long that takes. The note of an upload ends only after a scheduled run that held every such document, and a waiting document keeps waiting while it is in the trash of Paperless and once it comes back. So, in per-user ownership, the export now waits for the permission **View** for UI Settings with no end, and the notes stay while the export or scheduled synchronization is off. In 1.10.12, a waiting document could go to the target user once the note of its upload had ended without a run that kept it, or after it came back from the trash: look through the target user's archive for such a copy, and give it its owner in Paperless.
+
 ## [1.10.12](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.11...v1.10.12) (2026-11-30)
 
 ### Bug fixes
