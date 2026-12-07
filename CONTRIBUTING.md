@@ -18,6 +18,9 @@ Coding agents find these rules in short in [AGENTS.md](AGENTS.md), with the file
 - Changes to synchronization, deletion, path generation, permissions, scheduling, or Paperless API behavior must include focused unit coverage and an end-to-end scenario where practical. Review `tests/e2e/MANUAL_ACCEPTANCE_TESTS.md` before releases that affect user data.
 - Do not include real credentials, production endpoints, private documents, personal metadata, or screenshots and logs containing those values. Use reserved example domains and clearly synthetic fixtures.
 
+<!-- The text of this project about its requirements for changes starts below this line, and every update of the blueprint keeps it. -->
+<!-- The text of this project about its requirements for changes ends above this line. -->
+
 ## Tests
 
 New functionality comes with tests in the automated test suite, in the same pull request, and so does every change of behavior. A bug fix comes with a test that fails without the fix, so that the bug can't return unnoticed. `scripts/check.sh` fails when a line of `lib/` runs in no test. The tests run in a new random order each time, each after the tests that it depends on, so each test stands on its own, without the state of another one. PHPUnit names the order as it starts, such as `Random Seed: 1734`, and `vendor/bin/phpunit --random-order-seed 1734` runs the same order again, to find the test that leaves behind what another one trips over. A test that prints, or that uses what PHPUnit deprecates, fails as well.
@@ -169,6 +172,9 @@ node .github/a11y/check.mjs site
 ```
 
 One page the website writes by itself: *Automation*, which the hooks of the blueprint make from `.github/workflows/` at every build, in English and, on a website in German, in German too. It shows every workflow with the comment at its top and what starts it, each schedule in words, the checks that `main` requires and the environments and secrets that each one uses, so a new workflow says there what it does once its comment does. A page `docs/automation.md` of your own takes its place.
+
+<!-- The text of this project about its website starts below this line, and every update of the blueprint keeps it. -->
+<!-- The text of this project about its website ends above this line. -->
 
 ## Pages in one column
 
