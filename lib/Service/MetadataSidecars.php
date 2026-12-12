@@ -123,7 +123,7 @@ final class MetadataSidecars {
 		$metadata = $this->metadata($document, $documentId, $original, $sha256);
 		$json = json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR) . "\n";
 		$hash = hash('sha256', $json);
-		if (($this->rows[$documentId]['metadata_sha256'] ?? '') !== $hash) {
+		if (!hash_equals($this->rows[$documentId]['metadata_sha256'] ?? '', $hash)) {
 			if ($this->writes >= $this->config->batchSize) {
 				return;
 			}

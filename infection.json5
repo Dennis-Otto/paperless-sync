@@ -53,9 +53,7 @@
         // A route by the name or the table has its user of Nextcloud; only the others have none.
         "Owners::NAME, Owners::TABLE => ConnectionCheck::passed\\(.*",
         // The number of the line goes into the message as %s, which writes 2 and '2' alike.
-        "throw new InvalidSettingException\\('.Paperless users with another Nextcloud ID., line %s: .*",
-        // is_string() has checked the title already.
-        "'title' => is_string\\(\\$document\\['title'\\] \\?\\? null\\) \\? \\(string\\)\\$document\\['title'\\] : '',"
+        "throw new InvalidSettingException\\('.Paperless users with another Nextcloud ID., line %s: .*"
       ]
     },
     "DecrementInteger": {
