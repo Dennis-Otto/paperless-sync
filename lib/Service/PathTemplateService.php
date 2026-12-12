@@ -333,7 +333,7 @@ final class PathTemplateService {
 		$values = [
 			'id' => $id,
 			'doc_pk' => str_pad($id, 7, '0', STR_PAD_LEFT),
-			'title' => $this->cleanComponent(is_string($document['title'] ?? null) ? (string)$document['title'] : '', $config->untitled),
+			'title' => $this->cleanComponent(is_string($document['title'] ?? null) ? $document['title'] : '', $config->untitled),
 			'correspondent' => $this->cleanComponent($correspondents[$correspondentId] ?? '', $config->emptyCorrespondent),
 			'document_type' => $this->cleanComponent($documentTypes[$documentTypeId] ?? '', $config->emptyDocumentType),
 			'storage_path' => $this->cleanComponent($storagePaths[$storagePathId] ?? '', 'Storage'),

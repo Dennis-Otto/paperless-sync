@@ -840,7 +840,7 @@ final class SyncService {
 			$skipped = $filter->excludes($document);
 			$paths[] = [
 				'id' => $documentId,
-				'title' => is_string($document['title'] ?? null) ? (string)$document['title'] : '',
+				'title' => is_string($document['title'] ?? null) ? $document['title'] : '',
 				'path' => $this->pathTemplate->render($storagePaths->configOf($config, $document), $versions->document($documentId, $document), $correspondents, $documentTypes, $storagePaths->names, $tags['names'], $users, $customFields),
 				'skipped' => $skipped,
 			];
