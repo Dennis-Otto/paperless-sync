@@ -27,7 +27,7 @@ services:
   # Makes the password of the accounts and the key of Paperless on the first start.
   secrets:
     <<: *python
-    image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    image: python:3.15-alpine@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732
     command: ["python", "/demo/init.py", "secrets"]
     volumes:
       # :z lets a system with SELinux share the folder with the container.
@@ -46,7 +46,7 @@ services:
   # The tables of Nextcloud. Its cron, its worker and its web server work side by side, and
   # SQLite would answer one of them with "database is locked" now and then.
   database:
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     attach: false
     depends_on:
       secrets:
@@ -174,7 +174,7 @@ services:
   # Fills Paperless, connects the app and prints where everything is. It says each step.
   init:
     <<: *python
-    image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    image: python:3.15-alpine@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732
     network_mode: service:paperless
     command: ["python", "/demo/init.py", "run"]
     depends_on:
