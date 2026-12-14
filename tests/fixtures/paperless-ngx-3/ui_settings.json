@@ -19,6 +19,8 @@
       "add_mailaccount",
       "add_mailrule",
       "add_note",
+      "add_ocrtemplate",
+      "add_ocrtemplatezone",
       "add_paperlesstask",
       "add_permission",
       "add_processedmail",
@@ -61,6 +63,8 @@
       "change_mailaccount",
       "change_mailrule",
       "change_note",
+      "change_ocrtemplate",
+      "change_ocrtemplatezone",
       "change_paperlesstask",
       "change_permission",
       "change_processedmail",
@@ -103,6 +107,8 @@
       "delete_mailaccount",
       "delete_mailrule",
       "delete_note",
+      "delete_ocrtemplate",
+      "delete_ocrtemplatezone",
       "delete_paperlesstask",
       "delete_permission",
       "delete_processedmail",
@@ -146,6 +152,8 @@
       "view_mailaccount",
       "view_mailrule",
       "view_note",
+      "view_ocrtemplate",
+      "view_ocrtemplatezone",
       "view_paperlesstask",
       "view_permission",
       "view_processedmail",
@@ -186,7 +194,7 @@
       "update_checking": {
         "backend_setting": "default"
       },
-      "version": "3.5.1"
+      "version": "3.6.0"
     },
     "user": {
       "groups": [],
@@ -199,7 +207,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.5.1"
+    "X-Version": "3.6.0"
   },
   "request": "GET /api/ui_settings/",
   "status": 200
