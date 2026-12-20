@@ -1623,7 +1623,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 */
 	private static function refusedHost(string $message, string $url): string {
 		if (preg_match('/Host "([^"]+)"(?: \((.+):\d+\))?/', $message, $match) === 1) {
-			return ($match[2] ?? '') !== '' ? $match[2] : $match[1];
+			$name = $match[2] ?? '';
+			return $name !== '' ? $name : $match[1];
 		}
 
 		return (string)parse_url($url, PHP_URL_HOST);
