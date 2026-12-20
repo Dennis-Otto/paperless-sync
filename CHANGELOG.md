@@ -6,10 +6,9 @@ All notable changes to this project are documented in this file.
 
 ## [1.10.14](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.13...v1.10.14) (2026-12-20)
 
-
 ### Bug fixes
 
-* **settings:** read the initial state in the one JSON document of Nextcloud 36 ([#685](https://github.com/Dennis-Otto/paperless-sync/issues/685)) ([c25a6fc](https://github.com/Dennis-Otto/paperless-sync/commit/c25a6fc693c142d939daf21945479034e1a25844))
+- The settings page and the actions in Files read what Nextcloud gives them also on the coming Nextcloud 36, which hands the scripts of a page their initial state in a new form: the settings show the status of the last run and the stored settings, and Files knows whether you may send files to Paperless.
 
 ## [1.10.13](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.12...v1.10.13) (2026-12-01)
 
