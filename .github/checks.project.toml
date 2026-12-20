@@ -355,7 +355,10 @@ archive. *Checks of the upgrade test*: a test of
 `tests/e2e/assert_upgrade.py` fails, so the upgrade test would let an upgrade that loses a
 row, a setting, a credential, a file ID or a retry pass. *First error of a failed
 end-to-end run*: a test of `tests/e2e/failure.py` fails, so the summary of a failed run
-or the issue of the canary would name another line than its first error. *The fixtures of
+or the issue of the canary would name another line than its first error. *Initial state of
+a page*: a test of `tests/e2e/initial_state.py` fails, so the end-to-end tests would miss an
+initial state of a page in the one JSON document of Nextcloud 36 and newer or in the hidden
+inputs of the older ones. *The fixtures of
 the contract tests and their bot*: two recordings of one image of Paperless would differ,
 a fixture in `tests/fixtures/` is not what a recording writes, or a test of
 `.github/fixture_bot.py` fails. *Check of the package*: a test of

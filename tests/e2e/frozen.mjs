@@ -145,13 +145,29 @@ export function frozenAnswer(value, moment, secret) {
 }
 
 // Runs in the settings page before its scripts: once the page is parsed, and before the
-// script of the app reads its initial state on DOMContentLoaded, it freezes that state, JSON
-// in Base64 in hidden inputs as @nextcloud/initial-state reads it. It names nothing outside of
-// itself and its arguments, since the browser gets its text.
+// script of the app reads its initial state on DOMContentLoaded, it freezes that state, as
+// @nextcloud/initial-state reads it: from Nextcloud 36 on one JSON document of every app, in
+// <script type="application/json" id="initial-state">, and before JSON in Base64 in hidden
+// inputs. It names nothing outside of itself and its arguments, since the browser gets its text.
 export function frozenInitialState(answer, { seen, now, secret }) {
 	const moment = (seconds) => (Number.isInteger(seconds) && seconds > 0 ? (seen[seconds] ?? now) : seconds)
 	// On window as the event goes down, before every listener of document.
 	window.addEventListener('DOMContentLoaded', () => {
+		const states = document.getElementById('initial-state')
+		if (states) {
+			try {
+				const all = JSON.parse(states.textContent)
+				const app = all.paperless_sync ?? {}
+				for (const key of Object.keys(app)) {
+					app[key] = answer(app[key], moment, secret)
+				}
+				// As Nextcloud writes it, without a < or > that could end the script.
+				states.textContent = JSON.stringify(all).replace(/</g, '\\u003C').replace(/>/g, '\\u003E')
+			} catch {
+				// States that are no JSON stay as they are, and the page shows what it can.
+			}
+			return
+		}
 		for (const input of document.querySelectorAll('input[id^="initial-state-paperless_sync-"]')) {
 			try {
 				const state = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(input.value), (character) => character.charCodeAt(0))))
