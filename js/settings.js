@@ -41,14 +41,22 @@
 		return undefined
 	}
 
-	// What the server put into the page, as @nextcloud/initial-state reads it: JSON in Base64, in
-	// a hidden input. The status of the last run, and the stored configuration without the token.
+	// What the server put into the page, as @nextcloud/initial-state reads it: the status of the
+	// last run, and the stored configuration without the token.
+	// Nextcloud 36 and newer render the states of every app as one JSON document, in
+	// <script type="application/json" id="initial-state">, grouped by app and key; the older
+	// ones JSON in Base64, in a hidden input of each key.
 	function initialState(key) {
-		const input = document.getElementById('initial-state-paperless_sync-' + key)
-		if (!input) {
-			return null
-		}
 		try {
+			const states = document.getElementById('initial-state')
+			if (states) {
+				const value = JSON.parse(states.textContent).paperless_sync?.[key]
+				return value === undefined ? null : value
+			}
+			const input = document.getElementById('initial-state-paperless_sync-' + key)
+			if (!input) {
+				return null
+			}
 			const bytes = Uint8Array.from(window.atob(input.value), function(character) {
 				return character.charCodeAt(0)
 			})

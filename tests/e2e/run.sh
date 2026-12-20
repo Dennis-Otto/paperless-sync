@@ -259,6 +259,12 @@ assert_json() {
 	host_python "${SCRIPT_DIR}/assert_json.py" "${mode}" "${@:3}" < "${file}"
 }
 
+# An initial state of the page on standard input as JSON, in the form of the Nextcloud that
+# renders it: initial_state paperless_sync config. It fails when the page has none.
+initial_state() {
+	host_python "${SCRIPT_DIR}/initial_state.py" "$@"
+}
+
 # A value of the JSON on standard input, by its keys and indexes: json_value 0 id.
 json_value() {
 	host_python -c '
@@ -918,12 +924,18 @@ scenario_pages() {
 		'data-status-url="/apps/paperless_sync/sync/status"' \
 		'data-preview-url="/apps/paperless_sync/settings/preview"' \
 		'data-variable="created_month_name"' \
-		'id="initial-state-paperless_sync-status"' \
-		'id="initial-state-paperless_sync-config"' \
 		'data-setting="paperless_local_network"' \
 		'data-step="connect" data-state="next" aria-current="step"'; do
 		if ! grep --fixed-strings "${attribute}" "${TMP_DIR}/admin-settings.html" >/dev/null; then
 			echo "The administration settings render no ${attribute}." >&2
+			exit 1
+		fi
+	done
+	# The initial states that the script of the page reads, in either form of Nextcloud
+	# (initial_state.py).
+	for key in status config; do
+		if ! initial_state paperless_sync "${key}" <"${TMP_DIR}/admin-settings.html" >/dev/null; then
+			echo "The administration settings render no initial state ${key}." >&2
 			exit 1
 		fi
 	done
@@ -941,13 +953,12 @@ scenario_pages() {
 
 	# The navigation of the administration settings lists the app's own section on
 	# every page (Dennis-Otto/paperless-unified-search#25): Nextcloud 33 as links,
-	# Nextcloud 34 in the initial state settings-sections.
+	# Nextcloud 34 and newer in the initial state sections of the app settings.
 	curl --fail-with-body --silent --show-error \
 		--user "e2e-admin:${PASSWORD}" \
 		--output "${TMP_DIR}/admin-overview.html" \
 		"${BASE_URL}/index.php/settings/admin/overview"
-	SECTIONS="$(grep --only-matching 'id="initial-state-settings-sections" value="[^"]*"' \
-		"${TMP_DIR}/admin-overview.html" | sed 's/.*value="//; s/"$//' | base64 --decode || true)"
+	SECTIONS="$(initial_state settings sections <"${TMP_DIR}/admin-overview.html" || true)"
 	if ! grep --fixed-strings '/settings/admin/paperless_sync"' "${TMP_DIR}/admin-overview.html" >/dev/null &&
 		! grep --fixed-strings '"id":"paperless_sync"' <<<"${SECTIONS}" >/dev/null; then
 		echo "The navigation of the administration settings lists no Paperless Sync section." >&2

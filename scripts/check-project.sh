@@ -1406,6 +1406,16 @@ else
   echo "Python 3.11 or newer is not installed here; the CI checks the first error of a failed end-to-end run."
 fi
 
+printf '\n== %s\n' "Initial state of a page"
+# tests/e2e/initial_state.py, which reads an initial state of a page of Nextcloud for the
+# end-to-end tests: in the one JSON document of Nextcloud 36 and newer, and in the hidden
+# inputs of the older ones, with a sample of each.
+if [[ -n "$python" ]]; then
+  "$python" -B tests/e2e/test_initial_state.py
+else
+  echo "Python 3.11 or newer is not installed here; the CI checks the initial state of a page."
+fi
+
 printf '\n== %s\n' "The fixtures of the contract tests and their bot"
 # tests/e2e/contract.py, whose recording of two runs of one image of Paperless must be the
 # same bytes, with the fixtures in tests/fixtures/ as they stand, and .github/fixture_bot.py,

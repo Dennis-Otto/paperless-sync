@@ -81,6 +81,7 @@ function settingsPage(states) {
 	const listeners = []
 	globalThis.window = { addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture }) }
 	globalThis.document = {
+		getElementById: () => null,
 		querySelectorAll: (selector) => {
 			assert.equal(selector, 'input[id^="initial-state-paperless_sync-"]')
 			return inputs
@@ -131,6 +132,42 @@ test('frozenInitialState freezes each initial state of the app once the page is 
 	assert.deepEqual(page.state('status'), { lastEnded: 70, report: { completedAt: 100 } })
 	assert.deepEqual(page.state('config'), { base_folder: 'Dokumente/Paperless' })
 	assert.equal(page.inputs[2].value, '%%%')
+})
+
+// A settings page of Nextcloud 36 and newer, whose initial states of every app are one JSON
+// document in <script type="application/json" id="initial-state">.
+function settingsPageOfOneDocument(text) {
+	const element = { textContent: text }
+	const listeners = []
+	globalThis.window = { addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture }) }
+	globalThis.document = {
+		getElementById: (id) => (id === 'initial-state' ? element : null),
+		querySelectorAll: () => assert.fail('Nextcloud 36 renders no hidden inputs of the initial states'),
+	}
+	return { element, listeners }
+}
+
+test('frozenInitialState freezes the states of the app in the one document of Nextcloud 36, and leaves those of other apps', () => {
+	const page = settingsPageOfOneDocument(JSON.stringify({
+		core: { config: { lastEnded: 7 } },
+		paperless_sync: { status: { lastEnded: 7, error: '</script>' }, config: { base_folder: 'Dokumente/Paperless' } },
+	}))
+	frozenInitialState(frozenAnswer, { seen: { 7: 70 }, now: 100, secret: 'x' })
+	page.listeners[0].listener()
+	assert.doesNotMatch(page.element.textContent, /[<>]/)
+	assert.deepEqual(JSON.parse(page.element.textContent), {
+		core: { config: { lastEnded: 7 } },
+		paperless_sync: { status: { lastEnded: 70, error: '</script>' }, config: { base_folder: 'Dokumente/Paperless' } },
+	})
+})
+
+test('frozenInitialState leaves a document of Nextcloud 36 that is no JSON, or has no state of the app, as it is', () => {
+	for (const text of ['{"core":', '{"core":{"config":1}}']) {
+		const page = settingsPageOfOneDocument(text)
+		frozenInitialState(frozenAnswer, { seen: {}, now: 100, secret: 'x' })
+		page.listeners[0].listener()
+		assert.deepEqual(page.element.textContent, text === '{"core":' ? text : JSON.stringify({ core: { config: 1 } }))
+	}
 })
 
 test('the note above the list of Files says the same on every run, by the clock of the browser', () => {

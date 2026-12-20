@@ -90,8 +90,7 @@ settings_page() {
 		--output "${output}.html" \
 		"${BASE_URL}/index.php/settings/admin/paperless_sync"
 	for name in config webhook; do
-		value="$(grep --only-matching "id=\"initial-state-paperless_sync-${name}\" value=\"[^\"]*\"" "${output}.html" \
-			| sed 's/.*value="//; s/"$//' | base64 --decode || true)"
+		value="$(initial_state paperless_sync "${name}" <"${output}.html" || true)"
 		if [[ -z "${value}" ]]; then
 			echo "The settings page has no initial state ${name}." >&2
 			exit 1

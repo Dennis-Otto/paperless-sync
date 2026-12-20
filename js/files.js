@@ -32,14 +32,22 @@
 		})
 	}
 
-	// What the server put into the page, as @nextcloud/initial-state reads it: JSON in Base64, in
-	// a hidden input. Whether the user may send files, and the address of Paperless.
+	// What the server put into the page, as @nextcloud/initial-state reads it: whether the user may
+	// send files, and the address of Paperless.
+	// Nextcloud 36 and newer render the states of every app as one JSON document, in
+	// <script type="application/json" id="initial-state">, grouped by app and key; the older
+	// ones JSON in Base64, in a hidden input of each key.
 	function initialState(key) {
-		const input = document.getElementById('initial-state-paperless_sync-' + key)
-		if (!input) {
-			return null
-		}
 		try {
+			const states = document.getElementById('initial-state')
+			if (states) {
+				const value = JSON.parse(states.textContent).paperless_sync?.[key]
+				return value === undefined ? null : value
+			}
+			const input = document.getElementById('initial-state-paperless_sync-' + key)
+			if (!input) {
+				return null
+			}
 			const bytes = Uint8Array.from(window.atob(input.value), function(character) {
 				return character.charCodeAt(0)
 			})
