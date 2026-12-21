@@ -31,7 +31,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.2"
+    "X-Version": "3.6.3"
   },
   "request": "GET /api/users/?page=1&page_size=1000&username__iexact=CONTRACT-SETUP",
   "status": 200
