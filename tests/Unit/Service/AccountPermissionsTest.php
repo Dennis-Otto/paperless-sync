@@ -46,9 +46,13 @@ final class AccountPermissionsTest extends TestCase {
 				['follow_storage_paths' => true] + $none,
 				['view_document', 'view_uisettings'],
 			],
-			'the archive with the metadata next to it' => [
+			'the archive with the metadata next to it, whose notes Paperless-ngx 3.6.2 sends only with View for Notes' => [
 				['export_enabled' => true, 'write_metadata' => true] + $none,
-				['view_document', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_tag', 'view_customfield', 'view_uisettings'],
+				['view_document', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_tag', 'view_customfield', 'view_note', 'view_uisettings'],
+			],
+			'the metadata without the archive' => [
+				['write_metadata' => true] + $none,
+				['view_document', 'view_uisettings'],
 			],
 			'the inbox' => [
 				['inbox_enabled' => true] + $none,
@@ -96,8 +100,8 @@ final class AccountPermissionsTest extends TestCase {
 	/** The page and the command show each permission as the settings of Paperless show it. */
 	public function testNamesThePermissionsAsPaperlessShowsThem(): void {
 		self::assertSame(
-			['„Anzeigen“ für Dokumente', '„Ändern“ für Dokumente', '„Hinzufügen“ für Tags', '„Anzeigen“ für Benutzer', 'delete_document'],
-			AccountPermissions::labels(['view_document', 'change_document', 'add_tag', 'view_user', 'delete_document'], $this->germanL10n()),
+			['„Anzeigen“ für Dokumente', '„Ändern“ für Dokumente', '„Hinzufügen“ für Tags', '„Anzeigen“ für Notizen', '„Anzeigen“ für Benutzer', 'delete_document'],
+			AccountPermissions::labels(['view_document', 'change_document', 'add_tag', 'view_note', 'view_user', 'delete_document'], $this->germanL10n()),
 		);
 	}
 }

@@ -452,6 +452,15 @@ NOTE_FIELDS = {"note": is_text, "created": is_time, "user": is_user}
 # notes (PaperlessApiService::documentFields()).
 NOTES_FIELDS = f"{FIELDS},notes"
 NOTES_QUERY = f"ordering=id&fields={NOTES_FIELDS}&truncate_content=true"
+# The first release of Paperless-ngx that sends the notes of a document only to an account that
+# may view notes, and none to any other (paperless-ngx/paperless-ngx#15077); those before it send
+# them to every account that may view the document.
+NOTES_NEED_VIEW = (3, 6, 2)
+
+
+def release(version):
+    """The numbers of a version of Paperless, such as (3, 6, 2) for 3.6.2."""
+    return tuple(int(number) for number in re.findall(r"\d+", version)[:3])
 
 
 def expect_fields(what, item, fields):
@@ -746,6 +755,7 @@ def api(url, line):
     check(restored["deleted_at"] is None, f"The restored document has {restored['deleted_at']!r}.")
 
     app, app_user = per_user(paperless, url)
+    notes_of_an_account(paperless, app, app_user, ids["invoice"], version)
     shared(paperless, app, app_user)
     setup(paperless, url)
     if line == "3":
@@ -1099,6 +1109,32 @@ def names(app, line):
         check(str(task.get("result") or "").startswith(f"{original}: "), f"Paperless names the upload {name!r} in the reason {task.get('result')!r} otherwise than {original!r}.")
 
 
+def notes_of_an_account(paperless, app, app_user, invoice, version):
+    """The notes of a document for an account of the app that is no superuser and may view the
+    document, as a run reads them for the metadata next to the archive: before Paperless-ngx 3.6.2
+    with View for Documents alone; from 3.6.2 on none without View for Notes, and the note with it,
+    which the setup of the account grants with the metadata (AccountPermissions::of()). The account
+    and the invoice get their permissions back, so that the account sees the documents of the
+    scenario alone again."""
+    path = f"/api/documents/{invoice}/?fields={NOTES_FIELDS}&truncate_content=true"
+    before = paperless.get(f"/api/documents/{invoice}/?fields=id,permissions&full_perms=true")["permissions"]
+    permissions = [permission.split(".")[-1] for permission in app_user["user_permissions"]]
+    viewers = {"users": [*before["view"]["users"], app_user["id"]], "groups": before["view"]["groups"]}
+    paperless.request("PATCH", f"/api/documents/{invoice}/", {"set_permissions": {**before, "view": viewers}})
+    try:
+        notes = [(note["note"], note["user"]["username"]) for note in app.get(path)["notes"]]
+        if release(version) < NOTES_NEED_VIEW:
+            check(notes == [(NOTE, USERNAME)], f"An account without View for Notes reads the notes {notes!r} of the invoice on {version}.")
+            return
+        check(notes == [], f"An account without View for Notes reads the notes {notes!r} of the invoice on {version}, not none.")
+        paperless.request("PATCH", f"/api/users/{app_user['id']}/", {"user_permissions": [*permissions, "view_note"]})
+        notes = [(note["note"], note["user"]["username"]) for note in app.get(path)["notes"]]
+        check(notes == [(NOTE, USERNAME)], f"An account with View for Notes reads the notes {notes!r} of the invoice on {version}.")
+    finally:
+        paperless.request("PATCH", f"/api/users/{app_user['id']}/", {"user_permissions": permissions})
+        paperless.request("PATCH", f"/api/documents/{invoice}/", {"set_permissions": before})
+
+
 def shared(paperless, app, app_user):
     """The documents that Paperless shares, with two users and one document: the owner and a user
     who may view it by itself, and one who may through a group. An account of the app that is no
@@ -1166,8 +1202,8 @@ def shared(paperless, app, app_user):
 
 
 # The permissions that the setup of the account grants for the settings of run-contract.sh:
-# the archive with its metadata, the inbox with tags that it creates, and "Send to Paperless"
-# (AccountPermissions::of()).
+# the archive with its metadata, whose notes need View for Notes, the inbox with tags that it
+# creates, and "Send to Paperless" (AccountPermissions::of()).
 SETUP_PERMISSIONS = {
     "view_document",
     "add_document",
@@ -1177,6 +1213,7 @@ SETUP_PERMISSIONS = {
     "view_tag",
     "add_tag",
     "view_customfield",
+    "view_note",
     "view_paperlesstask",
     "view_uisettings",
 }
