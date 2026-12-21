@@ -194,7 +194,7 @@
       "update_checking": {
         "backend_setting": "default"
       },
-      "version": "3.6.0"
+      "version": "3.6.2"
     },
     "user": {
       "groups": [],
@@ -207,7 +207,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "GET /api/ui_settings/",
   "status": 200

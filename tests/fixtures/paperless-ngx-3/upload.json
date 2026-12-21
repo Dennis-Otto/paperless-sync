@@ -3,7 +3,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "POST /api/documents/post_document/",
   "status": 200

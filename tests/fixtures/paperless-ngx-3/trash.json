@@ -40,6 +40,7 @@
             "checksum": "ac549e31afa74c876af4b62d60f7d2bc4c7f97f6078601ddee9a4e1e164522df",
             "id": 3,
             "is_root": true,
+            "version_index": null,
             "version_label": null
           }
         ]
@@ -49,7 +50,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "GET /api/trash/?page=1&page_size=1000",
   "status": 200
