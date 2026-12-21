@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.15](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.14...v1.10.15) (2026-12-21)
+
+
+### Bug fixes
+
+* **metadata:** the account of the app may view notes for the sidecars ([#695](https://github.com/Dennis-Otto/paperless-sync/issues/695)) ([66bd42a](https://github.com/Dennis-Otto/paperless-sync/commit/66bd42ab9de09b2ec90c0c3202198a4ce1ef5c1c))
+
 ## [1.10.14](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.13...v1.10.14) (2026-12-20)
 
 ### Bug fixes
