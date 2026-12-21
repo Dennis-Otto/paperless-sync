@@ -38,6 +38,7 @@
         "checksum": "3a91bc9f9f317ce16c893cc708889f4a186f9dbc62fdcf96de1c2ef656f3782d",
         "id": 5,
         "is_root": true,
+        "version_index": null,
         "version_label": null
       }
     ]
@@ -45,7 +46,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "PATCH /api/documents/5/",
   "status": 200

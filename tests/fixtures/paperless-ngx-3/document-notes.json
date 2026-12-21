@@ -43,6 +43,7 @@
         "checksum": "c9381fc9eb21790309fa8768d6e50047ad0018c586d915b7f57079624052bcea",
         "id": 1,
         "is_root": true,
+        "version_index": null,
         "version_label": null
       }
     ]
@@ -50,7 +51,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "GET /api/documents/1/?fields=id,title,correspondent,document_type,storage_path,created,added,modified,tags,original_file_name,archived_file_name,mime_type,owner,archive_serial_number,page_count,custom_fields,versions,notes&truncate_content=true",
   "status": 200

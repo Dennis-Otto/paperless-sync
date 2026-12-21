@@ -7,7 +7,7 @@
     "barcodes": [],
     "has_archive_version": false,
     "lang": "en",
-    "media_filename": "0000007_v1.pdf",
+    "media_filename": "0000007_v2.pdf",
     "original_checksum": "99cc3543b7e45275cf162080439eb3879d912b9566966da8a652b5f7d57ff100",
     "original_filename": "digital.pdf",
     "original_metadata": [],
@@ -17,7 +17,7 @@
   "headers": {
     "Content-Type": "application/json",
     "X-Api-Version": "10",
-    "X-Version": "3.6.0"
+    "X-Version": "3.6.2"
   },
   "request": "GET /api/documents/7/metadata/",
   "status": 200
