@@ -511,6 +511,7 @@ OC.L10N.register(
 		"View for Tags": "标签的查看权限",
 		"Add for Tags": "标签的添加权限",
 		"View for Custom Fields": "自定义字段的查看权限",
+		"View for Notes": "备注的查看权限",
 		"View for Paperless Tasks": "Paperless 任务的查看权限",
 		"View for UI Settings": "UI 设置的查看权限",
 		"View for Users": "用户的查看权限",

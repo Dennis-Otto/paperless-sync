@@ -742,6 +742,7 @@ OC.L10N.register(
 		"View for Tags": "Afficher pour les Étiquettes",
 		"Add for Tags": "Ajouter pour les Étiquettes",
 		"View for Custom Fields": "Afficher pour les Champs personnalisés",
+		"View for Notes": "Afficher pour les Notes",
 		"View for Paperless Tasks": "Afficher pour les Tâches Paperless",
 		"View for UI Settings": "Afficher pour les Paramètres de l’interface",
 		"View for Users": "Afficher pour les Utilisateurs",

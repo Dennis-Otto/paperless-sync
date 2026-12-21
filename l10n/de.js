@@ -708,6 +708,7 @@ OC.L10N.register(
 		"View for Tags": "„Anzeigen“ für Tags",
 		"Add for Tags": "„Hinzufügen“ für Tags",
 		"View for Custom Fields": "„Anzeigen“ für benutzerdefinierte Felder",
+		"View for Notes": "„Anzeigen“ für Notizen",
 		"View for Paperless Tasks": "„Anzeigen“ für Paperless-Aufgaben",
 		"View for UI Settings": "„Anzeigen“ für UI-Einstellungen",
 		"View for Users": "„Anzeigen“ für Benutzer",

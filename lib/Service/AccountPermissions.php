@@ -29,6 +29,7 @@ final class AccountPermissions {
 	public const VIEW_TAG = 'view_tag';
 	public const ADD_TAG = 'add_tag';
 	public const VIEW_CUSTOM_FIELD = 'view_customfield';
+	public const VIEW_NOTE = 'view_note';
 	public const VIEW_PAPERLESS_TASK = 'view_paperlesstask';
 	public const VIEW_UI_SETTINGS = 'view_uisettings';
 	public const VIEW_USER = 'view_user';
@@ -45,6 +46,7 @@ final class AccountPermissions {
 		self::VIEW_TAG => 'View for Tags',
 		self::ADD_TAG => 'Add for Tags',
 		self::VIEW_CUSTOM_FIELD => 'View for Custom Fields',
+		self::VIEW_NOTE => 'View for Notes',
 		self::VIEW_PAPERLESS_TASK => 'View for Paperless Tasks',
 		self::VIEW_UI_SETTINGS => 'View for UI Settings',
 		self::VIEW_USER => 'View for Users',
@@ -65,7 +67,9 @@ final class AccountPermissions {
 	 * - the archive View for Correspondents, Document Types, Storage Paths and Tags, View for Users
 	 *   for {{ owner_username }} and View for Custom Fields for a custom field of the path template
 	 *   or the metadata next to the archive, and both when it follows the storage paths of Paperless,
-	 *   whose templates may use them and which the account can't know before it reads them;
+	 *   whose templates may use them and which the account can't know before it reads them; the
+	 *   metadata also View for Notes, without which Paperless-ngx 3.6.2 and newer send the notes of
+	 *   every document as none (paperless-ngx/paperless-ngx#15077);
 	 * - an upload, from the inbox or with "Send to Paperless", Add for Documents and View for
 	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them;
 	 * - per-user ownership View for Users, and with uploads Change for Documents, which gives the
@@ -88,6 +92,9 @@ final class AccountPermissions {
 			}
 			if ($config->followStoragePaths || $config->writeMetadata || $this->pathTemplate->customFieldNames($config->pathTemplate) !== []) {
 				$permissions[] = self::VIEW_CUSTOM_FIELD;
+			}
+			if ($config->writeMetadata) {
+				$permissions[] = self::VIEW_NOTE;
 			}
 		}
 		if ($uploads) {

@@ -547,6 +547,7 @@ OC.L10N.register(
 		"View for Tags": "“Bekijken” voor Labels",
 		"Add for Tags": "“Toevoegen” voor Labels",
 		"View for Custom Fields": "“Bekijken” voor Aangepaste velden",
+		"View for Notes": "“Bekijken” voor Notities",
 		"View for Paperless Tasks": "“Bekijken” voor Paperless-taken",
 		"View for UI Settings": "“Bekijken” voor UI-instellingen",
 		"View for Users": "“Bekijken” voor Gebruikers",
