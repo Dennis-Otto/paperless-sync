@@ -108,7 +108,7 @@ final class AccountPermissionsTest extends TestCase {
 	/** The page and the command show each permission as the settings of Paperless show it. */
 	public function testNamesThePermissionsAsPaperlessShowsThem(): void {
 		self::assertSame(
-			['„Anzeigen“ für Dokumente', '„Ändern“ für Dokumente', '„Hinzufügen“ für Tags', '„Anzeigen“ für Notizen', '„Anzeigen“ für Benutzer', 'delete_document'],
+			['„Anzeigen“ für Dokumente', '„Bearbeiten“ für Dokumente', '„Hinzufügen“ für Tags', '„Anzeigen“ für Notizen', '„Anzeigen“ für Benutzer', 'delete_document'],
 			AccountPermissions::labels(['view_document', 'change_document', 'add_tag', 'view_note', 'view_user', 'delete_document'], $this->germanL10n()),
 		);
 	}

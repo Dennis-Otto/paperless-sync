@@ -35,6 +35,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class CreateAccount extends Base {
 	/** The signs of the lines of the checklist, as the settings page shows them. */
 	private const SIGNS = [ConnectionCheck::PASSED => '✓', ConnectionCheck::WARNING => '!', ConnectionCheck::FAILED => '✗'];
+	/** What an administrator does once the account exists in Paperless, but the app could not take it. */
+	private const NOT_STORED = 'The account is ready in Paperless, but its token is not stored: once this is fixed, run the command again with --update.';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -117,6 +119,7 @@ final class CreateAccount extends Base {
 			}
 		} catch (\Throwable $exception) {
 			$this->error($output, 'Could not validate the Paperless and Nextcloud configuration: ' . $exception->getMessage());
+			$this->error($output, self::NOT_STORED);
 			return self::FAILED;
 		}
 		$labels = AccountPermissions::labels($permissions, $l10n);
@@ -138,7 +141,7 @@ final class CreateAccount extends Base {
 			$this->writeChecks($output, $checks, $l10n);
 		}
 		if ($blocking !== []) {
-			$this->error($output, $blocking[0]->translatedText($l10n) . ' The account is ready in Paperless, but its token is not stored: once this is fixed, run the command again with --update.');
+			$this->error($output, $blocking[0]->translatedText($l10n) . ' ' . self::NOT_STORED);
 			return self::FAILED;
 		}
 		if ($format === 'plain') {
@@ -150,7 +153,8 @@ final class CreateAccount extends Base {
 
 	/**
 	 * The token of the superuser from the file of --admin-token-file, or from standard input for -,
-	 * or null after it said what is missing.
+	 * or null after it said what is missing: a file that only root may read is the usual reason, as
+	 * occ runs as the user of the web server.
 	 */
 	private function superuserToken(InputInterface $input, OutputInterface $output): ?string {
 		$file = $input->getOption('admin-token-file');
@@ -163,10 +167,19 @@ final class CreateAccount extends Base {
 			$content = stream_get_contents($stream ?? STDIN);
 		} else {
 			$content = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+			if ($content === false) {
+				$this->error($output, "There is no file {$file}, or the user that runs occ may not read it.");
+				return null;
+			}
 		}
+		$source = $file === '-' ? 'Standard input' : "The file {$file}";
 		$token = is_string($content) ? trim($content) : '';
 		if ($token === '') {
-			$this->error($output, $file === '-' ? 'Standard input holds no token.' : "The file {$file} can't be read, or holds no token.");
+			$this->error($output, "{$source} holds no token.");
+			return null;
+		}
+		if (preg_match('/\s/', $token) === 1) {
+			$this->error($output, "{$source} holds more than the token: give the token alone.");
 			return null;
 		}
 

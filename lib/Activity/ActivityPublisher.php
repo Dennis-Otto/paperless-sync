@@ -42,9 +42,9 @@ final class ActivityPublisher {
 	}
 
 	/**
-	 * The entries of a run. A dry-run and a run that changed nothing add none, and an entry that
-	 * Nextcloud refuses, such as for a full database, is logged without failing the run, whose
-	 * changes are done.
+	 * The entries of a run. A dry-run and a run that changed nothing add none. No later run tells of
+	 * the same changes, so an entry that fails, such as for a storage that doesn't answer for its
+	 * file or a full database, is logged and leaves the others, and the run, whose changes are done.
 	 *
 	 * @param string $author the user who started the run by hand, whom the entries name, such as the
 	 *                       administrator of "Synchronize now", whose background job has no session
@@ -54,11 +54,16 @@ final class ActivityPublisher {
 		if ($report->dryRun) {
 			return;
 		}
+		$this->attempt(fn () => $this->publishRun($config, $report, $author));
+		foreach ($report->importResults() as $result) {
+			$this->attempt(fn () => $this->publishImport($config, $result, $author));
+		}
+	}
+
+	/** @param \Closure(): void $entry adds one entry */
+	private function attempt(\Closure $entry): void {
 		try {
-			$this->publishRun($config, $report, $author);
-			foreach ($report->importResults() as $result) {
-				$this->publishImport($config, $result, $author);
-			}
+			$entry();
 		} catch (\Throwable $exception) {
 			$this->logger->warning('Paperless Sync could not add the changes of its run to the activity stream: {error}', [
 				'error' => $exception->getMessage(),

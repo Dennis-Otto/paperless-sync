@@ -10,13 +10,15 @@
 // gives the App Store a summary and a description in each language. A variant of a language, such
 // as de_DE, the formal German, names the folders as its language does. Chinese, in the catalogs and
 // for the App Store, writes its dash as Chinese does, and Traditional Chinese the words of Taiwan,
-// as the catalogs of Nextcloud for Taiwan have them.
+// as the catalogs of Nextcloud for Taiwan have them. A catalog addresses its reader in one form,
+// and French has its apostrophe and its no-break spaces.
 //
 //   node scripts/check-l10n.mjs [--fix] [folder]
 //   node scripts/check-l10n.mjs --new <language> [--plural-form <rule>] [folder]
 //
 // --fix drops the texts that no code translates and the second of a repeated one, gives a variant
-// the folder names of its language, and writes each l10n/<language>.js from its
+// the folder names of its language, writes the apostrophes and the no-break spaces of French, and
+// writes each l10n/<language>.js from its
 // l10n/<language>.json; a missing text needs its words, so the check
 // lists it. --new writes the catalogs of a new language with an empty translation of every text,
 // which the check then lists, and takes the rule of its plurals from the table below or from
@@ -171,6 +173,37 @@ function chineseProblems(language, where, text) {
 		}
 	}
 	return found
+}
+
+/**
+ * How a catalog addresses the reader, as the table of docs/development.md says, with the words of
+ * the other form, which slip in with a new text. German with du has no line: its Sie is also the
+ * word for they.
+ */
+const addresses = {
+	de_DE: { form: 'Sie', other: /(?<!\p{L})(?:du|dir|dich|dein(?:e[mnrs]?)?)(?!\p{L})/iu },
+	es: { form: 'tú', other: /(?<!\p{L})ustedes(?!\p{L})|(?<!\p{L})usted(?!\p{L})/iu },
+	fr: { form: 'vous', other: /(?<!\p{L})(?:tu|toi|tes)(?!\p{L})/iu },
+	nl: { form: 'je', other: /(?<!\p{L})uw?(?!\p{L})/iu },
+	zh_CN: { form: '您', other: /你/u },
+	zh_TW: { form: '您', other: /你/u },
+}
+
+/** The words of the other form of address in a text, or nothing. */
+function addressProblems(language, where, text) {
+	const other = addresses[language]?.other.exec(text)
+	return other ? [`${where} addresses the reader with ${other[0]}, but its other texts with ${addresses[language].form}: ${JSON.stringify(text)}`] : []
+}
+
+/**
+ * A French text with its apostrophe, ’, and with a no-break space before : ; ? ! and », but not
+ * within a URL, and after «, so that no line starts with a mark. --fix writes it so.
+ */
+function frenchTypography(text) {
+	return text
+		.replace(/(?<=\p{L})'(?=[\p{L}«])/gu, '’')
+		.replace(/ ?(?<!\u00a0)([:;?!](?=[\s»)]|$)|»)/gu, '\u00a0$1')
+		.replace(/«(?!\u00a0) ?/gu, '«\u00a0')
 }
 
 /** The calls of PHP whose arguments are texts, by their position and by their name. */
@@ -563,6 +596,13 @@ for (const language of languages) {
 			problems.push(`${used.get(text)} translates a text that ${json} lacks: ${JSON.stringify(text)}`)
 		}
 	}
+	// First, as a text in quotes is compared with that of its label.
+	if (language === 'fr' && fix && unreadable.length === 0) {
+		for (const [text, translation] of Object.entries(translations)) {
+			const typeset = (form) => (typeof form === 'string' ? frenchTypography(form) : form)
+			translations[text] = Array.isArray(translation) ? translation.map(typeset) : typeset(translation)
+		}
+	}
 	for (const [text, translation] of Object.entries(translations)) {
 		const sources = pluralSources(text)
 		const translated = sources === null ? [translation] : translation
@@ -592,6 +632,12 @@ for (const language of languages) {
 		}
 		if (language.startsWith('zh_')) {
 			problems.push(...translated.flatMap((form) => chineseProblems(language, json, form)))
+		}
+		problems.push(...translated.flatMap((form) => addressProblems(language, json, form)))
+		if (language === 'fr') {
+			for (const form of translated.filter((form) => form !== frenchTypography(form))) {
+				problems.push(`${json} writes ${JSON.stringify(form)} without the apostrophe or a no-break space of French, which --fix writes: ${JSON.stringify(frenchTypography(form))}`)
+			}
 		}
 	}
 	for (const element of ['summary', 'description']) {
@@ -647,9 +693,9 @@ if (fixedLanguages.length > 0) {
 // No process.exit() here: it drops what a pipe hasn't taken yet, on Linux all after the first 64 KB.
 if (problems.length > 0) {
 	process.stdout.write(`${problems.join('\n')}\n\n`)
-	process.stdout.write(`${problems.length} problem(s) in the catalogs: an administrator who reads the language sees the English text of a missing one, a wrong placeholder loses a value or breaks the message, and Chinese with the dash or the words of another kind of Chinese reads as foreign.\n`)
+	process.stdout.write(`${problems.length} problem(s) in the catalogs: an administrator who reads the language sees the English text of a missing one, a wrong placeholder loses a value or breaks the message, and a text in the other form of address, or with the marks or the words of another language, reads as foreign.\n`)
 	process.stdout.write('Fix: add each missing text with its words and the same placeholders to its l10n/<language>.json, write Chinese as each line above says, then run node scripts/check-l10n.mjs --fix, which drops the unused and repeated texts and writes each l10n/<language>.js. docs/development.md#translations explains the check.\n')
 	process.exitCode = 1
 } else {
-	process.stdout.write(`The ${used.size} texts that the app translates are all in ${languages.map((language) => `l10n/${language}.json`).join(', ')}, with their words, placeholders and plural forms, once each, each l10n/<language>.js holds the same, appinfo/info.xml has a summary and a description in each language, a variant such as de_DE names the folders as its language, and Chinese writes its dashes, and in Taiwan its words, as Nextcloud does.\n`)
+	process.stdout.write(`The ${used.size} texts that the app translates are all in ${languages.map((language) => `l10n/${language}.json`).join(', ')}, with their words, placeholders and plural forms, once each, each l10n/<language>.js holds the same, appinfo/info.xml has a summary and a description in each language, a variant such as de_DE names the folders as its language, each catalog addresses its reader in one form, French has its no-break spaces, and Chinese writes its dashes, and in Taiwan its words, as Nextcloud does.\n`)
 }

@@ -1656,6 +1656,24 @@ broken_catalog 'l10n/zh_TW.json writes 日誌, a word of Simplified Chinese, whe
 fresh_catalogs
 edit_catalog zh_TW 't["_%n file is on its way to Paperless already._::_%n files are on their way to Paperless already._"] = ["%n 個文檔已在傳送到 Paperless 的途中。"]'
 broken_catalog 'l10n/zh_TW.json writes 文檔, a word of Simplified Chinese, where Taiwan writes 文件: "%n 個文檔已在傳送到 Paperless 的途中。"'
+# A catalog addresses its reader in one form, such as 您 and not 你, and French writes its
+# apostrophe ’ and a no-break space beside : and the like.
+fresh_catalogs
+edit_catalog zh_CN 't["Saving the settings…"] = "正在保存你的设置…"'
+broken_catalog 'l10n/zh_CN.json addresses the reader with 你, but its other texts with 您: "正在保存你的设置…"'
+fresh_catalogs
+edit_catalog de_DE 't["Status refreshed."] = "Dein Status ist aktualisiert."'
+broken_catalog 'l10n/de_DE.json addresses the reader with Dein, but its other texts with Sie: "Dein Status ist aktualisiert."'
+fresh_catalogs
+edit_catalog fr "t['Status refreshed.'] = \"L'état est actualisé.\""
+broken_catalog "l10n/fr.json writes \"L'état est actualisé.\" without the apostrophe or a no-break space of French, which --fix writes: \"L’état est actualisé.\""
+fresh_catalogs
+edit_catalog fr 't["Connect to Paperless"] = t["Connect to Paperless"].replaceAll("\u00a0", " "); t["Error"] = "Erreur « 1 »: https://example.com/a?b;c"'
+broken_catalog $'which --fix writes: "Erreur «\xc2\xa01\xc2\xa0»\xc2\xa0: https://example.com/a?b;c"'
+fresh_catalogs
+edit_catalog fr 'for (const [text, words] of Object.entries(t)) t[text] = JSON.parse(JSON.stringify(words).replaceAll("\u00a0", " ").replaceAll("\u2019", "\u0027"))'
+node scripts/check-l10n.mjs --fix "$l10n_copy" >/dev/null
+cmp -s l10n/fr.json "$l10n_copy/fr.json" || { echo 'scripts/check-l10n.mjs --fix should write the apostrophes and the no-break spaces of l10n/fr.json.'; exit 1; }
 fresh_catalogs
 edit_catalog zh_CN 't["Paperless Sync"] = "Paperless Sync 配置与搜索"'
 if ! output="$(node scripts/check-l10n.mjs --fix "$l10n_copy" 2>&1)"; then
@@ -1769,4 +1787,4 @@ if output="$(node "$l10n_copy/app/scripts/check-l10n.mjs" 2>&1)" || [[ "$output"
   echo "scripts/check-l10n.mjs should ask for the description of zh_TW as zh-hant in appinfo/info.xml, but says: $output"
   exit 1
 fi
-echo "scripts/check-l10n.mjs reports a missing, an unused, a repeated, an unreadable text, a wrong placeholder, a lone %, the wrong forms of a plural, a language without its texts for the App Store, a variant that names a folder otherwise than its language, Chinese with one — or a space beside ——, or, in Taiwan, a word of Simplified Chinese, and a broken catalog in every language, --fix writes each l10n/<language>.js anew, and --new starts a language."
+echo "scripts/check-l10n.mjs reports a missing, an unused, a repeated, an unreadable text, a wrong placeholder, a lone %, the wrong forms of a plural, a language without its texts for the App Store, a variant that names a folder otherwise than its language, a word of the other form of address, French without its apostrophes and no-break spaces, Chinese with one — or a space beside ——, or, in Taiwan, a word of Simplified Chinese, and a broken catalog in every language, --fix writes each l10n/<language>.js anew, and --new starts a language."

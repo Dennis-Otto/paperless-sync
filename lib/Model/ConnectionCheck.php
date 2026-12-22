@@ -52,7 +52,7 @@ final class ConnectionCheck {
 
 	/**
 	 * @param self::PASSED|self::FAILED|self::WARNING $status
-	 * @param list<string> $parameters the values of the placeholders of $message
+	 * @param list<string|RunError> $parameters the values of the placeholders of $message, or an error of the app, which translated() translates as well
 	 * @param list<string> $hintParameters the values of the placeholders of $hint
 	 * @param string $setting the setting that the line names as the way out, which the page moves the focus to
 	 */
@@ -82,7 +82,7 @@ final class ConnectionCheck {
 	}
 
 	/**
-	 * @param list<string> $parameters
+	 * @param list<string|RunError> $parameters
 	 * @param list<string> $hintParameters
 	 */
 	public static function failed(string $id, string $message, array $parameters, string $hint, bool $blocking = false, array $hintParameters = []): self {
@@ -111,7 +111,7 @@ final class ConnectionCheck {
 			'id' => $this->id,
 			'label' => $this->label($l10n),
 			'status' => $this->status,
-			'message' => $l10n->t($this->message, $this->parameters),
+			'message' => $l10n->t($this->message, array_map(static fn (string|RunError $parameter): string => is_string($parameter) ? $parameter : $parameter->translated($l10n), $this->parameters)),
 			'hint' => $this->hint === '' ? '' : $l10n->t($this->hint, $this->hintParameters),
 			'setting' => $this->setting,
 		];

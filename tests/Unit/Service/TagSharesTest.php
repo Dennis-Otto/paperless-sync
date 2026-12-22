@@ -273,8 +273,7 @@ final class TagSharesTest extends TestCase {
 		$paperless = new TestPaperlessClient();
 		$paperless->tagInfo = ['names' => ['11' => 'Katja'], 'inbox' => []];
 		$storage = $this->createStub(NextcloudStorageInterface::class);
-		$english = $this->createStub(IL10N::class);
-		$checklist = new ConnectionChecklist($paperless, $storage, $this->ownerMapping(), $english, $this->tagShares);
+		$checklist = new ConnectionChecklist($paperless, $storage, $this->ownerMapping(), $this->tagShares);
 		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
 
 		$checks = $checklist->checks($this->configService->get(), 'token');

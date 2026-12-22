@@ -11,6 +11,7 @@ namespace OCA\PaperlessSync\Tests\Unit\Service;
 
 use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\Owners;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\InvalidSettingException;
 use OCA\PaperlessSync\Service\OwnerMapping;
@@ -194,11 +195,11 @@ final class OwnerMappingTest extends TestCase {
 		$paperless->users = ['1' => 'alice', '2' => 'bob', '3' => 'carol', '4' => 'dave', '5' => 'erin', '6' => 'frank'];
 		$paperless->documents = [['id' => 1, 'owner' => 1], ['id' => 2, 'owner' => 1], ['id' => 3, 'owner' => 3], ['id' => 4, 'owner' => null]];
 		$storage = new TestStorage();
-		$storage->testFailures['bob'] = new \RuntimeException('The configured Nextcloud base folder is not a writable folder.');
+		$storage->testFailures['bob'] = new InvalidSettingException('The configured Nextcloud base folder is not a writable folder.', [], 'base_path');
 
 		$checks = $this->ownerMapping()->checks($config, $paperless, $storage);
 
-		self::assertSame([
+		self::assertEquals([
 			[ConnectionCheck::OWNERS, ConnectionCheck::PASSED, '%1$s → %2$s, documents: %3$s', ['alice', 'alice', '2'], ''],
 			[ConnectionCheck::OWNERS, ConnectionCheck::PASSED, '%1$s → %2$s, documents: %3$s', ['bob', 'bob', '0'], ''],
 			[ConnectionCheck::OWNERS, ConnectionCheck::PASSED, '%1$s → %2$s, the target user, as Nextcloud has no user with this ID; documents: %3$s', ['carol', 'paperless', '1'], ''],
@@ -207,7 +208,7 @@ final class OwnerMappingTest extends TestCase {
 			[ConnectionCheck::OWNERS, ConnectionCheck::PASSED, '%1$s → %2$s, the target user, as %3$s is no member of the group; documents: %4$s', ['frank', 'paperless', 'frank', '0'], ''],
 			[ConnectionCheck::OWNERS, ConnectionCheck::PASSED, 'Without an owner → %1$s, the target user, documents: %2$s', ['paperless', '1'], ''],
 			[ConnectionCheck::OWNERS, ConnectionCheck::WARNING, 'The table names %s, but Paperless has no user of that name.', ['nobody'], 'user_map'],
-			[ConnectionCheck::FOLDER, ConnectionCheck::WARNING, 'Nextcloud cannot store the files of %1$s there: %2$s', ['bob', 'The configured Nextcloud base folder is not a writable folder.'], ''],
+			[ConnectionCheck::FOLDER, ConnectionCheck::WARNING, 'Nextcloud cannot store the files of %1$s there: %2$s', ['bob', new RunError('The configured Nextcloud base folder is not a writable folder.', [], 'base_path')], ''],
 		], array_map(static fn (ConnectionCheck $check): array => [$check->id, $check->status, $check->message, $check->parameters, $check->setting], $checks));
 		self::assertFalse(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()) !== [], 'A mistake of the mapping blocks no save.');
 	}
@@ -273,7 +274,7 @@ final class OwnerMappingTest extends TestCase {
 		$checks = $this->ownerMapping()->checks($this->config(), $paperless, $storage);
 
 		self::assertSame([['alice', 'The configured Nextcloud base folder is not a writable folder.'], ['bob', 'The configured Nextcloud base folder is not a writable folder.']], array_map(
-			static fn (ConnectionCheck $check): array => $check->parameters,
+			static fn (ConnectionCheck $check): array => array_map(static fn (string|RunError $parameter): string => is_string($parameter) ? $parameter : $parameter->message(), $check->parameters),
 			array_values(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->id === ConnectionCheck::FOLDER)),
 		));
 		self::assertSame(['alice', 'bob'], array_column($storage->calls, 1));

@@ -33,7 +33,7 @@ abstract class Base extends Command {
 	private const COUNTS = [
 		'exported' => 'Exported',
 		'moved' => 'Moved',
-		'movedToTrash' => 'Moved to trash',
+		'movedToTrash' => 'Moved to deleted folder',
 		'permanentlyDeleted' => 'Deleted',
 		'removedExcluded' => 'Excluded copies removed',
 		'removedReassigned' => 'Copies of another user now',
@@ -124,15 +124,23 @@ abstract class Base extends Command {
 		}
 	}
 
-	/** A line as it is: a name of a file may have characters that Symfony takes for its tags. */
+	/**
+	 * A line as it is: a name of a file may have characters that Symfony takes for its tags. Only a
+	 * control character, such as the line break in the error of another server, becomes a space, so
+	 * that each change and each error of a report stays on its own line, for people and for grep.
+	 */
 	protected function line(OutputInterface $output, string $text): void {
-		$output->writeln($text, OutputInterface::OUTPUT_RAW);
+		$output->writeln(self::oneLine($text), OutputInterface::OUTPUT_RAW);
 	}
 
 	/** A message about a failure, on standard error, where a script that reads the output doesn't take it for data. */
 	protected function error(OutputInterface $output, string $message): void {
 		$target = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
-		$target->writeln($message, OutputInterface::OUTPUT_RAW);
+		$target->writeln(self::oneLine($message), OutputInterface::OUTPUT_RAW);
+	}
+
+	private static function oneLine(string $text): string {
+		return rtrim((string)preg_replace('/\p{Cc}+/u', ' ', mb_scrub($text, 'UTF-8')));
 	}
 
 	private static function integer(mixed $value): int {
