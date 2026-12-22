@@ -498,6 +498,23 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 				$l->t('Pick tags of Paperless, or type a name and press Enter.') . ' ' . $l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case. A run reports the names that Paperless has no tag of, or creates their tags when it may. Paperless names each document after its file.'),
 				static fn () => $help('tags-of-the-inbox', $l->t('Tags of the inbox')),
 			); ?>
+			<!-- The owner in Paperless of the documents that the app sends there. Per-user ownership gives each its user, so the choice has no effect there, which the page says. -->
+			<div class="paperless-sync-grid">
+				<label class="paperless-sync-field">
+					<span><?php p($l->t('Owner of imported documents')); ?></span>
+					<select id="paperless-sync-upload-owner" data-setting="upload_owner" aria-describedby="paperless-sync-upload-owner-hint" <?php if ($config->perUser()) {
+						print_unescaped('disabled');
+					} ?>>
+						<option value="account" <?php if ($config->uploadOwner !== $config::UPLOAD_OWNER_NONE) {
+							print_unescaped('selected');
+						} ?>><?php p($l->t('The account of the app')); ?></option>
+						<option value="none" <?php if ($config->uploadOwner === $config::UPLOAD_OWNER_NONE) {
+							print_unescaped('selected');
+						} ?>><?php p($l->t('No owner')); ?></option>
+					</select>
+				</label>
+			</div>
+			<p class="settings-hint" id="paperless-sync-upload-owner-hint"><span data-per-user<?php if (!$config->perUser()) { ?> hidden<?php } ?>><?php p($l->t('This choice has no effect while "Who gets the documents" is set to "Each user": each document then gets the user of Paperless whose file it was as its owner.')); ?> </span><?php p($l->t('Paperless makes the account of the app the owner of every document that the app sends, from the inbox, with "Send to Paperless" and by the rules of Flow alike, so other users of Paperless see it only when it is shared with them. With "No owner", the app takes the owner away once Paperless has imported the document: then everyone in Paperless who may view documents sees it, also a private one. Documents that Paperless has already keep their owner. The account needs the permission Change for Documents.')); ?> <?php $help('owner-of-imported-documents', $l->t('Owner of imported documents')); ?></p>
 			<div class="paperless-sync-grid">
 				<div class="paperless-sync-field">
 					<label for="paperless-sync-send-group"><?php p($l->t('Group that may send files')); ?></label>

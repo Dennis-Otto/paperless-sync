@@ -105,6 +105,15 @@ A monitor, such as Uptime Kuma or Home Assistant, calls `GET /index.php/apps/pap
 - **The health, nothing more.** The answer has `healthy`, `health`, `state`, `lastSuccess`, `failedRuns` and `failingSince`, and nothing that the call chooses: no error of a run, whose text may name paths, documents and the address of Paperless, no counts, no user of Nextcloud and no version of Paperless. It is 200 whatever the health, so that a monitor tells a failing mirror from a health check that it can't reach.
 - **Nothing changes.** The health check only reads the status; it starts no run and writes nothing but what Nextcloud's brute-force protection counts.
 
+### Imported documents without an owner
+
+With *Owner of imported documents* set to *No owner*, everyone in Paperless who may view documents sees what the app sends. The setting is off until an administrator chooses it, its hint and [the guide](guide.md#owner-of-imported-documents) say what it opens, and a value that the app doesn't know, such as one that `occ` stored, counts as off. Taking an owner away can't be undone by the app, so it asks for two proofs before each change:
+
+- **The document is one of its uploads since the setting.** The app keeps a record of each, from right before the upload. The task of the upload names it, or the task of a part of an upload that Paperless split by its barcodes. After an answer that never came, or a task that Paperless no longer lists, a document counts only with the content of the file and an ID above every document that had this content before the upload.
+- **The account of the app owns it.** The app reads the owner right before it changes it, and leaves a document that belongs to anyone else. Without the ID of its account, from **View** for UI Settings, it changes none.
+
+An upload from before has no such record, or one of per-user ownership, whose user expects the document to be theirs, so its document keeps its owner also when the setting changes while Paperless still imports it. The tests are in `tests/Unit/Service/OwnerlessUploadsTest.php`, and the contract tests take the owner away in a real Paperless-ngx 2.x and 3.x.
+
 ### Per-user ownership
 
 With *Who gets the documents* set to *Each user, those they own in Paperless*, one account of Paperless still reads every document, with the one token of the settings, and the app gives each document to the user of Nextcloud of its owner ([decision 0025](decisions/0025-each-user-gets-the-documents-they-own-through-one-account-of-the-app.md)). No user enters a URL or a token of their own, so the protection of the token, the checks of the URL and the local network stay as they are. What changes:

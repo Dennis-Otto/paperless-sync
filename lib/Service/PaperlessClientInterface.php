@@ -124,13 +124,15 @@ interface PaperlessClientInterface {
 	 * Makes the user of Paperless with the ID $owner the owner of a document, as per-user ownership
 	 * does with the document of a file that a user of Nextcloud sent: Paperless makes the account
 	 * that uploads a file the owner of its document. Only the owner changes, not the permissions.
+	 * Null takes the owner away, so that every user of Paperless who may view documents sees the
+	 * document (OwnerlessUploads).
 	 * A document that Paperless doesn't show the account after the change, such as one that it gave
 	 * away without keeping the permission View, counts as changed.
 	 *
 	 * @throws PaperlessRequestException when Paperless can't be reached
 	 * @throws PaperlessOwnerException when Paperless answers that it doesn't change the owner, such as for an account that may not change the document, with the status of its answer
 	 */
-	public function setOwner(int $documentId, int $owner): void;
+	public function setOwner(int $documentId, ?int $owner): void;
 
 	/**
 	 * The user of Paperless with this username, as an account that may manage users, such as a

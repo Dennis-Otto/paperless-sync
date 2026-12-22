@@ -885,6 +885,7 @@ SCENARIOS=(
 	'per-user: conflicts'
 	'shared: per-user'
 	'user-tags: shared'
+	'no-owner: connection'
 	'languages: connection'
 )
 # The checks in the browser of the scenario browser, in the order of a full run, with the
@@ -2466,6 +2467,58 @@ assert answer["removed"] == 1 and sys.argv[2] not in [share["id"] for share in a
 	assert_dav_missing e2e-other "${INITIAL_PATH}"
 	assert_dav_file sync-target "${INITIAL_PATH}" 'Synthetic Paperless archive document'
 	assert_trashed e2e-other '2026-08-26 - Monthly invoice [P123].pdf' "${TMP_DIR}/trash-before-user-tags.txt"
+}
+
+# "No owner" for the imported documents: Paperless makes the account of the app the owner of each
+# upload, and the run that learns of the end of its task takes the owner away, from the document
+# of a file of the inbox, from both that Paperless makes of a file that it splits by its
+# barcodes, and from that of a file sent from Files. A dry-run says so and changes nothing. The
+# archive export is off, so that the copies of the other scenarios stay.
+scenario_no_owner() {
+	control /control/scenario/empty >/dev/null
+	for folder in Documents Documents/Paperless Documents/Paperless/Inbox; do
+		dav_status sync-target MKCOL "${folder}" >/dev/null
+	done
+	curl --fail-with-body --silent --show-error \
+		--user "e2e-admin:${PASSWORD}" \
+		--header 'Accept: application/json' \
+		--header 'OCS-APIRequest: true' \
+		--request POST \
+		--data-urlencode 'settings[upload_owner]=none' \
+		--output "${TMP_DIR}/no-owner-checklist.json" \
+		"${BASE_URL}/apps/paperless_sync/settings/test"
+	assert_json no-owner-checklist "${TMP_DIR}/no-owner-checklist.json"
+	save_settings "${TMP_DIR}/no-owner-settings.json" upload_owner=none export_enabled=0
+	dav_upload sync-target 'Documents/Paperless/Inbox/bill.pdf' '%PDF-1.4 Synthetic bill for everyone.'
+	dav_upload sync-target 'Documents/Paperless/Inbox/pages.pdf' '%PDF-1.4 Synthetic pages with a barcode.'
+	sync_run true "${TMP_DIR}/no-owner-dry-run.json"
+	assert_json no-owner-submitted "${TMP_DIR}/no-owner-dry-run.json"
+	sync_run false "${TMP_DIR}/no-owner-submitted.json"
+	assert_json no-owner-submitted "${TMP_DIR}/no-owner-submitted.json"
+	control /control/task-of/bill.pdf/success >/dev/null
+	control /control/task-of/pages.pdf/split >/dev/null
+	mock_state > "${TMP_DIR}/mock-no-owner-before.json"
+	assert_json mock-no-owner "${TMP_DIR}/mock-no-owner-before.json" 0
+	sync_run false "${TMP_DIR}/no-owner.json"
+	assert_json no-owner "${TMP_DIR}/no-owner.json"
+	mock_state > "${TMP_DIR}/mock-no-owner.json"
+	assert_json mock-no-owner "${TMP_DIR}/mock-no-owner.json" 3
+	assert_dav_missing sync-target 'Documents/Paperless/Inbox/bill.pdf'
+	assert_dav_missing sync-target 'Documents/Paperless/Inbox/pages.pdf'
+	dav_upload e2e-admin 'for-everyone.pdf' '%PDF-1.4 Synthetic letter for everyone.'
+	SEND_STATUS="$(send_files e2e-admin "${TMP_DIR}/send-no-owner.json" "$(file_id e2e-admin 'for-everyone.pdf')")"
+	if [[ "${SEND_STATUS}" != "200" ]]; then
+		echo "Send to Paperless did not queue the file: HTTP ${SEND_STATUS}, $(cat "${TMP_DIR}/send-no-owner.json")" >&2
+		exit 1
+	fi
+	SEND_JOB_ID="$(occ background-job:list --class='OCA\PaperlessSync\Cron\SendJob' --output=json | json_value 0 id)"
+	occ background-job:execute --force-execute "${SEND_JOB_ID}" >/dev/null
+	control /control/task-of/for-everyone.pdf/success >/dev/null
+	occ background-job:execute --force-execute "${SEND_JOB_ID}" >/dev/null
+	mock_state > "${TMP_DIR}/mock-no-owner-sent.json"
+	assert_json mock-no-owner "${TMP_DIR}/mock-no-owner-sent.json" 4
+	save_settings "${TMP_DIR}/owner-settings.json" upload_owner=account export_enabled=1
+	echo "The imported documents without an owner pass after ${SECONDS} s."
 }
 
 # Nextcloud in French, as a new installation sees it: its default language, an administrator

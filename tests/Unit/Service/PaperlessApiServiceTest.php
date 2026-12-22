@@ -1039,6 +1039,34 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertFalse($request['options']['http_errors'], 'Errors must come back as responses, with the reason in their body.');
 	}
 
+	/** "No owner" of the imported documents sends null, not 0 or an empty text, which Paperless refuses. */
+	public function testTakesTheOwnerFromADocument(): void {
+		$this->responses[] = [200, ['id' => 77, 'owner' => null]];
+		$this->responses[] = [403, ['detail' => 'Insufficient permissions.']];
+
+		$this->service->setOwner(77, null);
+		self::assertSame(['owner' => null], $this->requests[0]['options']['json']);
+
+		$this->expectException(PaperlessOwnerException::class);
+		$this->expectExceptionMessage('Paperless did not take the owner from the document 77: HTTP 403: Insufficient permissions.');
+		$this->service->setOwner(77, null);
+	}
+
+	/**
+	 * Paperless-ngx 2.x and 3.x take the owner from a document as the app asks for it, and answer
+	 * with the document, which the account still sees.
+	 */
+	#[DataProvider('paperlessLines')]
+	public function testPaperlessTakesTheOwnerAway(string $line): void {
+		$recording = self::recording($line, 'clear-owner');
+		$this->responses[] = [$recording['status'], $recording['body']];
+
+		$this->service->setOwner(77, null);
+
+		self::assertSame([200, null], [$recording['status'], $recording['body']['owner']]);
+		self::assertStringStartsWith('PATCH /api/documents/', $recording['request']);
+	}
+
 	/**
 	 * Paperless-ngx 2.x saves the owner, then reads the document again as the account, which no
 	 * longer sees a document that it gave away without the permission View: the 404 is a success.
@@ -3205,6 +3233,50 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame(['paperless', 'documents', 'upload', 'inbox_tags'], array_map(static fn (ConnectionCheck $check): string => $check->id, $checks));
 		self::assertEquals($line, $checks[3]);
 		self::assertCount(2, $this->requests, 'The permissions are those of the account, which the checklist read for the upload.');
+	}
+
+	/**
+	 * The answer of /api/ui_settings/ and the line of the imported documents that are to have no owner.
+	 *
+	 * @return array<string, array{array{0: int, 1: mixed}, ConnectionCheck}>
+	 */
+	public static function uploadOwnerAccounts(): array {
+		$passed = ConnectionCheck::passed('upload_owner', 'The account may change documents, so the imported ones get no owner.');
+		$unknown = static fn (string $hint): ConnectionCheck => ConnectionCheck::warning('upload_owner', 'Paperless did not name the account of the app, so the imported documents may keep it as their owner.', [], $hint);
+
+		return [
+			'with Change for Documents' => [[200, self::account(false, ['documents.change_document'])], $passed],
+			'as a superuser' => [[200, self::account(true, [])], $passed],
+			'without Change for Documents' => [[200, self::account(false, ['view_document', 'add_document'])], new ConnectionCheck(
+				'upload_owner',
+				ConnectionCheck::FAILED,
+				'The account may not change documents, so the imported ones keep it as their owner.',
+				[],
+				'In Paperless, under Users & Groups, give the account the permission Change for Documents, or choose "The account of the app" in "Owner of imported documents".',
+				setting: 'upload_owner',
+			)],
+			'without View for UI Settings' => [[403, ['detail' => 'You do not have permission to perform this action.']], $unknown('In Paperless, under Users & Groups, give the account the permissions View for UI Settings and Change for Documents: the app takes the owner only from documents of its own account.')],
+			'a Paperless without the page' => [[404, ['detail' => 'Not found.']], $unknown('The first import shows it; the account needs the permissions View for UI Settings and Change for Documents.')],
+		];
+	}
+
+	/**
+	 * With "No owner" for the imported documents, the checklist checks that the account may change
+	 * documents. Without the setting, and in per-user ownership, in which it has no effect, there is
+	 * no such line.
+	 *
+	 * @param array{0: int, 1: mixed} $account
+	 */
+	#[DataProvider('uploadOwnerAccounts')]
+	public function testTheOwnerOfImportedDocumentsHasALineOfItsOwn(array $account, ConnectionCheck $line): void {
+		foreach ([['upload_owner' => 'none'], ['upload_owner' => 'none', 'ownership' => 'per-user'], []] as $settings) {
+			$this->responses = [[200, self::page(1)], $account];
+
+			$checks = $this->preflight(['export_enabled' => false] + $settings);
+
+			$lines = array_values(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->id === 'upload_owner'));
+			self::assertEquals($settings === ['upload_owner' => 'none'] ? [$line] : [], $lines);
+		}
 	}
 
 	/** A count of the documents of other owners that can't be read leaves the trash with its note. */

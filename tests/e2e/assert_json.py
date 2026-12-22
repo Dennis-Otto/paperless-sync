@@ -838,6 +838,28 @@ elif mode in ("per-user", "per-user-sent"):
     for entry in payload["entries"]:
         if entry["type"] == "remove-reassigned" and entry.get("user") != "sync-target":
             raise AssertionError(f"{mode}: a copy left the archive of another user than the target user: {entry!r}")
+elif mode == "no-owner-checklist":
+    expect_line("upload_owner", "passed", "The account may change documents, so the imported ones get no owner.")
+elif mode == "no-owner-submitted":
+    # A dry-run and the run after it say that the documents are to have no owner.
+    expect("errors", 0)
+    for name in ("bill.pdf", "pages.pdf"):
+        expect_action(f"IMPORT: Documents/Paperless/Inbox/{name}, without an owner")
+elif mode == "no-owner":
+    # The task of the bill names its document; Paperless split the pages into two documents.
+    expect("errors", 0)
+    expect("importsSucceeded", 2)
+    expect_action("IMPORT SUCCESS: Documents/Paperless/Inbox/pages.pdf, without an owner")
+    bills = [entry for entry in payload["entries"] if entry.get("path") == "Documents/Paperless/Inbox/bill.pdf"]
+    if len(bills) != 1 or bills[0].get("type") != "import-success" or bills[0].get("values") != {"owner": "none"} or bills[0].get("document", 0) <= 500:
+        raise AssertionError(f"{mode}: the report doesn't name the bill without an owner: {payload!r}")
+elif mode == "mock-no-owner":
+    # Each document of an upload lost its owner once: the bill, the two parts of the pages, and
+    # with the argument 4 the file sent from Files.
+    taken = payload.get("ownersTaken", [])
+    documents = {(task.get("result_data") or {}).get("document_id") for task in payload["tasks"].values()}
+    if len(taken) != int(argument) or len(set(taken)) != len(taken) or not set(taken) <= documents:
+        raise AssertionError(f"{mode}: the documents {taken!r} lost their owner, not {argument} of the uploads {documents!r}")
 elif mode == "per-user-split":
     # Paperless split the upload of e2e-owner by its barcodes: the report says so, and the document
     # of each of the two parts stays with the account of the app, which no archive gets; the report

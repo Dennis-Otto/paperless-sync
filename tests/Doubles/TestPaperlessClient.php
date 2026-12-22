@@ -53,7 +53,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	/** @var array<string, string> the content of the last upload of each name of a file */
 	public array $uploads = [];
 	/** The number of the uploads that Paperless took, after which it names the task of the last one: task-1, task-2 … */
-	private int $accepted = 0;
+	public int $accepted = 0;
 	/** @var array<string, array{status: string, message: string, documentId?: int|null, listed?: bool}> the tasks that Paperless lists, by default pending */
 	public array $tasks = [];
 	/** @var array<string, list<array{taskId: string, fileName: string, part: int}>> the tasks that Paperless lists for the parts of an upload that it split by its barcodes, by the task of the upload, as splitParts() picks them from its list of tasks */
@@ -325,7 +325,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	}
 
 	/** Changes the owner of the document, as a PATCH of /api/documents/<id>/ does, and records it. */
-	public function setOwner(int $documentId, int $owner): void {
+	public function setOwner(int $documentId, ?int $owner): void {
 		$this->ownerChanges[] = [$documentId, $owner];
 		if ($this->ownerException !== null) {
 			throw $this->ownerException;
