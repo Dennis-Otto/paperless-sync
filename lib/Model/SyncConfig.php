@@ -156,6 +156,16 @@ final class SyncConfig implements \JsonSerializable {
 		return new self(...$values);
 	}
 
+	/** The same settings with other names of tags, such as those that renamed tags have now; see FollowedTags. */
+	public function withTags(string $excludedTags, string $includedTags, string $userTags): self {
+		$values = get_object_vars($this);
+		$values['excludedTags'] = $excludedTags;
+		$values['includedTags'] = $includedTags;
+		$values['userTags'] = $userTags;
+
+		return new self(...$values);
+	}
+
 	/**
 	 * The same settings for the archive of another user of Nextcloud, in per-user ownership or for
 	 * a user with tags: the folders below the same base folder of that user, whose files, states,

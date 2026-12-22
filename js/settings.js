@@ -976,6 +976,8 @@
 			'export-stopped': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'trash-empty': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'excluded-tags-missing': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-taken': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-not-created': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'inbox-set-aside': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1040,6 +1042,22 @@
 					values.added ? translate('Tags in Nextcloud added: {tags}', { tags: values.added }) : '',
 					values.removed ? translate('Tags in Nextcloud removed: {tags}', { tags: values.removed }) : '',
 				].filter(Boolean).join(' · ')
+			case 'tag-renamed': {
+				const setting = {
+					excluded_tags: translate('Additional excluded Paperless tags'),
+					included_tags: translate('Only mirror documents with these tags'),
+				}[values.setting] || translate('Tags that a user may see')
+				return Number(values.named) === 1
+					? translate('Paperless renamed the tag {from} to {to}: "{setting}" takes the new name, and the tag works as before.', { from: values.from, to: values.to, setting })
+					: translate('Paperless renamed the tag {from} to {to}: it works as before, but "{setting}" cannot name it, as commas separate its tags. Give the tag a name without a comma.', { from: values.from, to: values.to, setting })
+			}
+			case 'excluded-tags-missing':
+				return translatePlural(
+					'Paperless has no tag named {names}, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
+					'Paperless has no tags named {names}, which "Additional excluded Paperless tags" names, so they keep no document out of the archive. Correct the names, or create the tags in Paperless.',
+					Number(values.count) || 0,
+					{ names: values.names },
+				)
 			case 'tags-taken':
 				return translatePlural(
 					'Nextcloud has a tag named {names} that Paperless Sync did not make, so the copies go without it. Rename the tag in Nextcloud or in Paperless.',

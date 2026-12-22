@@ -26,6 +26,8 @@ use Psr\Log\LoggerInterface;
  * The settings of the app, in the app configuration of Nextcloud, and the API token, in its
  * credentials store. Every setting is lazy: Nextcloud loads it when the app asks for it, not with
  * every request of every user.
+ *
+ * @psalm-import-type Known from FollowedTags
  */
 final class ConfigService {
 	/**
@@ -44,6 +46,8 @@ final class ConfigService {
 	private const TOKEN_URL_KEY = 'token_url';
 	/** The users whose archives the tags filled, see tagArchives(); no setting. */
 	private const TAG_ARCHIVES_KEY = 'tag_archives';
+	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
+	private const KNOWN_TAGS_KEY = 'known_tags';
 
 	private const DEFAULTS = [
 		'paperless_url' => '',
@@ -322,8 +326,15 @@ final class ConfigService {
 		return $this->validate($settings);
 	}
 
-	/** @param array<string, mixed> $settings */
-	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = ''): SyncConfig {
+	/**
+	 * Saves the settings. With $listedTags, the names of the tags of Paperless by their IDs as the
+	 * checklist of the save read them, it keeps the IDs of the tags that the settings name at once,
+	 * so that a tag that is renamed before the next run goes on doing what it did as well.
+	 *
+	 * @param array<string, mixed> $settings
+	 * @param array<string, string>|null $listedTags
+	 */
+	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = '', ?array $listedTags = null): SyncConfig {
 		$config = $this->validate($settings, $tokenCandidate);
 		$token = $this->resolveToken($tokenCandidate, $config->paperlessUrl);
 		$values = $config->jsonSerialize();
@@ -357,6 +368,12 @@ final class ConfigService {
 			}
 		}
 		$this->storeToken($config->paperlessUrl, $token);
+		$known = FollowedTags::stillNamed($config, $this->knownTags());
+		if ($listedTags !== null) {
+			$this->keepTags(FollowedTags::of($config, $known, $listedTags));
+		} else {
+			$this->storeKnownTags($known);
+		}
 
 		return $this->get();
 	}
@@ -421,8 +438,14 @@ final class ConfigService {
 		return $normalized;
 	}
 
-	/** The token with the URL that it may go to, nothing else, in the store of Nextcloud, which encrypts it. */
+	/**
+	 * The token with the URL that it may go to, nothing else, in the store of Nextcloud, which
+	 * encrypts it. Another one may reach another Paperless, so the IDs of the known tags count no more.
+	 */
 	private function storeToken(string $url, #[\SensitiveParameter] string $token): void {
+		if ($this->storedToken() !== ['url' => $url, 'token' => $token]) {
+			$this->storeKnownTags(FollowedTags::ofAnotherConnection($this->knownTags()));
+		}
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, ['url' => $url, 'token' => $token]);
 		$this->rememberTokenUrl($url);
 	}
@@ -782,6 +805,68 @@ final class ConfigService {
 		$value = $this->appConfig->getValueString(AppConstants::APP_ID, self::TAG_ARCHIVES_KEY, '', lazy: true);
 
 		return array_values(array_filter(explode("\n", $value), static fn (string $user): bool => $user !== ''));
+	}
+
+	/**
+	 * The tags of Paperless that the settings name, for each setting the names of each by its ID, as
+	 * the last run or save that read them kept them, so that a renamed tag goes on doing what it did
+	 * (FollowedTags). A value that is no such list, such as one that someone changed by hand, counts
+	 * as none.
+	 *
+	 * @return Known
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function knownTags(): array {
+		$stored = json_decode($this->appConfig->getValueString(AppConstants::APP_ID, self::KNOWN_TAGS_KEY, '{}', lazy: true), true);
+		$known = [];
+		foreach (FollowedTags::SETTINGS as $setting) {
+			$known[$setting] = [];
+			$tags = is_array($stored) ? ($stored[$setting] ?? null) : null;
+			foreach (is_array($tags) ? $tags : [] as $id => $names) {
+				$names = array_values(array_filter(is_array($names) ? $names : [], is_string(...)));
+				if ($names !== []) {
+					$known[$setting][$id] = $names;
+				}
+			}
+		}
+
+		return $known;
+	}
+
+	/**
+	 * Keeps the tags as Paperless has them now, and gives the settings the new names of the renamed
+	 * ones, which the log says. An administrator may have saved the settings since $followed read
+	 * them, so they are read anew, and only the names of the renamed tags change.
+	 */
+	public function keepTags(FollowedTags $followed): void {
+		$this->storeKnownTags($followed->known);
+		$renamed = array_filter($followed->renamed, static fn (array $rename): bool => $rename['named']);
+		if ($renamed === []) {
+			return;
+		}
+		foreach ($renamed as $rename) {
+			$this->logger->warning('Paperless renamed the tag {from} to {to}, so Paperless Sync names it by its new name in its setting {setting}, which works as before.', [
+				'app' => AppConstants::APP_ID,
+				'from' => $rename['from'],
+				'to' => $rename['to'],
+				'setting' => $rename['setting'],
+			]);
+		}
+		$this->appConfig->clearCache();
+		foreach (FollowedTags::SETTINGS as $setting) {
+			$value = $this->appConfig->getValueString(AppConstants::APP_ID, $setting, '', lazy: true);
+			$renamed = FollowedTags::rename($setting, $value, $followed->renamed);
+			if ($renamed !== $value) {
+				$this->appConfig->setValueString(AppConstants::APP_ID, $setting, $renamed, lazy: true);
+			}
+		}
+	}
+
+	/** @param Known $known */
+	private function storeKnownTags(array $known): void {
+		if ($known !== $this->knownTags()) {
+			$this->appConfig->setValueString(AppConstants::APP_ID, self::KNOWN_TAGS_KEY, json_encode($known, JSON_FORCE_OBJECT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), lazy: true);
+		}
 	}
 
 	/** @param list<string> $users the users whose archives the tags filled */

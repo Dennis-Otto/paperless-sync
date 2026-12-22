@@ -430,7 +430,8 @@ try {
 	await settle()
 	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === '' && await unsaved.isHidden(), `Removing the row again failed: ${await message.textContent()}`)
 	expect(await focused(save), 'A button that the keyboard pressed must have the focus again after its action.')
-	expect((await page.locator('#paperless-sync-user-tags-shares-status').textContent()) === '', 'The next look at the shares clears what the page said about the last.')
+	// The page looks at the shares after the save, which clears what it said about the last ones.
+	await page.locator('#paperless-sync-user-tags-shares-status:empty').waitFor({ state: 'attached' })
 	console.log('Settings: the tags that a user may see are a row for each user, picked from the users of Nextcloud and the tags of Paperless, and a share of the archive with that user is listed and removed with one click.')
 
 	// The tags for every import come from the same tags of Paperless, picked with the keyboard.
@@ -1154,6 +1155,9 @@ try {
 	// The report of a dry-run with the entries that no other check shows, and one whose dry-run
 	// stopped before its end and changed nothing.
 	const reportEntries = [
+		[{ type: 'tag-renamed', values: { setting: 'excluded_tags', from: 'Private', to: 'Personal', named: 1 } }, 'TAG RENAMED: Paperless renamed the tag Private to Personal, which works as before in "Additional excluded Paperless tags".'],
+		[{ type: 'tag-renamed', values: { setting: 'user_tags', from: 'Rent', to: 'Rent, flat', named: 0 } }, 'TAG RENAMED: Paperless renamed the tag Rent to Rent, flat'],
+		[{ type: 'excluded-tags-missing', values: { names: 'Drfat', count: 1 } }, 'EXCLUDED TAGS NOT FOUND: Drfat'],
 		[{ type: 'remove-excluded', document: 11, path: 'Documents/Paperless/Archive/Excluded [P11].pdf' }, 'REMOVE EXCLUDED P11: Documents/Paperless/Archive/Excluded [P11].pdf'],
 		[{ type: 'remove-reassigned', document: 12, path: 'Documents/Paperless/Archive/Reassigned [P12].pdf', user: DELEGATE }, 'REMOVE REASSIGNED P12: Documents/Paperless/Archive/Reassigned [P12].pdf'],
 		[{ type: 'scan-incomplete', values: { list: 'documents', received: 40, listed: 41 } }, 'SCAN INCOMPLETE: documents (40 of 41 received)'],
@@ -1184,6 +1188,9 @@ try {
 	await refreshed('A report with every kind of entry')
 	const entryTexts = await page.locator('#paperless-sync-report-entries').evaluate((list) => Array.from(list.querySelectorAll('.paperless-sync-entry-text'), (text) => text.textContent))
 	const expectedTexts = [
+		'Paperless renamed the tag Private to Personal: "Additional excluded Paperless tags" takes the new name, and the tag works as before.',
+		'Paperless renamed the tag Rent to Rent, flat: it works as before, but "Tags that a user may see" cannot name it, as commas separate its tags. Give the tag a name without a comma.',
+		'Paperless has no tag named Drfat, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
 		'The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.',
 		'This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.',
 		'The list of documents of Paperless came back incomplete or changed while the run read it (40 of 41 received), so no document counts as missing in this run.',

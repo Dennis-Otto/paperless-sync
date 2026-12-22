@@ -117,17 +117,18 @@ final class UserTags {
 	}
 
 	/**
-	 * The tags of each user that Paperless doesn't have, after a typo or a rename in Paperless. A
-	 * run leaves the archive of such a user as it is, as one that Nextcloud can't reach, as it would
+	 * The tags of each user that Paperless doesn't have, after a typo, or that are gone from it, as
+	 * FollowedTags tells: a renamed one counts by its new name. A run leaves the archive of such a user as it is, as one that Nextcloud can't reach, as it would
 	 * otherwise take from them the copies of the documents that they may see; the target user and
 	 * every other user still get theirs. The lists of Paperless are complete, or PaperlessApiService
 	 * fails the run, so a name that isn't there is missing indeed.
 	 *
 	 * @param array<string, string> $tagNames the names of the tags of Paperless, by their IDs
+	 * @param list<string> $gone the names of the tags that are gone, also when Paperless has a new tag of the name
 	 * @return array<array-key, list<string>> the names that Paperless doesn't have, by the IDs of their users, which PHP turns into numbers when they are digits
 	 */
-	public function unknown(array $tagNames): array {
-		$known = array_map('mb_strtolower', array_values($tagNames));
+	public function unknown(array $tagNames, array $gone = []): array {
+		$known = array_diff(array_map('mb_strtolower', array_values($tagNames)), array_map('mb_strtolower', $gone));
 		$missing = [];
 		foreach ($this->tags as $user => $tags) {
 			$names = array_values(array_filter($tags, static fn (string $name): bool => !in_array(mb_strtolower($name), $known, true)));

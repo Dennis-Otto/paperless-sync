@@ -69,6 +69,10 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_STORAGE_PATHS_UNSUPPORTED = 'storage-paths-unsupported';
 	/** A notice: uploads of per-user ownership may still create their documents, so the documents of the account stay where they are. */
 	public const TYPE_UPLOADS_WAITING = 'uploads-waiting';
+	/** A notice: Paperless renamed a tag that the settings name, which works as before under its new name. */
+	public const TYPE_TAG_RENAMED = 'tag-renamed';
+	/** A notice: Paperless has no tag of the names of excluded tags, which keep no document out. */
+	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
 	public const TYPE_DOCUMENTS_WAITING = 'documents-waiting';
 
@@ -277,7 +281,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {
