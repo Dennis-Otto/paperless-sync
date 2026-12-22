@@ -73,12 +73,11 @@ final class SyncService {
 		if ($batchSize !== null && $batchSize < 1) {
 			throw new InvalidArgumentException('The batch size must be at least 1.');
 		}
-		$this->lock();
+		$this->start($dryRun);
 		$report = new SyncReport($dryRun, $this->now(), unsavedSettings: $settings !== null);
 		$config = null;
 		$separate = false;
 		try {
-			$this->status->started($dryRun);
 			[$config, $connection] = $settings === null
 				? $this->configService->snapshot()
 				: [$settings, $this->configService->connection($settings)];
@@ -267,6 +266,22 @@ final class SyncService {
 		if ($this->status->alive()) {
 			$this->lockingProvider->releaseLock(AppConstants::LOCK_PATH, ILockingProvider::LOCK_EXCLUSIVE);
 			throw new LockedException(AppConstants::LOCK_PATH);
+		}
+	}
+
+	/**
+	 * Takes the lock for a run, which the status then follows. A status that can't be saved, as when
+	 * the database fails, frees the lock again, which a worker that keeps running would hold on to.
+	 *
+	 * @throws LockedException while another run is active
+	 */
+	private function start(bool $dryRun): void {
+		$this->lock();
+		try {
+			$this->status->started($dryRun);
+		} catch (\Throwable $exception) {
+			$this->lockingProvider->releaseLock(AppConstants::LOCK_PATH, ILockingProvider::LOCK_EXCLUSIVE);
+			throw $exception;
 		}
 	}
 
