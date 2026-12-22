@@ -105,15 +105,16 @@ final class Version000250Date20261130120000 extends SimpleMigrationStep {
 			if (isset($notedTasks[$taskId])) {
 				continue;
 			}
-			if ($taskId !== '') {
-				$state->deleteUpload($user, (string)($record['sha256'] ?? ''), $taskId);
-				++$ended;
-			}
+			// The note first: an update that stops between the two finds the record again, and the note.
 			$name = UploadNotes::cleaned(basename((string)($record['path'] ?? '')));
 			if (!isset($names[$user . '/' . $name])) {
 				$names[$user . '/' . $name] = true;
 				$state->addUploadNote($user, $name, (int)($record['created_at'] ?? 0));
 				++$noted;
+			}
+			if ($taskId !== '') {
+				$state->deleteUpload($user, (string)($record['sha256'] ?? ''), $taskId);
+				++$ended;
 			}
 		}
 

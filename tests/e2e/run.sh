@@ -1930,8 +1930,10 @@ scenario_delegation() {
 	occ admin-delegation:add 'OCA\PaperlessSync\Settings\AdminSettings' e2e-delegates >/dev/null
 	for route in 'GET /settings/users' 'GET /settings/users/sync-target' 'GET /settings/groups' \
 		'GET /settings/paperless/tags' 'GET /settings/webhook' 'POST /settings/webhook' 'DELETE /settings/webhook' \
+		'GET /settings/health-token' 'POST /settings/health-token' 'DELETE /settings/health-token' \
+		'GET /settings/user-tags/shares' 'DELETE /settings/user-tags/shares' \
 		'POST /settings' 'DELETE /settings' 'POST /settings/test' 'POST /settings/preview' 'POST /settings/account' \
-		'POST /sync/run' 'GET /sync/status'; do
+		'POST /sync/run' 'GET /sync/status' 'POST /sync/forget'; do
 		expect_route 403 e2e-other "${route% *}" "${route#* }"
 	done
 	expect_route 200 e2e-delegate GET '/settings/users?search=sync'

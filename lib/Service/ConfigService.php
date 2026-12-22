@@ -537,10 +537,11 @@ final class ConfigService {
 	}
 
 	/**
-	 * Stores the target user with the ID as Nextcloud spells it, which a save does since this
-	 * version, for a target user that an earlier version stored as it was typed, such as Dennis for
-	 * the user dennis. A target user that Nextcloud doesn't have stays as it is, for the connection
-	 * checklist to name.
+	 * Stores the target user with the ID as Nextcloud spells it, as a save does, for one that an
+	 * earlier version or occ stored as it was typed, such as Dennis for the user dennis. Each run
+	 * does it before it reads its settings, as it keeps the states of the copies under that ID:
+	 * under another spelling it would know no copy. A target user that Nextcloud doesn't have stays
+	 * as it is, for the connection checklist to name.
 	 *
 	 * @return string|null the ID as Nextcloud spells it, when the stored one differed, or else null
 	 */
