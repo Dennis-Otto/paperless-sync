@@ -27,6 +27,7 @@ use OCA\PaperlessSync\Model\SyncReport;
 use OCA\PaperlessSync\Service\ExportExecutor;
 use OCA\PaperlessSync\Service\ExportStates;
 use OCA\PaperlessSync\Service\MetadataSidecars;
+use OCA\PaperlessSync\Service\PaperlessClientInterface;
 use OCA\PaperlessSync\Service\SyncBatch;
 use OCA\PaperlessSync\Service\SyncStateRepositoryInterface;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
@@ -158,6 +159,50 @@ final class ExportExecutorTest extends TestCase {
 		self::assertSame('The connection broke', $this->state->exports[1]['last_error']);
 		self::assertFalse($this->batch->fits(SyncBatch::EXPORT), 'A failed export takes its place in the batch.');
 		self::assertTrue($this->batch->fits(SyncBatch::DELETE), 'A failed export is no change.');
+	}
+
+	/** @return array<string, array{string, string|null, string}> the conflict policy, the content that someone saves during the download, or null when they delete the copy, and what is at its path in the end */
+	public static function changesDuringADownload(): array {
+		return [
+			'conflicts are skipped: the edit stays' => ['skip', 'edited in Nextcloud', 'edited in Nextcloud'],
+			'conflicts are skipped: a deleted copy is written anew' => ['skip', null, self::CONTENT],
+			'copies are replaced: the new content wins' => ['replace', 'edited in Nextcloud', self::CONTENT],
+		];
+	}
+
+	/**
+	 * The download of a large document takes minutes. An edit that someone saves in the copy
+	 * meanwhile stays when conflicts are skipped, as one from before the run does, and the state
+	 * keeps its fingerprint, so that the next run sees the edit as a conflict too.
+	 */
+	#[DataProvider('changesDuringADownload')]
+	public function testAnEditDuringTheDownloadIsAConflictWhenConflictsAreSkipped(string $conflictMode, ?string $content, string $expected): void {
+		$export = $this->export(oldPath: self::NEW, download: true, ownTarget: true);
+		$this->storage->files[self::NEW] = 'the copy';
+		$paperless = $this->createStub(PaperlessClientInterface::class);
+		$paperless->method('downloadDocument')->willReturnCallback(function (int $document, bool $original, \Closure $write) use ($content): DocumentFingerprint {
+			if ($content === null) {
+				unset($this->storage->files[self::NEW]);
+			} else {
+				$this->storage->files[self::NEW] = $content;
+			}
+			$download = fopen('php://temp', 'w+b');
+			fwrite($download, self::CONTENT);
+			rewind($download);
+			$write($download);
+
+			return new DocumentFingerprint(hash('sha256', self::CONTENT), hash('md5', self::CONTENT));
+		});
+
+		$this->executor($this->state, null, ['conflictMode' => $conflictMode], $paperless)->apply($export);
+
+		self::assertSame($expected, $this->storage->files[self::NEW]);
+		if ($expected === $content) {
+			self::assertSame(['ERROR: P1: Nextcloud file conflict at ' . self::NEW . '.'], $this->report->actions);
+			self::assertSame('old fingerprint', $this->state->exports[1]['fingerprint']);
+		} else {
+			self::assertSame(['EXPORT P1: ' . self::NEW], $this->report->actions);
+		}
 	}
 
 	/** A copy that another document shares stays, and is removed after the export, with the folders that it leaves empty. */
@@ -370,14 +415,15 @@ final class ExportExecutorTest extends TestCase {
 		return new MetadataSidecars($this->storage, TestConfig::of(), $this->report, self::ARCHIVE, [], [], [], [], [], static fn (\Throwable $exception): bool => false);
 	}
 
-	private function executor(SyncStateRepositoryInterface $repository, ?MetadataSidecars $sidecars = null): ExportExecutor {
+	/** @param array<string, bool|int|string> $settings */
+	private function executor(SyncStateRepositoryInterface $repository, ?MetadataSidecars $sidecars = null, array $settings = [], ?PaperlessClientInterface $paperless = null): ExportExecutor {
 		return new ExportExecutor(
-			TestConfig::of(['batchSize' => $this->batch->size]),
+			TestConfig::of($settings + ['batchSize' => $this->batch->size]),
 			$this->report,
 			new ExportStates($repository, TestStorage::USER),
 			$this->batch,
 			$this->storage,
-			$this->paperless,
+			$paperless ?? $this->paperless,
 			$this->logger,
 			$this->clock,
 			self::ARCHIVE,

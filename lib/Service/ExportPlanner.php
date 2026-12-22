@@ -327,7 +327,10 @@ final class ExportPlanner {
 				return [new Unchanged($documentId, ['missing_runs' => 0, 'last_error' => null], $context)];
 			}
 			$deletedAt = $this->timestamp($document['deleted_at'] ?? null);
-			$values = ['state' => 'trash', 'missing_runs' => 0, 'last_seen' => $this->now(), 'trash_date' => $deletedAt, 'last_error' => null];
+			// A document that is marked already keeps the time of its mark, so that a trash of many
+			// documents without a copy costs no write for each of them in every run.
+			$values = ['state' => 'trash', 'missing_runs' => 0, 'trash_date' => $deletedAt, 'last_error' => null]
+				+ (($entry['state'] ?? '') !== 'trash' ? ['last_seen' => $this->now()] : []);
 			if ($this->config->trashMode === 'move' && $exists && !$this->isDeleted($oldPath)) {
 				return $this->batch->fits(SyncBatch::WRITE)
 					? [new MoveToDeleted($context, $oldPath, $this->deletedPath($oldPath, $deletedAt), SyncReport::TYPE_TRASH, $values)]
@@ -405,23 +408,30 @@ final class ExportPlanner {
 	 * when it fails. When the batch is full, or Nextcloud cannot store files in the archive, the
 	 * copy and its state stay as they are, so the next run moves or deletes it.
 	 *
+	 * The count of a document that is marked missing ends at the scans that the settings require,
+	 * which is all that a deletion asks for once the settings allow it: counting on would write the
+	 * state of every document that Paperless ever deleted in every run. While the settings allow
+	 * none, more scans that they require make it wait for nothing.
+	 *
 	 * @param array<string, int|string|null> $entry
 	 */
 	private function missingScan(int $documentId, array $entry, DocumentContext $context): ExportAction {
 		$missingRuns = (int)($entry['missing_runs'] ?? 0) + 1;
 		$state = (string)($entry['state'] ?? 'active');
 		$path = (string)($entry['path'] ?? '');
-		if ($missingRuns < $this->config->missingGraceRuns) {
-			return new WaitForMissing($documentId, $path, $missingRuns, $this->config->missingGraceRuns);
+		$required = $this->config->missingGraceRuns;
+		$deletes = $this->config->permanentDelete && ($state === 'trash' || $this->config->allowDirectDelete);
+		if ($missingRuns < $required && ($state !== 'missing' || $deletes)) {
+			return new WaitForMissing($documentId, $path, $missingRuns, $required);
 		}
-		if ($this->config->permanentDelete && ($state === 'trash' || $this->config->allowDirectDelete)) {
+		if ($deletes) {
 			if (!$this->files->exists($path)) {
 				return new ForgetState($documentId, $context);
 			}
 
 			return $this->batch->fits(SyncBatch::DELETE) ? new RemoveCopy($context, $path, SyncReport::TYPE_DELETE) : new Skipped();
 		}
-		$values = ['state' => 'missing', 'missing_runs' => $missingRuns, 'last_error' => null];
+		$values = ['state' => 'missing', 'missing_runs' => min($missingRuns, $required), 'last_error' => null];
 		if ($state === 'active' && $this->config->trashMode === 'move' && $this->files->exists($path)) {
 			return $this->batch->fits(SyncBatch::WRITE)
 				? new MoveToDeleted($context, $path, $this->deletedPath($path, $this->now()), SyncReport::TYPE_MISSING, $values)

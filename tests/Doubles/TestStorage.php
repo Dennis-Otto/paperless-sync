@@ -119,6 +119,14 @@ final class TestStorage implements NextcloudStorageInterface {
 		return null;
 	}
 
+	/** The SHA-256 of the content of the file, as listFiles() gives it. */
+	public function etag(string $userId, string $path): ?string {
+		$this->requirePath($path);
+		$content = $this->filesOfUser($userId)[$path] ?? null;
+
+		return $content !== null ? hash('sha256', $content) : null;
+	}
+
 	public function isWritableFolder(string $userId, string $path): bool {
 		$this->record('isWritableFolder', $userId, $path);
 		$this->writableChecks[] = $path;
