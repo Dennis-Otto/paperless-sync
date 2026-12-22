@@ -23,9 +23,11 @@
 (function() {
 	'use strict'
 
+	// The texts go into textContent, an attribute or a message, never into HTML, so their parameters
+	// stay as they are, neither escaped for HTML nor cleaned as HTML.
 	function translate(text, parameters) {
 		if (window.t) {
-			return window.t('paperless_sync', text, parameters, undefined, { escape: false })
+			return window.t('paperless_sync', text, parameters, undefined, { escape: false, sanitize: false })
 		}
 		return text.replace(/{(\w+)}/g, function(placeholder, name) {
 			return parameters && name in parameters ? String(parameters[name]) : placeholder
@@ -96,10 +98,12 @@
 		return typeof node.fileid === 'number' && (node.permissions & READ) !== 0 && downloadable(node)
 	}
 
+	// A message of Nextcloud, which reads a string as HTML and shows the text of that, so that a name
+	// such as "Costs <draft>.pdf" would lose a part: an element with the text keeps it as it is.
 	function toast(kind, text) {
 		const toasts = window.OCP && window.OCP.Toast
 		if (toasts && typeof toasts[kind] === 'function') {
-			toasts[kind](text)
+			toasts[kind](element('span', '', text))
 		}
 	}
 
