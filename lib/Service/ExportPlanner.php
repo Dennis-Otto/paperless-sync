@@ -246,9 +246,11 @@ final class ExportPlanner {
 			$attempt = true;
 			// When conflicts are skipped, a file at the path stays, unless it is the app's own copy,
 			// so the download or the move would be in vain. A copy that the user changed is no
-			// longer the app's own.
+			// longer the app's own. A copy whose path changes in the case of its letters alone is
+			// at its new path already on a storage that ignores it, and moves there as any other.
 			$ownCopy = false;
-			if ($this->config->conflictMode === 'skip' && $this->files->exists($target)) {
+			if ($this->config->conflictMode === 'skip' && $this->files->exists($target)
+				&& ($oldPath === $target || !$this->files->same($oldPath, $target))) {
 				$checksumOf = function () use ($documentId, $document, $useOriginal, $entry, $sourceRevision, $known, &$checksum): string {
 					$known ??= $this->knownChecksum($entry ?? [], $sourceRevision);
 					if ($known !== null) {

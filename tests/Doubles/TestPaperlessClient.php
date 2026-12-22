@@ -17,6 +17,7 @@ use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\PaperlessScan;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
+use OCA\PaperlessSync\Service\ChangedFileException;
 use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
 use OCA\PaperlessSync\Service\PaperlessClientInterface;
 
@@ -445,14 +446,18 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		return null;
 	}
 
-	public function uploadDocument($source, string $filename, array $tags = []): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string {
 		$this->uploadAttempts[] = $filename;
 		$failure = $this->uploadFailures[$filename] ?? $this->uploadException;
 		if ($failure !== null) {
 			throw $failure;
 		}
-		$content = stream_get_contents($source);
-		$this->uploads[$filename] = is_string($content) ? $content : '';
+		$sent = (string)stream_get_contents($source);
+		// As the client, which sends only the content that the app looked for.
+		if ($content !== null && hash('sha256', $sent) !== $content->sha256) {
+			throw new ChangedFileException();
+		}
+		$this->uploads[$filename] = $sent;
 		$this->uploadTags[$filename] = $tags;
 		$taskId = 'task-' . count($this->uploads);
 

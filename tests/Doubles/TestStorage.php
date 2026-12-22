@@ -57,8 +57,14 @@ final class TestStorage implements NextcloudStorageInterface {
 	public ?\Throwable $readException = null;
 	/** @var list<string> the paths that openRead was asked for */
 	public array $reads = [];
+	/** @var array<string, list<string>> what the next reads of a file give instead of its content, by its path, as while someone saves it or its storage breaks off */
+	public array $nextReads = [];
 	/** @var array<string, \Throwable> the failure of the write of one path, such as of a name that Nextcloud refuses */
 	public array $writeFailures = [];
+	/** @var array<string, string> the other paths at which the storage finds a file, by the path, as one that ignores the case of the letters does: the path of the file */
+	public array $otherSpellings = [];
+	/** @var array<string, string> the path of the file that each delete() leaves, by the path that it deletes, or '' for none */
+	public array $kept = [];
 	/** @var list<array{string, string}> the file paths and roots that pruneEmptyParents was asked about */
 	public array $prunes = [];
 	/** The number of empty folders that each pruneEmptyParents() removes. */
@@ -102,7 +108,11 @@ final class TestStorage implements NextcloudStorageInterface {
 		if (isset($this->existsFailures[$path])) {
 			throw $this->existsFailures[$path];
 		}
-		return array_key_exists($path, $files);
+		return array_key_exists($this->otherSpellings[$path] ?? $path, $files);
+	}
+
+	public function isSameFile(string $userId, string $path, string $other): bool {
+		return ($this->otherSpellings[$path] ?? $path) === ($this->otherSpellings[$other] ?? $other);
 	}
 
 	/** A folder exists while a file is in it, and has an ID of its own as well. */
@@ -168,9 +178,10 @@ final class TestStorage implements NextcloudStorageInterface {
 		return true;
 	}
 
-	public function delete(string $userId, string $path): void {
+	public function delete(string $userId, string $path, string $keep = ''): void {
 		$files = &$this->filesOf('delete', $userId, $path);
 		$this->requirePath($path);
+		$this->kept[$path] = $keep;
 		if ($this->deleteException !== null) {
 			throw $this->deleteException;
 		}
@@ -252,7 +263,7 @@ final class TestStorage implements NextcloudStorageInterface {
 			throw $this->readException;
 		}
 		$stream = fopen('php://temp', 'w+b');
-		fwrite($stream, $files[$path]);
+		fwrite($stream, isset($this->nextReads[$path]) ? array_shift($this->nextReads[$path]) ?? $files[$path] : $files[$path]);
 		rewind($stream);
 		$this->openedStreams[] = $stream;
 		return $stream;

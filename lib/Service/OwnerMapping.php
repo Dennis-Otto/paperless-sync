@@ -277,14 +277,16 @@ final class OwnerMapping {
 	 * The lines of the table "Paperless users with another Nextcloud ID": a user of Paperless, an
 	 * equals sign and the ID of a user of Nextcloud, such as jdoe = john.doe, with the number of
 	 * the line. Neither ID can hold an equals sign, and empty lines don't count. A line that is no
-	 * such mapping is refused when $strict, as a save checks the table, and left out otherwise.
+	 * such mapping is refused when $strict, as a save checks the table, and left out otherwise. A
+	 * byte that is no UTF-8, as occ config:app:set may store one, spoils its own line alone: without
+	 * the others, the documents of their users would go to the target user.
 	 *
 	 * @return list<array{line: int, paperless: string, nextcloud: string}>
 	 * @throws InvalidSettingException for a line that is no mapping, when $strict
 	 */
 	public static function parse(string $map, bool $strict = true): array {
 		$lines = [];
-		foreach (preg_split('/\R/u', $map) ?: [] as $index => $text) {
+		foreach (preg_split('/\R/u', mb_scrub($map, 'UTF-8')) ?: [] as $index => $text) {
 			$text = trim($text);
 			if ($text === '') {
 				continue;

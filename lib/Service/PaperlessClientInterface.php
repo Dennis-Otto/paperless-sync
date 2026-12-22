@@ -229,13 +229,17 @@ interface PaperlessClientInterface {
 
 	/**
 	 * Uploads a file as a new document, with the tags of $tags besides the inbox tags of Paperless,
-	 * and returns the ID of the task of Paperless that imports it.
+	 * and returns the ID of the task of Paperless that imports it. With $content, the checksums that
+	 * the file had when the app looked for it in Paperless, only that content goes to Paperless: the
+	 * file leaves the inbox once Paperless has it, so neither a file that someone saves meanwhile
+	 * nor the part of one that a failing storage gives may go in its place.
 	 *
 	 * @param resource $source
 	 * @param list<int> $tags the IDs of tags of Paperless
 	 * @throws PaperlessUploadException when Paperless doesn't take the file, or can't be reached
+	 * @throws ChangedFileException before anything goes to Paperless, when the source has another content than $content
 	 */
-	public function uploadDocument($source, string $filename, array $tags = []): string;
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string;
 
 	/**
 	 * The state of the task of an upload: its status in upper case, as Paperless names it, such as
