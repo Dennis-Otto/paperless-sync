@@ -18,6 +18,7 @@ use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
+use OCA\PaperlessSync\Service\ChangedFileException;
 use OCA\PaperlessSync\Service\FileVersions;
 use OCA\PaperlessSync\Service\InvalidSettingException;
 use OCA\PaperlessSync\Service\PaperlessApiService;
@@ -615,8 +616,8 @@ final class PaperlessApiServiceTest extends TestCase {
 		try {
 			$this->service->downloadDocument(123, true, self::noWrite());
 			self::fail('A failed download must be reported.');
-		} catch (RuntimeException $exception) {
-			self::assertSame('Paperless could not download document: HTTP 404.', $exception->getMessage());
+		} catch (PaperlessNotFoundException $exception) {
+			self::assertStringStartsWith('Paperless no longer has this document (HTTP 404)', $exception->runError()->message());
 		}
 		self::assertFileDoesNotExist($this->requests[0]['options']['sink']);
 	}
@@ -652,7 +653,6 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame($document, $this->service->document(123));
 		self::assertSame(self::URL . '/api/documents/123/', $this->requests[0]['url']);
 		self::assertSame(['fields' => implode(',', PaperlessApiService::DOCUMENT_FIELDS), 'truncate_content' => 'true'], $this->requests[0]['options']['query']);
-		self::assertFalse($this->requests[0]['options']['http_errors']);
 		self::assertSame('Token secret-token', $this->requests[0]['options']['headers']['Authorization']);
 	}
 
@@ -807,8 +807,7 @@ final class PaperlessApiServiceTest extends TestCase {
 	/** @return array<string, array{int, mixed, string}> */
 	public static function invalidDocumentAnswers(): array {
 		return [
-			'an error of Paperless' => [500, ['detail' => 'Server error'], 'Paperless could not query document 123: HTTP 500.'],
-			'a token that Paperless refuses' => [401, ['detail' => 'Invalid token.'], 'Paperless could not query document 123: HTTP 401.'],
+			'a redirect without an address' => [302, null, 'Paperless could not query document 123: HTTP 302.'],
 			'another document' => [200, ['id' => 124, 'title' => 'Wasser'], 'Paperless returned no document 123.'],
 			'a list' => [200, [['id' => 123]], 'Paperless returned no document 123.'],
 			'text' => [200, '"document"', 'Paperless returned no document 123.'],
@@ -823,6 +822,30 @@ final class PaperlessApiServiceTest extends TestCase {
 		$this->expectException(RuntimeException::class);
 		$this->expectExceptionMessage($message);
 		$this->service->document(123);
+	}
+
+	/** @return array<string, array{int, string, string}> the answer of Paperless and the start of what the run says of it */
+	public static function failedDocumentRequests(): array {
+		return [
+			'an error of Paperless' => [500, '<h1>Server Error (500)</h1>', 'Paperless, or the proxy in front of it, failed with HTTP 500.'],
+			'a token that Paperless refuses' => [401, '{"detail": "Invalid token."}', 'Paperless refused the API token (HTTP 401).'],
+			'a permission that the account lacks' => [403, '{"detail": "You do not have permission to perform this action."}', 'Paperless refused the request (HTTP 403): the account of the API token lacks a permission.'],
+			'a refused host name' => [400, self::REFUSED_HOST_PAGE, 'Paperless does not accept the host name of its URL (HTTP 400).'],
+		];
+	}
+
+	/** The run of one document says why Paperless gave none and what to do, as every other request does (#447). */
+	#[DataProvider('failedDocumentRequests')]
+	public function testAFailedRequestForOneDocumentSaysWhatHappenedAndWhatToDo(int $status, string $body, string $explanation): void {
+		$this->responses[] = [$status, $body];
+
+		try {
+			$this->service->document(123);
+			self::fail('A document that Paperless did not give must be reported.');
+		} catch (PaperlessRequestException $exception) {
+			self::assertStringStartsWith($explanation, RunError::of($exception)->message());
+			self::assertStringStartsNotWith($explanation, RunError::of($exception)->translated($this->germanL10n()));
+		}
 	}
 
 	public function testChecksumOfTheOriginalAndTheArchiveVersion(): void {
@@ -1016,6 +1039,34 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertFalse($request['options']['http_errors'], 'Errors must come back as responses, with the reason in their body.');
 	}
 
+	/** "No owner" of the imported documents sends null, not 0 or an empty text, which Paperless refuses. */
+	public function testTakesTheOwnerFromADocument(): void {
+		$this->responses[] = [200, ['id' => 77, 'owner' => null]];
+		$this->responses[] = [403, ['detail' => 'Insufficient permissions.']];
+
+		$this->service->setOwner(77, null);
+		self::assertSame(['owner' => null], $this->requests[0]['options']['json']);
+
+		$this->expectException(PaperlessOwnerException::class);
+		$this->expectExceptionMessage('Paperless did not take the owner from the document 77: HTTP 403: Insufficient permissions.');
+		$this->service->setOwner(77, null);
+	}
+
+	/**
+	 * Paperless-ngx 2.x and 3.x take the owner from a document as the app asks for it, and answer
+	 * with the document, which the account still sees.
+	 */
+	#[DataProvider('paperlessLines')]
+	public function testPaperlessTakesTheOwnerAway(string $line): void {
+		$recording = self::recording($line, 'clear-owner');
+		$this->responses[] = [$recording['status'], $recording['body']];
+
+		$this->service->setOwner(77, null);
+
+		self::assertSame([200, null], [$recording['status'], $recording['body']['owner']]);
+		self::assertStringStartsWith('PATCH /api/documents/', $recording['request']);
+	}
+
 	/**
 	 * Paperless-ngx 2.x saves the owner, then reads the document again as the account, which no
 	 * longer sees a document that it gave away without the permission View: the 404 is a success.
@@ -1044,6 +1095,21 @@ final class PaperlessApiServiceTest extends TestCase {
 			'an owner that Paperless does not take' => [400, ['owner' => ['Invalid pk "5" - object does not exist.']], 'Paperless did not make the user 5 the owner of the document 77: HTTP 400: owner: Invalid pk "5" - object does not exist.', true],
 			'an answer without a reason' => [502, '', 'Paperless did not make the user 5 the owner of the document 77: HTTP 502.', false],
 		];
+	}
+
+	/** A Paperless that refuses the host name of its URL says nothing about the owner, although 400 is a refusal that repeats. */
+	public function testARefusedHostNameIsNoRefusalOfAnOwnerOrATag(): void {
+		$this->responses[] = [400, self::REFUSED_HOST_PAGE];
+		$this->responses[] = [400, self::REFUSED_HOST_PAGE];
+
+		foreach ([fn () => $this->service->setOwner(77, 5), fn () => $this->service->createTag('Steuer')] as $change) {
+			try {
+				$change();
+				self::fail('A refused host name must be reported.');
+			} catch (PaperlessHostException $exception) {
+				self::assertSame(self::REFUSED_HOST_RUN, $exception->getMessage());
+			}
+		}
 	}
 
 	/** A refusal that repeats for the same document, such as 403, tells itself from one that may pass, such as 502 (#439). */
@@ -1419,6 +1485,42 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame(22, $sent['size'], 'Without a size the request has no Content-Length, and Paperless sees no file.');
 	}
 
+	/** @return array<string, array{string}> what the storage gives for the file "%PDF-inbox" */
+	public static function otherContents(): array {
+		return [
+			'a file that someone saved meanwhile' => ['%PDF-other'],
+			'the part before a storage broke off' => ['%PDF-in'],
+			'nothing of it' => [''],
+		];
+	}
+
+	/**
+	 * The app looks for the content of a file in Paperless and then reads the file again for its
+	 * upload, and the file leaves the inbox once Paperless has it: any other content than the one
+	 * that the app looked for stays, and nothing goes to Paperless.
+	 */
+	#[DataProvider('otherContents')]
+	public function testAnUploadSendsOnlyTheContentThatTheAppLookedFor(string $content): void {
+		$expected = DocumentFingerprint::of($this->source('%PDF-inbox'));
+
+		try {
+			$this->service->uploadDocument($this->source($content), 'police.pdf', [], $expected);
+			self::fail('Another content must not go to Paperless.');
+		} catch (ChangedFileException $exception) {
+			self::assertSame('The file changed while it was read, or its storage gave only a part of it, so it did not go to Paperless', $exception->getMessage());
+		}
+		self::assertSame([], $this->requests);
+		self::assertSame([], array_filter($this->temporaryFiles, 'file_exists'));
+
+		$sent = [];
+		$this->responses[] = function (array $options) use (&$sent): array {
+			$sent = $this->uploadedFile($options);
+			return [200, '"4f1e0f9a-task"'];
+		};
+		self::assertSame('4f1e0f9a-task', $this->service->uploadDocument($this->source('%PDF-inbox'), 'police.pdf', [], $expected));
+		self::assertSame('%PDF-inbox', $sent['content']);
+	}
+
 	public function testEmptyFileIsRefusedWithoutARequest(): void {
 		try {
 			$this->service->uploadDocument($this->source(''), 'empty.pdf');
@@ -1535,6 +1637,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::assertSame($message, $exception->getMessage());
 			self::assertSame($permanent, $exception->permanent, 'Only a refusal of the file itself repeats as long as the file stays the same.');
 			self::assertSame($status, $exception->statusCode);
+			self::assertSame($status < 500, $exception->createdNothing(), 'After an error of the server or of a proxy, Paperless may have the file all the same.');
 		}
 		self::assertSame([], array_filter($this->temporaryFiles, 'file_exists'));
 	}
@@ -1564,6 +1667,9 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::assertSame('Paperless could not be reached for the upload: cURL error 28: Connection timed out after 10001 milliseconds', $exception->getMessage());
 			self::assertFalse($exception->permanent);
 			self::assertSame(0, $exception->statusCode);
+			self::assertFalse($exception->createdNothing(), 'Paperless may have taken the file before the connection broke.');
+			self::assertStringStartsWith('Paperless did not answer in time (cURL error 28).', RunError::of($exception)->message(), 'The report explains it as the failure of any other request.');
+			self::assertStringStartsWith('Paperless hat nicht rechtzeitig geantwortet (cURL-Fehler 28).', RunError::of($exception)->translated($this->germanL10n()));
 			self::assertNull($exception->getPrevious(), 'The trace of the failure of the HTTP client holds the token.');
 		}
 		self::assertSame([], array_filter($this->temporaryFiles, 'file_exists'));
@@ -1640,9 +1746,73 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame([], array_filter($this->temporaryFiles, 'file_exists'));
 	}
 
+	/** @return array<string, array{string, int}> the message of the HTTP client and the code of its exception */
+	public static function pagesThatTookTooLong(): array {
+		return [
+			'longer than the request waits' => ['cURL error 28: Operation timed out after 60001 milliseconds with 0 bytes received', 0],
+			'longer than the proxy in front of Paperless waits' => ['Server error: `GET ' . self::URL . '/api/documents/` resulted in a `504 Gateway Time-out` response', 504],
+		];
+	}
+
+	/**
+	 * A Paperless that is too slow for a thousand documents in one answer gets smaller pages, for
+	 * the other lists of the run as well: before, every run of a large archive on a small computer
+	 * failed at the list of the documents.
+	 */
+	#[DataProvider('pagesThatTookTooLong')]
+	public function testAPageThatTakesTooLongMakesThePagesSmaller(string $failure, int $code): void {
+		$this->responses[] = [200, ['count' => 1300, 'results' => self::entries(1, 1000)]];
+		$this->responses[] = static function () use ($failure, $code): array {
+			throw new RuntimeException($failure, $code);
+		};
+		for ($page = 0; $page < 7; ++$page) {
+			$this->responses[] = [200, ['count' => 1300, 'results' => self::entries($page * 200 + 1, min(1300, ($page + 1) * 200))]];
+		}
+		$this->responses[] = [200, self::page(1)];
+
+		$scan = $this->service->documents();
+		$this->service->tags();
+
+		self::assertTrue($scan->complete);
+		self::assertSame(self::entries(1, 1300), $scan->documents, 'The list starts anew, so no document of the first page counts twice.');
+		self::assertSame([[1, 1000], [2, 1000], [1, 200], [2, 200], [3, 200], [4, 200], [5, 200], [6, 200], [7, 200], [1, 200]], array_map(static fn (array $request): array => [$request['options']['query']['page'], $request['options']['query']['page_size']], $this->requests));
+	}
+
+	/** A Paperless that doesn't even answer with a small page fails the run, and so does one that nobody can connect to, at once. */
+	public function testAPaperlessThatNeverAnswersFailsTheList(): void {
+		foreach (['Operation timed out after 60001 milliseconds with 0 bytes received' => [1000, 200, 40], 'Connection timed out after 10001 milliseconds' => [1000]] as $failure => $sizes) {
+			$this->requests = [];
+			$this->responses = array_fill(0, 3, static function () use ($failure): array {
+				throw new RuntimeException('cURL error 28: ' . $failure);
+			});
+			try {
+				$this->client()->documents();
+				self::fail('A list without an answer must be reported.');
+			} catch (PaperlessRequestException $exception) {
+				self::assertStringStartsWith('Paperless did not answer in time (cURL error 28).', RunError::of($exception)->message());
+			}
+			self::assertSame($sizes, array_map(static fn (array $request): mixed => $request['options']['query']['page_size'], $this->requests));
+		}
+	}
+
+	/** The lists of a large archive have many pages, each of which may take many seconds: each is a sign of life of the run. */
+	public function testEachPageOfAListOfARunIsASignOfLife(): void {
+		$signs = [];
+		$service = $this->client(signOfLife: function () use (&$signs): void {
+			$signs[] = count($this->requests);
+		});
+		$this->responses[] = [200, ['count' => 2001, 'results' => self::entries(1, 1000)]];
+		$this->responses[] = [200, ['count' => 2001, 'results' => self::entries(1001, 2000)]];
+		$this->responses[] = [200, ['count' => 2001, 'results' => self::entries(2001, 2001)]];
+
+		$service->documents();
+
+		self::assertSame([1, 2, 3], $signs);
+	}
+
 	/**
 	 * A download or an upload may last longer than the grace of the signs of life of a run, so the
-	 * client of a run gives a sign of life while a document moves, and no other request does.
+	 * client of a run gives a sign of life while a document moves.
 	 */
 	public function testTheTransfersOfARunGiveASignOfLife(): void {
 		$signs = 0;
@@ -1845,9 +2015,10 @@ final class PaperlessApiServiceTest extends TestCase {
 	 */
 	#[DataProvider('explainedFailures')]
 	public function testFailedRequestSaysWhatHappenedAndWhatToDo(string $operation, int $code, string $failure, string $explanation): void {
-		$this->responses[] = static function () use ($failure, $code): array {
+		// A list whose page takes too long asks for smaller ones, which fail as well.
+		$this->responses = array_fill(0, 3, static function () use ($failure, $code): array {
 			throw new RuntimeException($failure, $code);
-		};
+		});
 
 		try {
 			$this->call($operation);
@@ -2067,6 +2238,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::assertSame(self::VERSION_REQUIRED, $exception->getMessage());
 			self::assertFalse($exception->permanent, 'Another file would fail the same way: the file is not to blame.');
 			self::assertSame(406, $exception->statusCode);
+			self::assertStringStartsWith('Paperless stellt Version 9 seiner API nicht bereit', RunError::of($exception)->translated($this->germanL10n()));
 		}
 	}
 
@@ -2316,6 +2488,19 @@ final class PaperlessApiServiceTest extends TestCase {
 	}
 
 	/**
+	 * The end of a task ends the file of its upload, which leaves the inbox: the task of another
+	 * upload, as an answer that ignores the filter gives it first, never counts for it.
+	 */
+	public function testTheTaskOfAnotherUploadIsNotTheTaskOfThisOne(): void {
+		$other = ['task_id' => 'task-9', 'status' => 'SUCCESS', 'result' => 'Success. New document id 456 created'];
+		$this->responses[] = [200, [$other]];
+		$this->responses[] = [200, [$other, ['task_id' => 'task-1', 'status' => 'STARTED']]];
+
+		self::assertSame(['PENDING', null, false], array_values(array_diff_key($this->service->taskStatus('task-1'), ['message' => 0])));
+		self::assertSame(['STARTED', null, true], array_values(array_diff_key($this->service->taskStatus('task-1'), ['message' => 0])));
+	}
+
+	/**
 	 * A file of the inbox whose task Paperless has not finished a day after the upload may be in
 	 * Paperless already. Paperless-ngx keeps the SHA-256 of an original since 3.0 and its MD5 before,
 	 * so the SHA-256 is asked for first, then the MD5, and the answer says which of them found the
@@ -2361,7 +2546,7 @@ final class PaperlessApiServiceTest extends TestCase {
 	/** @return array<string, array{int, mixed, class-string<\Throwable>, string}> */
 	public static function invalidResponses(): array {
 		return [
-			'server error' => [500, ['detail' => 'Server error'], RuntimeException::class, 'Paperless could not query /api/documents/: HTTP 500.'],
+			'server error' => [500, ['detail' => 'Server error'], PaperlessRequestException::class, 'Server error: `GET https://paperless.example.test/api/documents/` resulted in a `500` response'],
 			'redirect' => [302, null, RuntimeException::class, 'Paperless could not query /api/documents/: HTTP 302.'],
 			'empty body' => [200, '', UnexpectedValueException::class, 'Paperless returned an empty response body.'],
 			'no body' => [200, null, UnexpectedValueException::class, 'Paperless returned an empty response body.'],
@@ -2643,6 +2828,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			self::assertSame('Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to ' . self::URL . '/paperless/api/documents/post_document/ (HTTP 302). Enter ' . self::URL . '/paperless as the URL of Paperless in the settings of Paperless Sync.', $exception->getMessage());
 			self::assertFalse($exception->permanent, 'Every other file would be redirected as well.');
 			self::assertSame(302, $exception->statusCode);
+			self::assertSame('paperless_url', RunError::of($exception)->setting, 'The report names the setting that ends the redirect.');
 		}
 		self::assertSame('POST', $this->requests[0]['method']);
 		self::assertFalse($this->requests[0]['options']['allow_redirects']);
@@ -3049,6 +3235,50 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertCount(2, $this->requests, 'The permissions are those of the account, which the checklist read for the upload.');
 	}
 
+	/**
+	 * The answer of /api/ui_settings/ and the line of the imported documents that are to have no owner.
+	 *
+	 * @return array<string, array{array{0: int, 1: mixed}, ConnectionCheck}>
+	 */
+	public static function uploadOwnerAccounts(): array {
+		$passed = ConnectionCheck::passed('upload_owner', 'The account may change documents, so the imported ones get no owner.');
+		$unknown = static fn (string $hint): ConnectionCheck => ConnectionCheck::warning('upload_owner', 'Paperless did not name the account of the app, so the imported documents may keep it as their owner.', [], $hint);
+
+		return [
+			'with Change for Documents' => [[200, self::account(false, ['documents.change_document'])], $passed],
+			'as a superuser' => [[200, self::account(true, [])], $passed],
+			'without Change for Documents' => [[200, self::account(false, ['view_document', 'add_document'])], new ConnectionCheck(
+				'upload_owner',
+				ConnectionCheck::FAILED,
+				'The account may not change documents, so the imported ones keep it as their owner.',
+				[],
+				'In Paperless, under Users & Groups, give the account the permission Change for Documents, or choose "The account of the app" in "Owner of imported documents".',
+				setting: 'upload_owner',
+			)],
+			'without View for UI Settings' => [[403, ['detail' => 'You do not have permission to perform this action.']], $unknown('In Paperless, under Users & Groups, give the account the permissions View for UI Settings and Change for Documents: the app takes the owner only from documents of its own account.')],
+			'a Paperless without the page' => [[404, ['detail' => 'Not found.']], $unknown('The first import shows it; the account needs the permissions View for UI Settings and Change for Documents.')],
+		];
+	}
+
+	/**
+	 * With "No owner" for the imported documents, the checklist checks that the account may change
+	 * documents. Without the setting, and in per-user ownership, in which it has no effect, there is
+	 * no such line.
+	 *
+	 * @param array{0: int, 1: mixed} $account
+	 */
+	#[DataProvider('uploadOwnerAccounts')]
+	public function testTheOwnerOfImportedDocumentsHasALineOfItsOwn(array $account, ConnectionCheck $line): void {
+		foreach ([['upload_owner' => 'none'], ['upload_owner' => 'none', 'ownership' => 'per-user'], []] as $settings) {
+			$this->responses = [[200, self::page(1)], $account];
+
+			$checks = $this->preflight(['export_enabled' => false] + $settings);
+
+			$lines = array_values(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->id === 'upload_owner'));
+			self::assertEquals($settings === ['upload_owner' => 'none'] ? [$line] : [], $lines);
+		}
+	}
+
 	/** A count of the documents of other owners that can't be read leaves the trash with its note. */
 	public function testACountOfOtherOwnersThatCannotBeReadKeepsTheNote(): void {
 		$this->responses[] = [200, self::page(1)];
@@ -3312,7 +3542,7 @@ final class PaperlessApiServiceTest extends TestCase {
 	public function testTheTasksOfPaperlessTellHowAnUploadEnded(string $line, string $name, string $status, string $message, bool $document): void {
 		$this->responses[] = self::recorded($line, $name);
 
-		$task = $this->service->taskStatus('task-1');
+		$task = $this->service->taskStatus(self::recordedQuery($line, $name)['task_id']);
 
 		self::assertSame($status, $task['status']);
 		if ($message === '') {
@@ -3345,8 +3575,8 @@ final class PaperlessApiServiceTest extends TestCase {
 		$this->responses[] = [$status, json_encode($tasks, JSON_THROW_ON_ERROR), $headers];
 		$this->responses[] = [$status, $body, $headers];
 
-		$placeholder = $this->service->taskStatus('task-1');
-		$reason = $this->service->taskStatus('task-1');
+		$placeholder = $this->service->taskStatus((string)$tasks[0]['task_id']);
+		$reason = $this->service->taskStatus((string)$tasks[0]['task_id']);
 
 		self::assertSame([
 			'status' => 'PENDING',
@@ -3747,6 +3977,11 @@ final class PaperlessApiServiceTest extends TestCase {
 		$headers = array_change_key_case($answer[2] ?? [], CASE_LOWER);
 		if (is_array($body)) {
 			$body = json_encode($body, JSON_THROW_ON_ERROR);
+		}
+		// Nextcloud's client throws an answer with an error, with its status as the code and the start
+		// of its body in the message, as Guzzle does, unless the request takes errors as answers.
+		if ($status >= 400 && ($options['http_errors'] ?? true) !== false) {
+			throw new RuntimeException(sprintf("%s error: `%s %s` resulted in a `%d` response:\n%s", $status < 500 ? 'Client' : 'Server', $method, $url, $status, is_string($body) ? substr($body, 0, 120) : ''), $status);
 		}
 		$response = $this->createStub(IResponse::class);
 		$response->method('getStatusCode')->willReturn($status);

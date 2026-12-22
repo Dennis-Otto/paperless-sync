@@ -324,6 +324,7 @@
 		const reportUsers = element('report-users')
 		const reportUsersList = element('report-users-list')
 		const ownership = element('ownership')
+		const uploadOwner = element('upload-owner')
 		const lastState = element('last-state')
 		const running = element('running')
 		const lastEnded = element('last-ended')
@@ -370,7 +371,7 @@
 			}).observe(actions)
 		}
 		// The settings that the connection checklist depends on: a change of one outdates its lines.
-		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags']
+		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags', 'upload_owner']
 		// While a run is queued or active, the page asks for its status: after a change of the state
 		// three times every second, so that a run that a worker of Nextcloud starts at once shows at
 		// once, then every five seconds, and after five minutes in the same state every thirty
@@ -567,12 +568,14 @@
 			return schedule.checked || token.value.trim() !== ''
 		}
 
-		// The fields of per-user ownership show only while "Who gets the documents" asks for it.
+		// The fields of per-user ownership show only while "Who gets the documents" asks for it. It
+		// gives each imported document its user, so the choice of its owner is off then.
 		function showOwnership() {
 			const perUser = ownership.value !== 'single'
 			root.querySelectorAll('[data-per-user]').forEach(function(field) {
 				field.hidden = !perUser
 			})
+			uploadOwner.disabled = perUser
 		}
 
 		function updateForm() {
@@ -1016,6 +1019,11 @@
 			['tagged', translate('Tags changed'), 'info'],
 		]
 
+		// What an entry of an upload says of its document that gets no owner in Paperless, or ''.
+		function withoutOwner(values) {
+			return values.owner === 'none' ? translate('Without an owner: everyone in Paperless who may view documents sees it.') : ''
+		}
+
 		// What an entry says besides its badge, its document and its file, in the language of the
 		// reader. The reasons of Paperless and the errors of a run stay as the run wrote them.
 		function entryText(entry) {
@@ -1034,7 +1042,7 @@
 			case 'wait':
 				return translate('Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.', { scans: values.scans, limit: values.limit })
 			case 'import':
-				return values.tags ? translate('Tags: {tags}', { tags: values.tags }) : ''
+				return [values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '', withoutOwner(values)].filter(Boolean).join(' · ')
 			case 'new-tag':
 				return translate('The tag {name} is created in Paperless.', { name: entry.detail || '' })
 			case 'tags':
@@ -1083,9 +1091,12 @@
 						)
 						: translate('Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.')
 				}
-				return entry.document
-					? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
-					: translate('Paperless imported it.')
+				return [
+					entry.document
+						? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
+						: translate('Paperless imported it.'),
+					withoutOwner(values),
+				].filter(Boolean).join(' ')
 			case 'import-error':
 				return translate('Paperless could not import it, so it moves to the error folder: {reason}', { reason: entry.detail || '' })
 			case 'import-rejected':

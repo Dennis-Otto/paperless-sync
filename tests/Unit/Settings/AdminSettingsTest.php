@@ -21,6 +21,7 @@ use OCA\PaperlessSync\SetupChecks\SyncHealth;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryWebhook;
+use OCA\PaperlessSync\Tests\Doubles\RichTexts;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IDateTimeFormatter;
@@ -35,6 +36,7 @@ final class AdminSettingsTest extends TestCase {
 	use GermanTranslations;
 	use InMemoryConfiguration;
 	use InMemoryWebhook;
+	use RichTexts;
 
 	/** @var IURLGenerator&MockObject */
 	private IURLGenerator $urlGenerator;
@@ -42,6 +44,7 @@ final class AdminSettingsTest extends TestCase {
 	private array $initialState = [];
 
 	protected function setUp(): void {
+		$this->checkRichTexts();
 		$this->urlGenerator = $this->createStub(IURLGenerator::class);
 		$this->urlGenerator->method('linkToRoute')->willReturnCallback(static fn (string $route): string => '/route/' . $route);
 		$this->urlGenerator->method('imagePath')->willReturnCallback(static fn (string $app, string $file): string => "/apps/{$app}/img/{$file}");
@@ -250,7 +253,7 @@ final class AdminSettingsTest extends TestCase {
 		$template = file_get_contents("{$root}/templates/settings.php");
 		self::assertIsString($template);
 		preg_match_all('/\$help\(\'([a-z0-9-]+)\'/', $template, $links);
-		self::assertCount(22, $links[1], 'The getting-started checklist, the delegation of the page, each of the six sections, the health check for a monitor, each warning of the setup checks, the setup of the account of the app, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the tags of the inbox, the metadata next to the archive, the tags in Nextcloud and sending from Files link to the guide.');
+		self::assertCount(23, $links[1], 'The getting-started checklist, the delegation of the page, each of the six sections, the health check for a monitor, each warning of the setup checks, the setup of the account of the app, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the tags of the inbox, the owner of imported documents, the metadata next to the archive, the tags in Nextcloud and sending from Files link to the guide.');
 
 		foreach (['docs/guide.md' => 'README.md', 'docs/guide.de.md' => 'README.de.md'] as $guide => $readme) {
 			$anchors = self::anchorsOfTheGuide($root, $guide, $readme);
@@ -381,6 +384,7 @@ final class AdminSettingsTest extends TestCase {
 			$this->germanL10n(),
 			new GettingStarted($status, $this->germanL10n()),
 			$this->healthToken(new TestClock()),
+			$this->richTextFormatter(),
 		);
 	}
 }

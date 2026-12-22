@@ -18,6 +18,12 @@ interface NextcloudStorageInterface {
 
 	public function exists(string $userId, string $path): bool;
 
+	/**
+	 * Whether two paths are those of one file: a storage that ignores the case of the letters, such
+	 * as an SMB share, finds a file in any, and Nextcloud finds one in any Unicode form of its name.
+	 */
+	public function isSameFile(string $userId, string $path, string $other): bool;
+
 	/** The ID of the file or folder at the path, which it keeps through moves and new content, or null when there is none. */
 	public function findFileId(string $userId, string $path): ?int;
 
@@ -40,8 +46,12 @@ interface NextcloudStorageInterface {
 	/** Moves the file with its file ID, so that it keeps its shares, comments, tags, favorites and versions. */
 	public function move(string $userId, string $source, string $destination, string $conflictMode): bool;
 
-	/** Deletes the file or folder into the trash bin of the user, while the trash bin is on; a missing path is no error. */
-	public function delete(string $userId, string $path): void;
+	/**
+	 * Deletes the file or folder into the trash bin of the user, while the trash bin is on; a missing
+	 * path is no error. The file at $keep stays, also when the storage takes $path for it, as one that
+	 * ignores the case of the letters does.
+	 */
+	public function delete(string $userId, string $path, string $keep = ''): void;
 
 	/**
 	 * The files below the folder, without hidden ones, whose names start with a dot, and without

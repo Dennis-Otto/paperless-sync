@@ -203,7 +203,7 @@ final class ExportExecutor {
 			)->value();
 		}
 		if ($action->removesOldCopy()) {
-			$this->storage->delete($user, $action->oldPath);
+			$this->storage->delete($user, $action->oldPath, $action->target);
 		}
 
 		return $fingerprint;

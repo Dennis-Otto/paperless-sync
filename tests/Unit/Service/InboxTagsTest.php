@@ -75,6 +75,7 @@ final class InboxTagsTest extends TestCase {
 		$this->paperless->tagsException = $failure;
 		$tags = $this->tags(['inbox_folder_tags' => true]);
 		self::assertFalse($tags->unavailable());
+		self::assertFalse($tags->unavailableFor('Steuer'));
 
 		foreach (['Steuer', 'Post'] as $folder) {
 			try {
@@ -87,6 +88,21 @@ final class InboxTagsTest extends TestCase {
 
 		self::assertSame(1, $this->paperless->tagReads);
 		self::assertTrue($tags->unavailable());
+		self::assertTrue($tags->unavailableFor('Steuer'));
+		self::assertFalse($tags->unavailableFor(''), 'A file in the inbox itself gets no tag.');
+	}
+
+	/** The tags for every import reach each file, so none can go without the list of the tags; with them alone, a folder is no tag. */
+	public function testEveryFileNeedsTheListForTheTagsOfEveryImport(): void {
+		$this->paperless->tagsException = new RuntimeException('Paperless could not read /api/tags/: HTTP 403.');
+		$tags = $this->tags(['inbox_folder_tags' => false, 'inbox_tags' => 'Scan']);
+		try {
+			$tags->forFolder('');
+			self::fail('A file that needs a tag must wait for it.');
+		} catch (RuntimeException) {
+		}
+
+		self::assertTrue($tags->unavailableFor(''));
 	}
 
 	public function testANameWithoutATagIsReportedOnceAsItWasWrittenFirst(): void {

@@ -34,13 +34,16 @@ use OCA\PaperlessSync\Model\PerUserScope;
  * its document has its owner, when its task ended without one, or after FOLLOW; the other records
  * of its content go on until their own end.
  *
- * Only the uploads of a user whose user of Paperless is another than the account get a record:
- * single ownership, and a user whose documents stay with the account anyway, save none.
+ * Only the uploads of a user whose user of Paperless is another than the account get a record, and
+ * in single ownership those whose documents are to have no owner, which OwnerlessUploads settles:
+ * uploads whose documents stay with the account anyway save none.
  */
 final class UploadRecords {
 	/** The sources of an upload: the inbox, and Send to Paperless with the rules of Flow. */
 	public const INBOX = 'inbox';
 	public const SEND = 'send';
+	/** The source of every upload whose document is to have no owner, wherever its file comes from, by which OwnerlessUploads knows it. */
+	public const NO_OWNER = 'no-owner';
 	/**
 	 * How long the app follows an upload after its start, in seconds: 30 days. Paperless keeps a
 	 * task that its worker has not started as long as its queue lasts, so a worker that stopped
@@ -97,17 +100,19 @@ final class UploadRecords {
 	 * waits, as LostAnswerException explains. After that, the upload that goes again leaves that
 	 * record to its content: started() isn't called, so that a document that the earlier upload
 	 * still creates gets its owner, also when Paperless refuses the new upload as a duplicate of it.
-	 * The records of the content with a task follow their tasks either way.
+	 * The records of the content with a task follow their tasks either way. Without $wait, the
+	 * content goes again at once: the document of an upload that is to have no owner is nobody
+	 * else's, so there is no need to know whose it is before the next upload.
 	 *
 	 * @param list<array<string, int|string|null>> $records
 	 * @throws LostAnswerException while the record holds
 	 */
-	public static function lostAnswer(array $records, int $now): bool {
+	public static function lostAnswer(array $records, int $now, bool $wait = true): bool {
 		$record = self::withoutTask($records);
 		if ($record === null) {
 			return false;
 		}
-		if (self::holds($record, $now)) {
+		if ($wait && self::holds($record, $now)) {
 			throw new LostAnswerException();
 		}
 

@@ -59,7 +59,9 @@ final class SyncHealth implements ISetupCheck {
 		$config = $this->configService->settings();
 		$health = $this->status->health($config);
 		$failures = $this->status->failures();
-		$error = mb_substr($failures['error'], 0, self::ERROR_LIMIT);
+		// The error is a value of its own in the sentence of the result, as Nextcloud wants it for a
+		// text that comes from elsewhere, so that the overview shows it as it is written.
+		$error = ['error' => ['type' => 'highlight', 'id' => 'error', 'name' => mb_substr($failures['error'], 0, self::ERROR_LIMIT)]];
 		$guide = AppConstants::guide($this->l10n->getLanguageCode(), 'being-notified');
 		$lastSuccess = $this->status->get()['lastSuccess'];
 
@@ -71,12 +73,14 @@ final class SyncHealth implements ISetupCheck {
 			'off' => SetupResult::success($this->l10n->t('Scheduled runs of Paperless Sync are off.')),
 			'waiting' => SetupResult::info($this->l10n->t('Paperless Sync has not completed a run yet; the next background job starts one.')),
 			'failed' => SetupResult::error(
-				$this->l10n->n('The last run of Paperless Sync failed: %s', 'The last %n runs of Paperless Sync failed, the last one with: %s', $failures['runs'], [$error]),
+				$this->l10n->n('The last run of Paperless Sync failed: %s', 'The last %n runs of Paperless Sync failed, the last one with: %s', $failures['runs'], ['{error}']),
 				$guide,
+				$error,
 			),
 			'errors' => SetupResult::warning(
-				$this->l10n->n('The last run of Paperless Sync completed with errors: %s', 'The last %n runs of Paperless Sync completed with errors, the last one with: %s', $failures['runs'], [$error]),
+				$this->l10n->n('The last run of Paperless Sync completed with errors: %s', 'The last %n runs of Paperless Sync completed with errors, the last one with: %s', $failures['runs'], ['{error}']),
 				$guide,
+				$error,
 			),
 			'stale' => SetupResult::warning(
 				$this->l10n->t('The last successful run of Paperless Sync was %s. Check that the background jobs of Nextcloud run.', [$this->dateTimeFormatter->formatTimeSpan($lastSuccess)]),

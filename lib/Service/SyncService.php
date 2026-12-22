@@ -103,6 +103,8 @@ final class SyncService {
 				if (!$config->perUser()) {
 					UploadNotes::end($this->state, $this->now());
 				}
+				// The uploads whose documents are to have no owner, once neither the inbox nor Send to Paperless follows them.
+				OwnerlessUploads::of($config, $paperless, $this->state, $this->logger)?->settle($report, $this->now());
 			}
 			if ($separate) {
 				$this->syncUsers($paperless, $config, $report, $author);

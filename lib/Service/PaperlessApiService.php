@@ -48,7 +48,11 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 * reason yet: the text of the traceback object of Python, such as "<traceback object at 0x…>".
 	 */
 	private const UNWRITTEN_REASON = '<traceback object at ';
+	/** The entries that a page of a list has at first, and at least once Paperless took too long for more: see pages(). */
 	private const PAGE_SIZE = 1000;
+	private const SMALLEST_PAGE_SIZE = 40;
+	/** The message of the HTTP client for a page that took Paperless longer than its request waits, or than a proxy in front of it does (504). */
+	private const PAGE_TOO_LONG = '/\bcURL error 28: Operation |resulted in a `504\b/';
 	/** The matching algorithm "None" of Paperless: a tag that Paperless assigns to no document on its own. */
 	private const MATCH_NONE = 0;
 	/**
@@ -134,6 +138,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 */
 	private const REFUSED_HOST_PAGE = '~<title>\s*Bad Request \(400\)\s*</title>~i';
 	private IClient $client;
+	/** The entries that a page of a list asks for, which Paperless gave in time. */
+	private int $pageSize = self::PAGE_SIZE;
 
 	/**
 	 * A client of the Paperless of $connection alone, which PaperlessClientFactory makes: it never
@@ -144,7 +150,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		IClientService $clientService,
 		private ITempManager $tempManager,
 		private IRemoteHostValidator $remoteHostValidator,
-		/** @var (\Closure(): void)|null what the transfer of a document calls while it moves: see transferLimits() */
+		/** @var (\Closure(): void)|null what the transfer of a document calls while it moves, and a list after each of its pages: see transferLimits() and pages() */
 		private ?\Closure $signOfLife = null,
 	) {
 		$this->client = $clientService->newClient();
@@ -215,6 +221,9 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			if ($config->inboxFolderTags || $config->inboxTags !== '') {
 				$uploadChecks[] = self::inboxTags($account, $config->inboxCreateTags);
 			}
+			if ($config->withoutOwner()) {
+				$uploadChecks[] = self::uploadOwner($account);
+			}
 			foreach ($uploadChecks as $check) {
 				// Without the inbox, only "Send to Paperless" uploads, which the group of the setting
 				// offers to admins by default. A token that may not upload still keeps every run
@@ -246,20 +255,20 @@ final class PaperlessApiService implements PaperlessClientInterface {
 
 	/** @psalm-suppress MixedAssignment */
 	public function document(int $documentId, bool $notes = false, bool $permissions = false): ?array {
-		$response = $this->send(
-			'GET',
-			'/api/documents/' . $documentId . '/',
-			[
-				// The fields of the scan of a run, so that the document takes the same path as in a run.
-				'query' => ['fields' => self::documentFields($notes, $permissions), 'truncate_content' => 'true'] + self::fullPermissions($permissions),
-				'connect_timeout' => 10,
-				'timeout' => 60,
-				'http_errors' => false,
-			],
-		);
-		// Paperless answers 404 for a document in its trash, a deleted one, and one that the
-		// account may not view, which a run leaves to the scheduled runs as well.
-		if ($response->getStatusCode() === Http::STATUS_NOT_FOUND) {
+		try {
+			$response = $this->send(
+				'GET',
+				'/api/documents/' . $documentId . '/',
+				[
+					// The fields of the scan of a run, so that the document takes the same path as in a run.
+					'query' => ['fields' => self::documentFields($notes, $permissions), 'truncate_content' => 'true'] + self::fullPermissions($permissions),
+					'connect_timeout' => 10,
+					'timeout' => 60,
+				],
+			);
+		} catch (PaperlessNotFoundException) {
+			// Paperless answers 404 for a document in its trash, a deleted one, and one that the
+			// account may not view, which a run leaves to the scheduled runs as well.
 			return null;
 		}
 		$this->requireSuccess($response->getStatusCode(), 'query document ' . $documentId);
@@ -376,19 +385,9 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		return is_array($account) ? $account['id'] : null;
 	}
 
-	public function setOwner(int $documentId, int $owner): void {
-		$response = $this->send(
-			'PATCH',
-			"/api/documents/{$documentId}/",
-			[
-				'json' => ['owner' => $owner],
-				'connect_timeout' => 10,
-				'timeout' => 60,
-				// An error comes back as a response, so that the reason in its body can be read.
-				'http_errors' => false,
-			],
-		);
-		$status = $response->getStatusCode();
+	public function setOwner(int $documentId, ?int $owner): void {
+		$answer = $this->change('PATCH', "/api/documents/{$documentId}/", ['owner' => $owner], 60);
+		$status = $answer['status'];
 		// Paperless-ngx 2.x saves the owner and then reads the document again as the account, which
 		// no longer sees a document that it gave away without keeping the permission View on it:
 		// the answer is 404, but the document has its new owner. The task of the upload named the
@@ -397,8 +396,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			return;
 		}
 		if ($status < 200 || $status >= 300) {
-			$reason = $this->errorReason(self::bodyText($response));
-			throw new PaperlessOwnerException("Paperless did not make the user {$owner} the owner of the document {$documentId}: HTTP {$status}" . ($reason !== '' ? ": {$reason}" : '.'), $status);
+			$refused = $owner !== null ? "make the user {$owner} the owner of the document {$documentId}" : "take the owner from the document {$documentId}";
+			throw new PaperlessOwnerException("Paperless did not {$refused}: HTTP {$status}" . ($answer['reason'] !== '' ? ": {$answer['reason']}" : '.'), $status);
 		}
 	}
 
@@ -613,27 +612,15 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	public function createTag(string $name): int {
-		$response = $this->send(
-			'POST',
-			'/api/tags/',
-			[
-				// Without a match, Paperless assigns the tag to no other document on its own. Without
-				// an owner, as the tags of the consume folder of Paperless, every account that may view
-				// tags sees it; left out, the owner would be the account of the app.
-				'json' => ['name' => $name, 'matching_algorithm' => self::MATCH_NONE, 'owner' => null],
-				'connect_timeout' => 10,
-				'timeout' => 60,
-				// An error comes back as a response, so that the reason in its body can be read.
-				'http_errors' => false,
-			],
-		);
-		$status = $response->getStatusCode();
+		// Without a match, Paperless assigns the tag to no other document on its own. Without an
+		// owner, as the tags of the consume folder of Paperless, every account that may view tags
+		// sees it; left out, the owner would be the account of the app.
+		$answer = $this->change('POST', '/api/tags/', ['name' => $name, 'matching_algorithm' => self::MATCH_NONE, 'owner' => null], 60);
+		$status = $answer['status'];
 		if ($status < 200 || $status >= 300) {
-			$reason = $this->errorReason(self::bodyText($response));
-			throw new RuntimeException("Paperless could not create the tag {$name}: HTTP {$status}" . ($reason !== '' ? ": {$reason}" : '.'));
+			throw new RuntimeException("Paperless could not create the tag {$name}: HTTP {$status}" . ($answer['reason'] !== '' ? ": {$answer['reason']}" : '.'));
 		}
-		$data = $this->decodeBody($response->getBody());
-		$id = is_array($data) ? self::id($data['id'] ?? null) : null;
+		$id = self::id($answer['data']['id'] ?? null);
 		if ($id === null) {
 			throw new UnexpectedValueException("Paperless did not return the ID of the new tag {$name}.");
 		}
@@ -642,7 +629,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	/** @psalm-suppress DocblockTypeContradiction */
-	public function uploadDocument($source, string $filename, array $tags = []): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string {
 		if (!is_resource($source)) {
 			throw new UnexpectedValueException('A readable upload stream is required.');
 		}
@@ -660,11 +647,16 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			if (!is_resource($upload) || $size === false) {
 				throw new RuntimeException('Could not copy the file for the Paperless upload.');
 			}
+			rewind($upload);
+			// A storage that breaks off in the middle of a file ends its stream as one that is
+			// complete, so only the checksum of the copy tells that a part is missing.
+			if ($content !== null && DocumentFingerprint::of($upload)->sha256 !== $content->sha256) {
+				throw new ChangedFileException();
+			}
 			if ($size === 0) {
 				// Paperless refuses it too: "The submitted file is empty."
 				throw new PaperlessUploadException('The file is empty.', true);
 			}
-			rewind($upload);
 
 			return $this->postDocument($upload, $filename, $tags, $size);
 		} finally {
@@ -701,17 +693,18 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			);
 		} catch (PaperlessVersionException $exception) {
 			// Every other file would fail the same way, so the file waits as for an unreachable Paperless.
-			throw new PaperlessUploadException($exception->getMessage(), false, Http::STATUS_NOT_ACCEPTABLE);
+			throw new PaperlessUploadException($exception->getMessage(), false, Http::STATUS_NOT_ACCEPTABLE, $exception->runError());
 		} catch (PaperlessRedirectException $exception) {
 			// So does a redirect, which would have turned the upload into a GET without the file.
-			throw new PaperlessUploadException($exception->getMessage(), false, $exception->status);
+			throw new PaperlessUploadException($exception->getMessage(), false, $exception->status, $exception->runError());
 		} catch (PaperlessRequestException $exception) {
 			$message = $exception->getMessage();
 			if (preg_match(self::TRANSFER_TOO_LONG, $message) === 1) {
 				// It may pass, on a better line or with a Paperless that is less busy.
 				throw new PaperlessUploadException("The upload of {$filename} ({$size} bytes) took too long and stopped. A transfer stops after a minute below 1 KB a second, or after an hour. Check the network to Paperless, such as a VPN. Details: {$message}", false);
 			}
-			throw new PaperlessUploadException('Paperless could not be reached for the upload: ' . $message, false);
+			// The report explains it as the failure of any other request, in the language of its reader.
+			throw new PaperlessUploadException('Paperless could not be reached for the upload: ' . $message, false, 0, $exception->runError());
 		}
 		$body = self::bodyText($response);
 		$status = $response->getStatusCode();
@@ -774,8 +767,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 * @psalm-suppress MixedAssignment
 	 */
 	public function taskStatus(string $taskId): array {
-		$page = $this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10]);
-		$task = $page['results'][0] ?? null;
+		$task = $this->task($taskId);
 		if ($task === null) {
 			return ['status' => 'PENDING', 'message' => 'Paperless does not list the task.', 'documentId' => null, 'listed' => false];
 		}
@@ -807,6 +799,23 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	/**
+	 * The task with this ID as Paperless lists it, or null when it doesn't. The ID is compared here
+	 * as well: the end of a task ends the file of its upload, which leaves the inbox, so the task of
+	 * another upload, as a Paperless or a proxy that ignores the filter gives it, must not count.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function task(string $taskId): ?array {
+		foreach ($this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10])['results'] as $task) {
+			if (self::text($task['task_id'] ?? null) === $taskId) {
+				return $task;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Version 9 of the API lists the tasks without pages and filters them neither by the name of
 	 * their file nor by their time, on Paperless-ngx 2.x and on 3.x, so the app reads the tasks of
 	 * consumption that the account may see and picks the parts itself. The account sees its own
@@ -815,7 +824,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 * the upload is missed.
 	 */
 	public function splitParts(string $taskId): SplitUpload {
-		$upload = $this->requestPage('/api/tasks/', ['task_id' => $taskId, 'page_size' => 10])['results'][0] ?? null;
+		$upload = $this->task($taskId);
 		$name = self::text($upload['task_file_name'] ?? null);
 		$owner = self::id($upload['owner'] ?? null);
 		$from = self::taskTime($upload['date_created'] ?? null);
@@ -934,30 +943,56 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	/**
-	 * Every page of a list, its entries in the order of Paperless and by their IDs. The scan is
-	 * complete only when every page carries the same count of Paperless, every page before the last
-	 * is full, and the run received as many entries with different IDs as Paperless listed: a page
-	 * that came back short or empty, or a list that changed while the run read it, may have left
-	 * entries out.
+	 * Every page of a list. A Paperless on a small computer, or one that is busy importing, may take
+	 * longer for a thousand documents than the request waits, and would in every run, so that no
+	 * run of a large archive ever got past the list: the list then starts anew with smaller pages,
+	 * which the other lists of this client keep.
 	 *
 	 * @param array<string, string> $query
 	 * @return array{results: list<array<string, mixed>>, byId: array<array-key, array<string, mixed>>, complete: bool, listed: int}
 	 */
 	private function pages(string $path, array $query = []): array {
+		while (true) {
+			try {
+				return $this->pagesOf($path, $query, $this->pageSize);
+			} catch (PaperlessRequestException $exception) {
+				if ($this->pageSize <= self::SMALLEST_PAGE_SIZE || preg_match(self::PAGE_TOO_LONG, $exception->getMessage()) !== 1) {
+					throw $exception;
+				}
+				$this->pageSize = intdiv($this->pageSize, 5);
+			}
+		}
+	}
+
+	/**
+	 * The pages of a list, its entries in the order of Paperless and by their IDs. The scan is
+	 * complete only when every page carries the same count of Paperless, every page before the last
+	 * is full, and the run received as many entries with different IDs as Paperless listed: a page
+	 * that came back short or empty, or a list that changed while the run read it, may have left
+	 * entries out. Each page is a sign of life of the run: a Paperless on a small computer takes many
+	 * seconds for a thousand documents with who may view each, and a large archive has many pages.
+	 *
+	 * @param array<string, string> $query
+	 * @return array{results: list<array<string, mixed>>, byId: array<array-key, array<string, mixed>>, complete: bool, listed: int}
+	 */
+	private function pagesOf(string $path, array $query, int $size): array {
 		$results = [];
 		$byId = [];
 		$complete = true;
 		$listed = 0;
 		$pages = 1;
 		for ($page = 1; $page <= $pages; ++$page) {
-			$next = $this->requestPage($path, $query + ['page' => $page, 'page_size' => self::PAGE_SIZE]);
+			$next = $this->requestPage($path, $query + ['page' => $page, 'page_size' => $size]);
+			if ($this->signOfLife !== null) {
+				($this->signOfLife)();
+			}
 			if ($page === 1) {
-				$pages = max(1, (int)ceil($next['count'] / self::PAGE_SIZE));
+				$pages = max(1, (int)ceil($next['count'] / $size));
 			} elseif ($next['count'] !== $listed) {
 				$complete = false;
 			}
 			$listed = $next['count'];
-			if (!$next['paginated'] || ($page < $pages && count($next['results']) !== self::PAGE_SIZE)) {
+			if (!$next['paginated'] || ($page < $pages && count($next['results']) !== $size)) {
 				$complete = false;
 			}
 			foreach ($next['results'] as $result) {
@@ -1082,17 +1117,18 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 *
 	 * @param 'POST'|'PATCH' $method
 	 * @param array<string, mixed> $fields
+	 * @param int $timeout the seconds after which Paperless took too long: a page that an administrator waits for asks for fewer than a run
 	 * @return array{status: int, data: array<array-key, mixed>|null, reason: string}
 	 * @throws PaperlessRequestException when no answer arrives, or a PaperlessHostException when Paperless refuses the host name
 	 */
-	private function change(string $method, string $path, #[\SensitiveParameter] array $fields): array {
+	private function change(string $method, string $path, #[\SensitiveParameter] array $fields, int $timeout = 30): array {
 		$response = $this->send(
 			$method,
 			$path,
 			[
 				'json' => $fields,
 				'connect_timeout' => 10,
-				'timeout' => 30,
+				'timeout' => $timeout,
 				'http_errors' => false,
 			],
 		);
@@ -1366,6 +1402,38 @@ final class PaperlessApiService implements PaperlessClientInterface {
 					: 'In Paperless, under Users & Groups, give the account the permission View for Tags.',
 			),
 		};
+	}
+
+	/**
+	 * The line of the imported documents that are to have no owner: the account takes itself away
+	 * with the permission Change for Documents, and knows which documents are its own by its ID,
+	 * which Paperless names with View for UI Settings. Without them, it stays their owner.
+	 *
+	 * @param array{id: int|null, superuser: bool, permissions: list<string>}|self::ACCOUNT_* $account
+	 */
+	private static function uploadOwner(array|string $account): ConnectionCheck {
+		if (!is_array($account)) {
+			return ConnectionCheck::warning(
+				ConnectionCheck::UPLOAD_OWNER,
+				'Paperless did not name the account of the app, so the imported documents may keep it as their owner.',
+				[],
+				$account === self::ACCOUNT_FORBIDDEN
+					? 'In Paperless, under Users & Groups, give the account the permissions View for UI Settings and Change for Documents: the app takes the owner only from documents of its own account.'
+					: 'The first import shows it; the account needs the permissions View for UI Settings and Change for Documents.',
+			);
+		}
+		if ($account['superuser'] || self::permitted(AccountPermissions::CHANGE_DOCUMENT, $account['permissions'])) {
+			return ConnectionCheck::passed(ConnectionCheck::UPLOAD_OWNER, 'The account may change documents, so the imported ones get no owner.');
+		}
+
+		return new ConnectionCheck(
+			ConnectionCheck::UPLOAD_OWNER,
+			ConnectionCheck::FAILED,
+			'The account may not change documents, so the imported ones keep it as their owner.',
+			[],
+			'In Paperless, under Users & Groups, give the account the permission Change for Documents, or choose "The account of the app" in "Owner of imported documents".',
+			setting: 'upload_owner',
+		);
 	}
 
 	/**

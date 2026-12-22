@@ -250,6 +250,36 @@ final class ImportExecutorTest extends TestCase {
 	}
 
 	/**
+	 * Such a document whose owner Paperless refuses for good ends the import as well, as that of a
+	 * task does, and the report names it; the file waited in every run until now. A refusal that may
+	 * pass keeps the file for its next attempt.
+	 */
+	public function testALostUploadWhoseOwnerPaperlessRefusesForGoodEndsAsImported(): void {
+		$this->arrange(false, [], 3);
+		$this->paperless->accountId = 1;
+		$this->paperless->originals[hash('sha256', self::CONTENT)] = 9;
+		$this->paperless->documents[] = self::accountDocument();
+		$this->recorded();
+		$this->paperless->ownerException = new PaperlessOwnerException('HTTP 503', 503);
+
+		$this->executor->apply(self::upload(attempts: 1));
+
+		self::assertSame('retry', $this->state->imports[self::FILE]['status']);
+
+		$this->batch = new SyncBatch(1);
+		$this->executor = new ImportExecutor(TestConfig::of(['batchSize' => 1]), $this->report = new SyncReport(false), $this->state, $this->batch, $this->storage, $this->paperless, $this->logger, $this->clock, TestConfig::INBOX, self::scope(3));
+		$this->paperless->ownerException = new PaperlessOwnerException('HTTP 403', 403);
+
+		$this->executor->apply(self::upload(attempts: 2));
+
+		self::assertArrayNotHasKey(self::FILE, $this->storage->files);
+		self::assertSame([
+			'ERROR: Import ' . self::FILE . ': Paperless refused to change the owner of the document 9, which keeps the owner that Paperless gave it: HTTP 403',
+			'IMPORT SUCCESS: ' . self::FILE . ' -> P9',
+		], $this->report->actions);
+	}
+
+	/**
 	 * A document of the account of the app is the file's own upload only when its ID is higher than
 	 * the one that the record of an upload of the file keeps: otherwise it is the target user's,
 	 * such as an upload of the target user or a document that the account owns, and the file goes
@@ -910,6 +940,54 @@ final class ImportExecutorTest extends TestCase {
 		self::assertTrue($this->batch->stopped(), 'Every other upload would get the same answer.');
 	}
 
+	/**
+	 * A scanner that writes on while the run reads its file, or a storage that breaks off in the
+	 * middle of one, gives another content for the upload than for the search before it: it stays in
+	 * the inbox for its next attempt, and the other uploads of the run go on. Until now, Paperless
+	 * got the part, and the file left the inbox as imported.
+	 */
+	public function testAFileThatChangesWhileTheRunReadsItStaysForItsNextAttempt(): void {
+		$this->arrange(false, [], 3);
+		$this->storage->nextReads[self::FILE] = [self::CONTENT, substr(self::CONTENT, 0, 4)];
+
+		$this->executor->apply(self::upload());
+
+		self::assertSame([], $this->paperless->uploads);
+		self::assertSame(self::CONTENT, $this->storage->files[self::FILE]);
+		self::assertSame(['status' => 'retry', 'attempts' => 1, 'retry_at' => $this->clock->time + 900], array_intersect_key($this->state->imports[self::FILE], array_flip(['status', 'attempts', 'retry_at'])));
+		self::assertSame(['ERROR: Import ' . self::FILE . ': The file changed while it was read, or its storage gave only a part of it, so it did not go to Paperless (attempt 1, the next in 15 minutes)'], $this->report->actions);
+		self::assertFalse($this->batch->stopped());
+		self::assertSame([[], []], [$this->state->uploads, $this->state->notes], 'Nothing went to Paperless, so no answer is missing.');
+	}
+
+	/** @return array<string, array{int, int}> the status of the answer to an upload that may pass, and how many uploads Paperless may have taken */
+	public static function uploadsThatMayPass(): array {
+		return [
+			'a token without the permission' => [403, 0],
+			'too many requests' => [429, 0],
+			'a proxy without an answer of Paperless' => [504, 1],
+			'no answer' => [0, 1],
+		];
+	}
+
+	/**
+	 * In per-user ownership, a file waits for up to a day after an answer that never came, as
+	 * Paperless may still create its document. An answer that says that Paperless didn't take the
+	 * file is no such one, so nothing of the upload is left to wait for.
+	 */
+	#[DataProvider('uploadsThatMayPass')]
+	public function testOnlyAnUploadWithoutAnAnswerKeepsItsRecord(int $status, int $open): void {
+		$this->arrange(false, [], 3);
+		$this->paperless->uploadException = new PaperlessUploadException("Paperless answered the upload with HTTP {$status}.", false, $status);
+
+		$this->executor->apply(self::upload());
+
+		self::assertSame('retry', $this->state->imports[self::FILE]['status']);
+		self::assertTrue($this->batch->stopped());
+		self::assertCount($open, $this->state->uploads);
+		self::assertCount($open, $this->state->notes);
+	}
+
 	/** A file that keeps failing waits twice as long after each failure, and only its first failure is a warning. */
 	public function testAnUploadThatFailsAgainWaitsLonger(): void {
 		$this->storage->readException = new RuntimeException('The file is locked');
@@ -921,22 +999,41 @@ final class ImportExecutorTest extends TestCase {
 		self::assertFalse($this->batch->stopped(), 'A file that can\'t be read concerns only itself.');
 	}
 
-	/** Without the list of the tags, every other file would fail the same way. */
-	public function testTagsThatCannotBeReadStopTheUploads(): void {
-		$this->arrange(true, ['inboxFolderTags' => true]);
-		$this->paperless->tagsException = new RuntimeException('Paperless is down');
+	/**
+	 * Without the list of the tags, the first file that needs one names the failure, and the others
+	 * wait for the next run without being read. A file that gets no tag still goes to Paperless.
+	 */
+	public function testWithoutTheListOfTheTagsOnlyTheFilesWithoutATagGo(): void {
+		foreach ([true, false] as $dryRun) {
+			$this->arrange($dryRun, ['inboxFolderTags' => true, 'batchSize' => 2]);
+			$this->paperless->tagsException = new RuntimeException('Paperless shows no tags');
+			$this->storage->reads = [];
+			$letter = TestConfig::INBOX . '/letter.pdf';
+			$this->storage->files[$letter] = '%PDF-letter';
 
-		$this->executor->apply(self::upload());
+			$this->executor->apply(self::upload());
+			$reads = count($this->storage->reads);
+			$this->executor->apply(new Upload(TestConfig::INBOX . '/Steuern/b.pdf', 'b.pdf', 'etag', 0, 'Steuern', 8));
 
-		self::assertSame(['ERROR: Import ' . self::FILE . ': Paperless is down'], $this->report->actions, 'A dry-run schedules no next attempt.');
-		self::assertTrue($this->batch->stopped());
+			self::assertCount($reads, $this->storage->reads);
+			self::assertSame([1, 1, 1], [$this->report->errors, $this->report->skipped, $this->paperless->tagReads]);
 
+			$this->executor->apply(new Upload($letter, 'letter.pdf', hash('sha256', '%PDF-letter'), 0, '', 9));
+
+			$error = 'ERROR: Import ' . self::FILE . ': Paperless shows no tags';
+			self::assertSame([$dryRun ? $error : "{$error} (attempt 1, the next in 15 minutes)", "IMPORT: {$letter}"], $this->report->actions, 'A dry-run schedules no next attempt.');
+			self::assertSame($dryRun ? [] : ['letter.pdf'], $this->paperless->uploadAttempts);
+			self::assertSame($dryRun ? [self::FILE => 'pending'] : [self::FILE => 'retry', $letter => 'pending'], array_column($this->state->imports, 'status', 'path'));
+		}
+	}
+
+	/** Without Paperless itself, every other file would fail the same way, so the run uploads no more. */
+	public function testAPaperlessThatCannotBeReachedForTheTagsStopsTheUploads(): void {
 		$this->arrange(false, ['inboxFolderTags' => true]);
-		$this->paperless->tagsException = new RuntimeException('Paperless is down');
+		$this->paperless->tagsException = new PaperlessRequestException('Paperless could not be reached');
 
 		$this->executor->apply(self::upload());
 
-		self::assertSame(['ERROR: Import ' . self::FILE . ': Paperless is down (attempt 1, the next in 15 minutes)'], $this->report->actions);
 		self::assertSame('retry', $this->state->imports[self::FILE]['status']);
 		self::assertTrue($this->batch->stopped());
 	}

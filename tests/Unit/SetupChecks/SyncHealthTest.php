@@ -15,6 +15,7 @@ use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\SetupChecks\SyncHealth;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
+use OCA\PaperlessSync\Tests\Doubles\RichTexts;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCP\IDateTimeFormatter;
 use OCP\IURLGenerator;
@@ -25,6 +26,7 @@ use RuntimeException;
 final class SyncHealthTest extends TestCase {
 	use GermanTranslations;
 	use InMemoryConfiguration;
+	use RichTexts;
 
 	private const GUIDE = AppConstants::GERMAN_GUIDE_URL . '#being-notified';
 	/** The settings of the app, as Nextcloud links to a section of its administration settings. */
@@ -35,6 +37,7 @@ final class SyncHealthTest extends TestCase {
 	private SyncHealth $check;
 
 	protected function setUp(): void {
+		$this->checkRichTexts();
 		$this->clock = new TestClock();
 		$this->status = $this->statusService($this->clock);
 		$formatter = $this->createStub(IDateTimeFormatter::class);
@@ -57,12 +60,12 @@ final class SyncHealthTest extends TestCase {
 	 */
 	public function testAnInstallationThatIsNotSetUpLeadsToItsSettings(): void {
 		$this->settings = [];
-		self::assertResult(SetupResult::INFO, 'Paperless Sync ist installiert, aber noch nicht eingerichtet. Seine Einstellungen führen durch die ersten Schritte.', self::SETTINGS, $this->check->run());
+		$this->assertResult(SetupResult::INFO, 'Paperless Sync ist installiert, aber noch nicht eingerichtet. Seine Einstellungen führen durch die ersten Schritte.', self::SETTINGS, $this->check->run());
 
 		$this->configService()->save(['enabled' => true] + self::validSettings(), 'secret-token');
 		$this->status->failed(new RuntimeException('Paperless is down.'));
 		$this->configService()->reset();
-		self::assertResult(SetupResult::INFO, 'Paperless Sync ist installiert, aber noch nicht eingerichtet. Seine Einstellungen führen durch die ersten Schritte.', self::SETTINGS, $this->check->run());
+		$this->assertResult(SetupResult::INFO, 'Paperless Sync ist installiert, aber noch nicht eingerichtet. Seine Einstellungen führen durch die ersten Schritte.', self::SETTINGS, $this->check->run());
 	}
 
 	/**
@@ -74,30 +77,30 @@ final class SyncHealthTest extends TestCase {
 		$this->status->failed(new RuntimeException('Paperless is down.'));
 		$this->credentialsUnreadable = true;
 
-		self::assertResult(SetupResult::WARNING, 'Paperless Sync kann sein gespeichertes API-Token von Paperless nicht lesen, wie nach einer Wiederherstellung oder einem Umzug von Nextcloud mit einem anderen Geheimnis. Gib das Token in seinen Einstellungen erneut ein, und erstelle ein neues Geheimnis für den Webhook, wenn er eines hatte.', self::SETTINGS, $this->check->run());
+		$this->assertResult(SetupResult::WARNING, 'Paperless Sync kann sein gespeichertes API-Token von Paperless nicht lesen, wie nach einer Wiederherstellung oder einem Umzug von Nextcloud mit einem anderen Geheimnis. Gib das Token in seinen Einstellungen erneut ein, und erstelle ein neues Geheimnis für den Webhook, wenn er eines hatte.', self::SETTINGS, $this->check->run());
 	}
 
 	public function testScheduledRunsThatAreOffAreFine(): void {
 		$this->configService()->save(['enabled' => false] + self::validSettings(), 'secret-token');
 
-		self::assertResult(SetupResult::SUCCESS, 'Die geplanten Läufe von Paperless Sync sind ausgeschaltet.', null, $this->check->run());
+		$this->assertResult(SetupResult::SUCCESS, 'Die geplanten Läufe von Paperless Sync sind ausgeschaltet.', null, $this->check->run());
 	}
 
 	public function testBeforeTheFirstSuccessTheCheckWaitsForOne(): void {
-		self::assertResult(SetupResult::INFO, 'Paperless Sync hat noch keinen Lauf abgeschlossen; der nächste Hintergrundjob startet einen.', null, $this->check->run());
+		$this->assertResult(SetupResult::INFO, 'Paperless Sync hat noch keinen Lauf abgeschlossen; der nächste Hintergrundjob startet einen.', null, $this->check->run());
 	}
 
 	public function testASuccessInTimeIsFine(): void {
 		$this->status->completed(new SyncReport(false, $this->clock->time - 660, $this->clock->time - 600));
 
-		self::assertResult(SetupResult::SUCCESS, 'Der letzte Lauf von Paperless Sync war vor 10 Minuten erfolgreich.', null, $this->check->run());
+		$this->assertResult(SetupResult::SUCCESS, 'Der letzte Lauf von Paperless Sync war vor 10 Minuten erfolgreich.', null, $this->check->run());
 	}
 
 	public function testAMirrorWithoutASuccessForLongWarns(): void {
 		$this->status->completed(new SyncReport(false, $this->clock->time - 60, $this->clock->time));
 		$this->clock->advance(StatusService::STALE_MINIMUM + 60);
 
-		self::assertResult(SetupResult::WARNING, 'Der letzte erfolgreiche Lauf von Paperless Sync war vor 61 Minuten. Prüfe, ob die Hintergrundjobs von Nextcloud laufen.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::WARNING, 'Der letzte erfolgreiche Lauf von Paperless Sync war vor 61 Minuten. Prüfe, ob die Hintergrundjobs von Nextcloud laufen.', self::GUIDE, $this->check->run());
 	}
 
 	public function testRunsWithErrorsWarnWithTheErrorOfTheLast(): void {
@@ -107,20 +110,41 @@ final class SyncHealthTest extends TestCase {
 
 		$result = $this->check->run();
 		self::assertSame(SetupResult::WARNING, $result->getSeverity());
-		self::assertSame('Der letzte Lauf von Paperless Sync endete mit Fehlern: P123: ' . str_repeat('x', 194), $result->getDescription(), 'The check names the first 200 characters of the error.');
+		self::assertSame('Der letzte Lauf von Paperless Sync endete mit Fehlern: P123: ' . str_repeat('x', 194), $this->text($result), 'The check names the first 200 characters of the error.');
 		self::assertSame(self::GUIDE, $result->getLinkToDoc());
 
 		$this->status->completed($report);
-		self::assertStringStartsWith('Die letzten 2 Läufe von Paperless Sync endeten mit Fehlern, der letzte mit: P123: ', (string)$this->check->run()->getDescription());
+		self::assertStringStartsWith('Die letzten 2 Läufe von Paperless Sync endeten mit Fehlern, der letzte mit: P123: ', $this->text($this->check->run()));
 	}
 
 	public function testARunThatFailedIsAnError(): void {
 		$this->status->failed(new RuntimeException('Paperless is down.'));
 
-		self::assertResult(SetupResult::ERROR, 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::ERROR, 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.', self::GUIDE, $this->check->run());
 
 		$this->status->failed(new RuntimeException('Paperless answered 401.'));
-		self::assertResult(SetupResult::ERROR, 'Die letzten 2 Läufe von Paperless Sync sind fehlgeschlagen, der letzte mit: Paperless answered 401.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::ERROR, 'Die letzten 2 Läufe von Paperless Sync sind fehlgeschlagen, der letzte mit: Paperless answered 401.', self::GUIDE, $this->check->run());
+	}
+
+	/**
+	 * The error of a run, which may name files and titles, is a value of its own in the sentence of
+	 * the result, so that Administration → Overview shows it as it is written.
+	 */
+	public function testTheErrorOfARunIsAValueThatTheOverviewShowsAsItIsWritten(): void {
+		$error = 'P7: "R&D <draft> {error}.pdf" is locked';
+
+		$this->status->failed(new RuntimeException($error));
+		$failed = $this->check->run();
+		$report = new SyncReport(false, 1000, 1060);
+		$report->error($error);
+		$this->status->completed($report);
+		$errors = $this->check->run();
+
+		self::assertSame('Der letzte Lauf von Paperless Sync ist fehlgeschlagen: {error}', $failed->getDescription());
+		self::assertSame('Die letzten 2 Läufe von Paperless Sync endeten mit Fehlern, der letzte mit: {error}', $errors->getDescription());
+		foreach ([$failed, $errors] as $result) {
+			self::assertSame(['error' => ['type' => 'highlight', 'id' => 'error', 'name' => $error]], $result->getDescriptionParameters());
+		}
 	}
 
 	/** The guide that the results link to has the part that they name. */
@@ -130,7 +154,12 @@ final class SyncHealthTest extends TestCase {
 		self::assertMatchesRegularExpression('/^### Being notified$/m', $guide);
 	}
 
-	private static function assertResult(string $severity, string $description, ?string $link, SetupResult $result): void {
-		self::assertSame([$severity, $description, $link], [$result->getSeverity(), $result->getDescription(), $result->getLinkToDoc()]);
+	/** The result as occ setupchecks and the settings page show it. */
+	private function text(SetupResult $result): string {
+		return $this->richTextFormatter()->richToParsed((string)$result->getDescription(), $result->getDescriptionParameters() ?? []);
+	}
+
+	private function assertResult(string $severity, string $description, ?string $link, SetupResult $result): void {
+		self::assertSame([$severity, $description, $link], [$result->getSeverity(), $this->text($result), $result->getLinkToDoc()]);
 	}
 }

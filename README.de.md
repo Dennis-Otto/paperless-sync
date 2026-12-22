@@ -136,6 +136,7 @@ Bis der erste Lauf erfolgreich war, öffnen sich die Einstellungen mit **Erste S
 
 - Dateien in einem Eingangsordner von Nextcloud, auf Wunsch auch in seinen Unterordnern, gehen als neue Dokumente zu Paperless
 - Jede Datei kann ihre Tags mitbringen: einen für jeden ihrer Unterordner, wie es der Consume-Ordner von Paperless mit `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` tut, und Tags für jeden Import; die App legt die Tags an, die Paperless fehlen, wenn du sie lässt
+- Die Dokumente gehören in Paperless dem Konto der App oder [niemandem](#eigentümer-importierter-dokumente), sodass jeder dort, der Dokumente ansehen darf, sie sieht
 - Die App verfolgt die Paperless-Aufgabe jeder Datei: Nach einem Erfolg entfernt sie die Datei oder behält sie, wie du wählst; nach einem Fehler verschiebt sie die Datei in den Fehlerordner, neben den Grund
 - Kann Paperless eine Datei gerade nicht annehmen, wartet das Hochladen und versucht es erneut, nach 15 Minuten bis zu einem Tag
 
@@ -287,6 +288,7 @@ Verwende ein eigenes Dienstkonto in Paperless, das kein Superuser ist, mit nur d
 | [Speicherpfade von Paperless](#speicherpfade-von-paperless) | **Anzeigen** für Benutzer und für benutzerdefinierte Felder | findet den Eigentümer und die benutzerdefinierten Felder, die die Vorlage eines Speicherpfads verwenden kann |
 | Nextcloud-Eingang, oder [*An Paperless senden*](#aus-dateien-senden), standardmäßig für die Administratoren an | **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben | lädt die Dateien hoch und erfährt, ob Paperless sie importiert hat |
 | [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen* | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen |
+| [Importierte Dokumente ohne Eigentümer](#eigentümer-importierter-dokumente) | **Ändern** für Dokumente | nimmt den Dokumenten, die die App gesendet hat, den Eigentümer |
 | Verbindungs-Checkliste | **Anzeigen** für UI-Einstellungen | liest die Berechtigungen des Kontos, damit **Verbindung testen** die des Eingangs und das Eigentum an den Dokumenten prüfen kann |
 | [Eigentum je Benutzer](#eigentum-je-benutzer) | **Anzeigen** für Benutzer, **Anzeigen** auf den Dokumenten jedes Benutzers, und mit dem Eingang **Ändern** für Dokumente | findet den Eigentümer jedes Dokuments, spiegelt die Dokumente jedes Benutzers, und gibt dem Dokument eines Uploads den Benutzer von Paperless seines Benutzers |
 | [Dokumente, die Paperless teilt](#dokumente-die-paperless-teilt) | was das Eigentum je Benutzer braucht, und **Anzeigen** für Gruppen | findet, wer ein Dokument über eine Gruppe ansehen darf |
@@ -377,6 +379,7 @@ Beim [Eigentum je Benutzer](#eigentum-je-benutzer) erkennt die App die Dokumente
 | Papierkorb, Korrespondenten, Dokumenttypen, Speicherpfade, Tags | mit eingeschaltetem Archivexport: das Konto darf jede Liste anzeigen; der Papierkorb bekommt einen Hinweis, wenn das Konto Dokumente sieht, die ihm nicht gehören, oder ein Superuser ist | mit dem Fehler gespeichert |
 | Hochladen aus dem Eingang | mit eingeschaltetem Eingang: das Konto hat die Berechtigungen **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben | mit dem Fehler gespeichert |
 | Tags des Eingangs | mit Tags für die Dateien des Eingangs: das Konto hat die Berechtigung **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen* | mit dem Fehler gespeichert |
+| Eigentümer importierter Dokumente | mit *Kein Eigentümer* für die [importierten Dokumente](#eigentümer-importierter-dokumente): das Konto hat die Berechtigung **Ändern** für Dokumente | mit dem Fehler gespeichert |
 | Nextcloud-Ordner | der Zielbenutzer darf Dateien im Basisordner anlegen | nicht gespeichert |
 
 Der Hinweis des Papierkorbs hält nichts auf: Die Synchronisation funktioniert, nur Löschungen in Paperless kommen später in den Gelöscht-Ordner, nach den Läufen, die unter *Erforderliche aufeinanderfolgende Läufe ohne das Dokument* eingestellt sind, denn Paperless zeigt einem Konto im Papierkorb nur seine eigenen Dokumente und die ohne Eigentümer. Das Konto der App zum Eigentümer der Dokumente zu machen, ist optional und geht nicht zusammen mit dem Eigentum je Benutzer.
@@ -805,11 +808,33 @@ Eine Datei kann ihre Tags zu Paperless mitbringen, wie es der Consume-Ordner von
 
 - **Das Konto der App findet nur die Tags, die es anzeigen darf:** die ohne Eigentümer, seine eigenen und die, die mit ihm geteilt sind. Paperless macht den Menschen, der einen Tag anlegt, zu seinem Eigentümer, also teile einen vorhandenen Tag mit dem Konto (oder entferne seinen Eigentümer), bevor du die Funktion einschaltest; sonst findet das Konto ihn nicht, und mit *Fehlende Tags anlegen* legt der Lauf einen zweiten Tag mit demselben Namen an.
 - **Ein Name, zu dem das Konto keinen Tag findet,** hält die Datei nicht auf: Sie geht ohne diesen Tag, und der Bericht des Laufs sagt das einmal, in einem Hinweis auf der Einstellungsseite (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` auf der Kommandozeile), mit einer Warnung im Nextcloud-Protokoll. Lege den Tag in Paperless an oder teile ihn mit dem Konto, und die nächsten Dateien bekommen ihn.
+- **Solange Paperless seine Tags nicht auflistet,** etwa für ein Konto ohne die Berechtigung **Anzeigen** für Tags, warten die Dateien, die einen Tag bekommen, im Eingang und werden später erneut hochgeladen, wie nach einem fehlgeschlagenen Hochladen, und der Bericht nennt den Fehler einmal je Lauf. Eine Datei, die keinen bekommt, etwa eine direkt im Eingang ohne *Tags für jeden Import*, geht trotzdem an Paperless.
 - **Mit *Fehlende Tags anlegen*** legt der Lauf einen solchen Tag zuerst an, mit dem Zuweisungsalgorithmus *Keiner*, damit Paperless ihn nicht von selbst einem anderen Dokument zuweist, und ohne Eigentümer, wie es der Consume-Ordner von Paperless tut, damit jedes Konto, das Tags anzeigen darf, ihn sieht, und der Bericht zeigt ihn als *Neuer Tag* (`NEW TAG: 2026` auf der Kommandozeile); die Einstellungsseite zeigt die Tags jedes Imports auch unter seiner Datei. Das Konto der App braucht die Berechtigung **Hinzufügen** für Tags; eine Datei, deren Tag Paperless nicht anlegt, wartet im Eingang und wird später erneut hochgeladen, wie nach einem fehlgeschlagenen Hochladen. Ein Testlauf nennt die Tags, die ein Lauf anlegen würde, und legt keine an.
 - **Der Bericht nennt die Tags jeder Datei,** etwa `IMPORT: Dokumente/Paperless/Eingang/Steuern/2026/beleg.pdf (tags: Steuern, 2026)`, und Paperless fügt seine eigenen Posteingangs-Tags hinzu, wie bei jedem neuen Dokument.
 - **Der Titel** des neuen Dokuments ist der Name der Datei ohne ihre Endung: Paperless nimmt ihn aus der Datei, wie bei jedem Hochladen.
 
 Jeder, der in den Eingangsordner schreiben darf, kann seine Ordner benennen, also kann er mit *Fehlende Tags anlegen* auch Tags in Paperless anlegen. Schalte es für einen Eingang ein, in den nur Menschen schreiben, denen du vertraust, und nimm für den Rest die Tags für jeden Import.
+
+<a id="owner-of-imported-documents"></a>
+
+#### Eigentümer importierter Dokumente
+
+Paperless macht das Konto, das eine Datei hochlädt, zum Eigentümer ihres Dokuments. Ein Dokument, das die App sendet, gehört also dem Konto der App, und andere Benutzer von Paperless sehen es nur, wenn es mit ihnen geteilt ist. Steht *Eigentümer importierter Dokumente*, in *4 · Nextcloud-Eingang*, auf **Kein Eigentümer**, nimmt die App den Eigentümer weg, sobald Paperless das Dokument importiert hat.
+
+> [!WARNING]
+> Ein Dokument ohne Eigentümer sieht jeder in Paperless, der Dokumente ansehen darf, auch eine Gehaltsabrechnung oder einen Brief vom Arzt. Wähle *Kein Eigentümer* nur, wenn dort jeder alles lesen darf, was irgendjemand sendet.
+
+- **Jede Datei, die die App sendet,** folgt der Einstellung: eine aus dem Eingang, eine von [*An Paperless senden*](#aus-dateien-senden) und eine einer [Regel von Flow](#durch-eine-regel-von-flow-senden). Das Konto der App braucht die Berechtigung **Ändern** für Dokumente, die die Verbindungs-Checkliste prüft.
+- **Kein anderes Dokument verliert seinen Eigentümer:** Die App ändert nur ein Dokument, das ihr eigener Upload angelegt hat und das ihrem Konto noch gehört. Ein Dokument, das Paperless schon hatte, behält seinen Eigentümer, auch wenn eine Datei mit seinem Inhalt noch einmal kommt, und ebenso eines, dem ein Arbeitsablauf von Paperless einen anderen Eigentümer gegeben hat. Die Dokumente aus der Zeit, bevor du *Kein Eigentümer* gewählt hast, bleiben, wie sie sind, und ebenso die der Dateien, die da gerade zu Paperless unterwegs waren.
+- **Sobald Paperless das Dokument hat,** nimmt der nächste Lauf den Eigentümer weg, oder bei einer gesendeten Datei der nächste Hintergrundjob; bis dahin gehört das Dokument dem Konto der App. Ein Lauf, der dazwischen abbricht, überlässt das dem nächsten. Teilt Paperless einen Scan an seinen Barcodes, verliert jedes seiner Dokumente den Eigentümer, und die Datei bleibt im Eingang, bis Paperless das letzte importiert hat. Braucht Paperless länger als einen Tag, oder kam seine Antwort auf den Upload nie an, verfolgt die App den Upload 30 Tage lang.
+- **Der Bericht sagt es:** `IMPORT SUCCESS: Dokumente/Paperless/Eingang/rechnung.pdf -> P456, without an owner`. Lehnt Paperless ab, etwa ohne die Berechtigung, bleibt das Konto Eigentümer des Dokuments, die Datei zählt als importiert, und der Bericht nennt den Grund als Fehler.
+- **Beim [Eigentum je Benutzer](#eigentum-je-benutzer)** wirkt die Einstellung nicht, was die Seite daneben sagt: Dort bekommt jedes Dokument den Benutzer von Paperless, dessen Datei es war.
+
+Nur für einen Teil der Dokumente lässt du die Einstellung auf *Das Konto der App* und nimmst den Eigentümer mit einem Arbeitsablauf von Paperless weg:
+
+1. Gib diesen Dateien einen Tag: Mit [*Unterordner werden zu Tags*](#tags-des-eingangs) gibt ein Unterordner des Eingangs wie `Haushalt` seinen Dateien den Tag *Haushalt*, während die *Tags für jeden Import* jede Datei erreichen.
+2. Lege in Paperless einen Arbeitsablauf mit dem Auslöser *Dokument hinzugefügt* und dem Filter *Hat beliebige dieser Tags* mit diesem Tag an.
+3. Gib ihm eine Aktion vom Typ *Entfernung* und schalte unter *Eigentümer entfernen* den Schalter *Alle entfernen* ein.
 
 <a id="send-from-files"></a>
 

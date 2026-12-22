@@ -38,6 +38,8 @@ final class ConnectionCheck {
 	public const TAGS = 'tags';
 	public const UPLOAD = 'upload';
 	public const INBOX_TAGS = 'inbox_tags';
+	/** Whether the account may take the owner from the imported documents, which are to have none. */
+	public const UPLOAD_OWNER = 'upload_owner';
 	public const FOLDER = 'folder';
 	/** Which user of Nextcloud gets the documents of each user of Paperless, in per-user ownership. */
 	public const OWNERS = 'owners';
@@ -141,6 +143,7 @@ final class ConnectionCheck {
 			self::TAGS => $l10n->t('Tags'),
 			self::UPLOAD => $l10n->t('Upload from the inbox'),
 			self::INBOX_TAGS => $l10n->t('Tags of the inbox'),
+			self::UPLOAD_OWNER => $l10n->t('Owner of imported documents'),
 			self::FOLDER => $l10n->t('Nextcloud folder'),
 			self::OWNERS => $l10n->t('Users of Paperless'),
 			self::EXCLUDED_TAGS => $l10n->t('Excluded tags'),

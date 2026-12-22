@@ -123,6 +123,20 @@ final class OwnerMappingTest extends TestCase {
 		self::assertSame(['nobody'], $owners->unmatched);
 	}
 
+	/**
+	 * A byte that is no UTF-8, as occ may store one, spoils its own line alone: without the others,
+	 * the documents of their users would go to the target user.
+	 */
+	public function testABrokenByteOfTheTableLeavesTheOtherLines(): void {
+		$this->config();
+		$this->settings['user_map'] = "j\xfcrgen = alice\nbob = bob.smith";
+
+		$owners = $this->ownerMapping()->owners($this->configService()->get(), ['2' => 'bob']);
+
+		self::assertSame('bob.smith', $owners->userOf(2));
+		self::assertCount(1, $owners->unmatched);
+	}
+
 	/** A backend of Nextcloud may find a user by another name, such as an e-mail address; only the same ID counts. */
 	public function testOnlyAUserOfNextcloudWithTheSameIdCounts(): void {
 		$user = $this->createStub(IUser::class);

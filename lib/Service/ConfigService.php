@@ -84,6 +84,7 @@ final class ConfigService {
 		'user_group' => '',
 		'follow_storage_paths' => false,
 		'user_tags' => '',
+		'upload_owner' => SyncConfig::UPLOAD_OWNER_ACCOUNT,
 	];
 
 	/**
@@ -354,6 +355,7 @@ final class ConfigService {
 			'ownership' => 'ownership', 'user_map' => 'userMap', 'user_group' => 'userGroup', 'follow_storage_paths' => 'followStoragePaths',
 			'user_tags' => 'userTags', 'empty_correspondent' => 'emptyCorrespondent', 'empty_document_type' => 'emptyDocumentType',
 			'empty_date' => 'emptyDate', 'untitled' => 'untitled', 'paperless_public_url' => 'paperlessPublicUrl',
+			'upload_owner' => 'uploadOwner',
 		];
 
 		foreach ($mapping as $key => $property) {
@@ -705,6 +707,9 @@ final class ConfigService {
 		if (!in_array($values['ownership'], [SyncConfig::SINGLE, SyncConfig::PER_USER, SyncConfig::PER_USER_SHARED], true)) {
 			throw new InvalidSettingException('Choose one of the options of "Who gets the documents".', [], 'ownership');
 		}
+		if (!in_array($values['upload_owner'], [SyncConfig::UPLOAD_OWNER_ACCOUNT, SyncConfig::UPLOAD_OWNER_NONE], true)) {
+			throw new InvalidSettingException('Choose one of the options of "Owner of imported documents".', [], 'upload_owner');
+		}
 		$values['user_group'] = trim((string)$values['user_group']);
 		// The table and the group count only in per-user ownership, whose settings show them.
 		$values['user_map'] = $values['ownership'] !== SyncConfig::SINGLE ? $this->normalizeUserMap((string)$values['user_map']) : trim((string)$values['user_map']);
@@ -942,7 +947,7 @@ final class ConfigService {
 			(bool)$values['write_metadata'], (string)$values['send_group'], (string)$values['included_tags'],
 			(bool)$values['nextcloud_tags'], (string)$values['ownership'], (string)$values['user_map'],
 			(string)$values['user_group'], (bool)$values['follow_storage_paths'], (string)$values['user_tags'],
-			(string)$values['paperless_public_url'],
+			(string)$values['paperless_public_url'], (string)$values['upload_owner'],
 		);
 	}
 }

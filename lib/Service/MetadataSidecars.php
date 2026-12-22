@@ -51,7 +51,7 @@ final class MetadataSidecars {
 
 	/** @var array<int, array<string, string>> the rows of the index by document ID, each with every column */
 	private array $rows = [];
-	/** The index as the run found it, empty when there was none. */
+	/** The SHA-256 of the index as the run found it, or '' when there was none: that of a large archive has many megabytes, which the run keeps as rows already. */
 	private string $found = '';
 	private bool $indexExists = false;
 	/** After the archive refused a write, such as against a full quota, the run writes no more sidecars: the next ones would fail as well. */
@@ -89,11 +89,12 @@ final class MetadataSidecars {
 		$this->indexExists = true;
 		$stream = $this->storage->openRead($this->config->targetUser, $path);
 		try {
-			$this->found = (string)stream_get_contents($stream);
+			$content = (string)stream_get_contents($stream);
 		} finally {
 			fclose($stream);
 		}
-		$this->rows = self::parse($this->found);
+		$this->found = hash('sha256', $content);
+		$this->rows = self::parse($content);
 	}
 
 	/** The path of the sidecar of a document. */
@@ -185,7 +186,7 @@ final class MetadataSidecars {
 		}
 		$index = $this->index();
 		// An archive without a sidecar needs no index, until it had one.
-		if ($index === $this->found || ($this->rows === [] && !$this->indexExists)) {
+		if (hash_equals($this->found, hash('sha256', $index)) || ($this->rows === [] && !$this->indexExists)) {
 			return;
 		}
 		try {

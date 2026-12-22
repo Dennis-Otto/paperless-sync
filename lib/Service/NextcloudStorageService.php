@@ -38,6 +38,11 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 	/** The attempts after which a folder that always fails is left to be cleared by hand. */
 	private const MAX_ATTEMPTS = 3;
 
+	/** @var array<string, true> the folders into which this process wrote a new file already, by the ID of their storage and their path in it */
+	private array $writtenInto = [];
+	/** @var array<string, true> the paths that this process found to be another spelling of a file or folder: see isOneFile() */
+	private array $otherSpellings = [];
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private IRootFolder $rootFolder,
@@ -138,31 +143,12 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 	}
 
 	/**
-	 * Removes the temporary files of writes in the folder and in every folder below it, through its
-	 * storage, which lists them although the file cache doesn't, and deletes them past the trash
-	 * bin, which never takes a .part file.
+	 * Removes the temporary files of writes in the folder and in every folder below it.
 	 *
 	 * @return int the number of files removed
 	 */
 	private function removeTemporaryFiles(Folder $folder): int {
-		$storage = $folder->getStorage();
-		$names = [];
-		$directory = $storage->opendir($folder->getInternalPath());
-		if (is_resource($directory)) {
-			while (($name = readdir($directory)) !== false) {
-				if (preg_match(self::TEMPORARY_NAME, $name) === 1) {
-					$names[] = $name;
-				}
-			}
-			closedir($directory);
-		}
-		$removed = 0;
-		foreach ($names as $name) {
-			$path = self::internalPath($folder, $name);
-			if ($storage->is_file($path) && $storage->unlink($path)) {
-				++$removed;
-			}
-		}
+		$removed = self::removeTemporaryFilesIn($folder);
 		foreach ($folder->getDirectoryListing() as $node) {
 			if ($node instanceof Folder) {
 				$removed += $this->removeTemporaryFiles($node);
@@ -172,8 +158,75 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		return $removed;
 	}
 
+	/**
+	 * Removes the temporary files of writes in the folder itself, through its storage, which lists
+	 * them although the file cache doesn't, and deletes them past the trash bin, which never takes a
+	 * .part file.
+	 *
+	 * @return int the number of files removed
+	 */
+	private static function removeTemporaryFilesIn(Folder $folder): int {
+		$storage = $folder->getStorage();
+		$removed = 0;
+		foreach (self::storedNames($folder) ?? [] as $name) {
+			$path = self::internalPath($folder, $name);
+			if (preg_match(self::TEMPORARY_NAME, $name) === 1 && $storage->is_file($path) && $storage->unlink($path)) {
+				++$removed;
+			}
+		}
+
+		return $removed;
+	}
+
+	/**
+	 * Removes the temporary files that a run left in the folder when PHP or a restart of the server
+	 * stopped it in the middle of a write: before the first new file that this process writes into
+	 * the folder, which is that of the same document in the run after such an end. Only one run
+	 * writes at a time, so no such file belongs to another write. A folder that can't be cleared
+	 * takes the new file all the same, or its write says why not.
+	 */
+	private function removeInterruptedWrites(Folder $folder): void {
+		$key = $folder->getStorage()->getId() . '/' . $folder->getInternalPath();
+		if (isset($this->writtenInto[$key])) {
+			return;
+		}
+		$this->writtenInto[$key] = true;
+		try {
+			self::removeTemporaryFilesIn($folder);
+		} catch (\Throwable $exception) {
+			$this->logger->debug('Paperless Sync could not look for temporary files that earlier runs left in {path}.', ['app' => AppConstants::APP_ID, 'path' => $folder->getPath(), 'exception' => $exception]);
+		}
+	}
+
+	/**
+	 * The names of the files and folders in the folder as its storage has them, in their own
+	 * spelling, also those that the file cache of Nextcloud doesn't know, or null when the storage
+	 * can't list it.
+	 *
+	 * @return list<string>|null
+	 */
+	private static function storedNames(Folder $folder): ?array {
+		$directory = $folder->getStorage()->opendir($folder->getInternalPath());
+		if (!is_resource($directory)) {
+			return null;
+		}
+		$names = [];
+		while (($name = readdir($directory)) !== false) {
+			if ($name !== '.' && $name !== '..') {
+				$names[] = $name;
+			}
+		}
+		closedir($directory);
+
+		return $names;
+	}
+
 	public function exists(string $userId, string $path): bool {
 		return $this->rootFolder->getUserFolder($userId)->nodeExists($this->normalize($path));
+	}
+
+	public function isSameFile(string $userId, string $path, string $other): bool {
+		return $this->isOneFile($this->rootFolder->getUserFolder($userId), $this->normalize($path), $this->normalize($other), false);
 	}
 
 	public function findFileId(string $userId, string $path): ?int {
@@ -220,6 +273,10 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		if (!$userFolder->nodeExists($source)) {
 			return false;
 		}
+		$source = $this->withFoldersOf($userFolder, $source, $destination);
+		if ($this->isOneFile($userFolder, $source, $destination, true)) {
+			return true;
+		}
 		[$parentPath, $name] = $this->split($destination);
 		$parent = $this->ensureFolder($userId, $parentPath);
 		if ($parent->nodeExists($name)) {
@@ -233,11 +290,97 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		return true;
 	}
 
-	public function delete(string $userId, string $path): void {
+	/**
+	 * The path of a file after the folders that its path shares with $destination but for the case of
+	 * their letters got their new spelling, or as it is when they are other folders: see isOneFile().
+	 */
+	private function withFoldersOf(Folder $folder, string $source, string $destination): string {
+		$from = explode('/', $source);
+		$to = explode('/', $destination);
+		$shared = 0;
+		while ($shared < min(count($from), count($to)) - 1 && mb_strtolower($from[$shared]) === mb_strtolower($to[$shared])) {
+			++$shared;
+		}
+		$former = implode('/', array_slice($from, 0, $shared));
+		$new = implode('/', array_slice($to, 0, $shared));
+
+		return $former !== $new && $this->isOneFile($folder, $former, $new, true) ? $new . substr($source, strlen($former)) : $source;
+	}
+
+	/**
+	 * Whether two paths are those of one file, which a move or a delete must not take for another
+	 * one: paths that differ in the case of their letters alone, such as after a correspondent became
+	 * Acme from ACME, on a storage that ignores the case, such as an SMB share or many a NAS. There,
+	 * the file is at its new path already, in its old spelling. With $respell, the first folder or
+	 * file whose spelling changes gets the new one, and so on to the file, which keeps its file ID, as
+	 * all in such a folder do.
+	 *
+	 * A storage that knows a name but doesn't list it in its spelling ignores the case. It lists
+	 * either the former spelling, or the new one after an earlier file of the same folder; one that
+	 * lists both or neither has two files. Nextcloud asks an SMB share whose option "Case sensitive
+	 * file system" is off for the exact name, so only stat() finds the other spelling there. Without
+	 * the list, nobody knows, so the change fails rather than delete the file itself.
+	 *
+	 * A look at a spelling that the storage doesn't list puts it into the file cache of Nextcloud
+	 * beside the one that it lists, as a second folder with the same files, which someone may take for
+	 * a copy and delete: it goes from the cache again, and pruning leaves it alone.
+	 */
+	private function isOneFile(Folder $folder, string $source, string $destination, bool $respell): bool {
+		if (mb_strtolower($source) !== mb_strtolower($destination)) {
+			return false;
+		}
+		$node = $folder;
+		$names = explode('/', $destination);
+		foreach (explode('/', $source) as $index => $former) {
+			$name = $names[$index];
+			if (!$node instanceof Folder || ($former !== $name && $node->getStorage()->stat(self::internalPath($node, $name)) === false)) {
+				return false;
+			}
+			$folder = $node;
+			if ($former !== $name) {
+				$stored = array_map(self::composed(...), self::storedNames($folder) ?? throw new RuntimeException("The storage of Nextcloud could not list the folder of {$destination}."));
+				if (in_array($former, $stored, true) === in_array($name, $stored, true)) {
+					return false;
+				}
+				if (in_array($former, $stored, true) && !$respell) {
+					$name = $former;
+				} else {
+					in_array($former, $stored, true) ? self::rename($folder, $former, $name) : $folder->getStorage()->getCache()->remove(self::internalPath($folder, $former));
+					$this->otherSpellings[$folder->getFullPath($former)] = true;
+				}
+			}
+			if (!$folder->nodeExists($name)) {
+				return false;
+			}
+			$node = $folder->get($name);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Gives a file or folder a name that its storage takes for its present one, through another
+	 * name in between, which keeps its file ID. That name starts with no dot: Nextcloud shows no
+	 * hidden file of an SMB share, and a folder that it doesn't see loses the IDs of its files.
+	 */
+	private static function rename(Folder $folder, string $former, string $name): void {
+		$moved = $folder->get($former)->move($folder->getFullPath($name . '.paperless-' . bin2hex(random_bytes(8))));
+		try {
+			$moved->move($folder->getFullPath($name));
+		} catch (\Throwable $exception) {
+			$moved->move($folder->getFullPath($former));
+			throw $exception;
+		}
+	}
+
+	public function delete(string $userId, string $path, string $keep = ''): void {
 		$path = $this->normalize($path);
 		$this->filesystem->enter($userId);
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 		if (!$userFolder->nodeExists($path)) {
+			return;
+		}
+		if ($keep !== '' && $this->isOneFile($userFolder, $path, $this->normalize($keep), false)) {
 			return;
 		}
 		$userFolder->get($path)->delete();
@@ -322,6 +465,12 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		$this->write($userId, $path, $content, $conflictMode);
 	}
 
+	/**
+	 * A folder goes only when its storage has nothing in it either: a file that someone put there
+	 * past Nextcloud, such as over SMB, is unknown to its file cache, and so is, on a storage that
+	 * ignores the case of the letters, what the same folder holds in another spelling. The temporary
+	 * file of an interrupted write keeps no folder.
+	 */
 	public function pruneEmptyParents(string $userId, string $filePath, string $stopAt): int {
 		$filePath = $this->normalize($filePath);
 		$stopAt = $this->normalize($stopAt);
@@ -330,6 +479,9 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		$this->filesystem->enter($userId);
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 		while ($directory !== '.' && $directory !== $stopAt && str_starts_with($directory . '/', $stopAt . '/')) {
+			if ($this->isOtherSpelling($userFolder, $directory)) {
+				break;
+			}
 			if (!$userFolder->nodeExists($directory)) {
 				$directory = dirname($directory);
 				continue;
@@ -338,12 +490,27 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 			if (!$node instanceof Folder || $node->getDirectoryListing() !== []) {
 				break;
 			}
+			$stored = self::storedNames($node);
+			if ($stored === null || preg_grep(self::TEMPORARY_NAME, $stored, PREG_GREP_INVERT) !== []) {
+				break;
+			}
 			$node->delete();
 			++$removed;
 			$directory = dirname($directory);
 		}
 
 		return $removed;
+	}
+
+	/** Whether the folder, or one above it, is another spelling of a folder: see isOneFile(). */
+	private function isOtherSpelling(Folder $userFolder, string $directory): bool {
+		for (; $directory !== '.'; $directory = dirname($directory)) {
+			if (isset($this->otherSpellings[$userFolder->getFullPath($directory)])) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -361,7 +528,7 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 	 * and newer check before a move or a delete (#490). Written past it, the file has the
 	 * permissions that Nextcloud gives a .part file, all of them, and only the move into place
 	 * sends the events of a new file. A write that fails removes its temporary file through the
-	 * storage as well.
+	 * storage as well, and the next run that writes into the folder removes one that stayed.
 	 *
 	 * @param resource|string $content
 	 */
@@ -381,18 +548,23 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 			return;
 		}
 
+		$this->removeInterruptedWrites($parent);
 		$temporaryName = '.' . $name . '.paperless-' . bin2hex(random_bytes(8)) . '.part';
 		$storage = $parent->getStorage();
 		$temporaryPath = self::internalPath($parent, $temporaryName);
 		try {
 			$this->writeTemporaryFile($storage, $temporaryPath, $parent->getFullPath($temporaryName), $content);
 			if ($parent->nodeExists($name)) {
+				if ($conflictMode === 'skip') {
+					// Someone saved a file there while the new one was written.
+					throw new RuntimeException("Nextcloud file conflict at {$path}.");
+				}
 				$parent->get($name)->delete();
 			}
 			$parent->get($temporaryName)->move($parent->getFullPath($name));
 		} catch (\Throwable $exception) {
-			// The error of the write is the one to report; a temporary file that stays is removed
-			// by no later run, so the log names it.
+			// The error of the write is the one to report; the log names a temporary file that stays
+			// until the next new file of the folder.
 			try {
 				$left = $storage->file_exists($temporaryPath) && !$storage->unlink($temporaryPath);
 			} catch (\Throwable $cleanup) {
@@ -503,8 +675,24 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		return $folder;
 	}
 
+	/**
+	 * The path as Nextcloud has it, which composes the letters of every path: macOS writes "é" as
+	 * "e" with an accent after it, and to Nextcloud both are one name, so a move from one to the other
+	 * met the file itself, and the temporary file of a write in the other form was never found.
+	 */
 	private function normalize(string $path): string {
-		return $this->pathTemplate->normalizeRelativePath($path);
+		return $this->pathTemplate->normalizeRelativePath(self::composed($path));
+	}
+
+	/** A name or a path in NFC, by the class Normalizer of the extension intl, or else by the one that Nextcloud brings along. */
+	private static function composed(string $text): string {
+		/**
+		 * @psalm-suppress InternalMethod
+		 * @psalm-suppress MixedAssignment
+		 */
+		$composed = class_exists(\Normalizer::class) ? \Normalizer::normalize($text, \Normalizer::FORM_C) : $text;
+
+		return is_string($composed) ? $composed : $text;
 	}
 
 	/** @return array{string, string} */

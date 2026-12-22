@@ -148,6 +148,42 @@ final class ExportExecutorTest extends TestCase {
 		self::assertSame([[self::OLD, self::ARCHIVE]], $this->storage->prunes);
 	}
 
+	/** @return array<string, array{array<string, string>}> what a user saves at the new path of a copy after the run has planned its move */
+	public static function filesInTheWayOfAMove(): array {
+		return [
+			'a file' => [[self::NEW => 'a letter of the user']],
+			'a folder with files' => [[self::NEW . '/notes.txt' => 'notes', self::NEW . '/2026/letter.pdf' => 'a letter of the user']],
+		];
+	}
+
+	/**
+	 * What a user saves at the new path of a copy between the plan and the move stays when conflicts
+	 * are skipped, a folder with every file in it, and the copy stays at its old path.
+	 *
+	 * @param array<string, string> $files
+	 */
+	#[DataProvider('filesInTheWayOfAMove')]
+	public function testAFileThatComesInTheWayOfAMoveStaysWhenConflictsAreSkipped(array $files): void {
+		$move = $this->export(oldPath: self::OLD, move: true);
+		$this->storage->files += $files;
+
+		$this->executor($this->state, null, ['conflictMode' => 'skip'])->apply($move);
+
+		self::assertSame([self::OLD => self::CONTENT] + $files, $this->storage->files);
+		self::assertSame([self::OLD, 1, 0], [$this->state->exports[1]['path'], $this->report->errors, $this->report->moved]);
+	}
+
+	/** When copies are replaced, they are replaced, and the copy moves into their place. */
+	#[DataProvider('filesInTheWayOfAMove')]
+	public function testACopyMovesIntoThePlaceOfAFileInItsWayWhenCopiesAreReplaced(array $files): void {
+		$move = $this->export(oldPath: self::OLD, move: true);
+		$this->storage->files += $files;
+
+		$this->executor($this->state, null, ['conflictMode' => 'replace'])->apply($move);
+
+		self::assertSame([self::NEW => self::CONTENT], $this->storage->files);
+	}
+
 	/** A write in place that fails halfway leaves the copy incomplete, and its state says so, so that the next run writes it again. */
 	public function testAFailedWriteInPlaceLeavesTheCopyPending(): void {
 		$this->storage->writeFailures[self::NEW] = new RuntimeException('The connection broke');
@@ -212,6 +248,7 @@ final class ExportExecutorTest extends TestCase {
 		self::assertArrayNotHasKey(self::OLD, $this->storage->files);
 		self::assertSame(self::CONTENT, $this->storage->files[self::NEW]);
 		self::assertSame([[self::OLD, self::ARCHIVE]], $this->storage->prunes);
+		self::assertSame([self::OLD => self::NEW], $this->storage->kept, 'A storage that ignores the case of the letters must not take the new copy for the old one.');
 	}
 
 	public function testAMoveToTheDeletedFolderSavesThePathOfTheCopy(): void {
