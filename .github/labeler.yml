@@ -185,6 +185,8 @@
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
           - lib/Service/FollowedTags.php
+          - lib/Service/FollowedUsers.php
+          - lib/Service/UploadTags.php
           - lib/Service/SyncBatch.php
           - lib/Service/SyncErrors.php
           - lib/Service/RunException.php
@@ -210,6 +212,7 @@
           - tests/Unit/SetupChecks/**
           - tests/Unit/Service/SyncServiceTest.php
           - tests/Unit/Service/FollowedTagsTest.php
+          - tests/Unit/Service/UploadTagsTest.php
           - tests/Unit/Service/PerUserOwnershipTest.php
           - tests/Unit/Service/PaperlessApiServiceTest.php
           - tests/Unit/Service/StatusServiceTest.php

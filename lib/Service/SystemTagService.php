@@ -29,6 +29,8 @@ final class SystemTagService {
 	public const OBJECT_TYPE = 'files';
 	/** The key of the config of the app with the tags that the app made, as JSON: the name of each by its ID. */
 	public const MANAGED = 'managed_tags';
+	/** The key of the config of the app with the tags of Paperless that each of those tags stands for, as JSON: their IDs by its ID. */
+	public const SOURCES = 'managed_tag_sources';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -91,6 +93,31 @@ final class SystemTagService {
 	}
 
 	/**
+	 * The IDs of the tags of Paperless that each tag of the app stands for, by its ID, so that it
+	 * follows them through a change of their name. Empty until a run kept them, and with another
+	 * connection to Paperless.
+	 *
+	 * @return array<int, list<int>>
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function sources(): array {
+		$sources = [];
+		foreach ($this->storedList(self::SOURCES) as $id => $tags) {
+			$sources[(int)$id] = array_values(array_filter(is_array($tags) ? $tags : [], is_int(...)));
+		}
+
+		return $sources;
+	}
+
+	/** @param array<int, list<int>> $sources */
+	public function rememberSources(array $sources): void {
+		ksort($sources);
+		if ($sources !== $this->sources()) {
+			$this->appConfig->setValueString(AppConstants::APP_ID, self::SOURCES, json_encode($sources, JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR), lazy: true);
+		}
+	}
+
+	/**
 	 * The tags that the config of the app keeps; a value that is no such list, such as one that
 	 * someone changed by hand, counts as none.
 	 *
@@ -98,14 +125,23 @@ final class SystemTagService {
 	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
 	 */
 	private function stored(): array {
-		$stored = json_decode($this->appConfig->getValueString(AppConstants::APP_ID, self::MANAGED, '{}', lazy: true), true);
 		$managed = [];
-		foreach (is_array($stored) ? $stored : [] as $id => $name) {
+		foreach ($this->storedList(self::MANAGED) as $id => $name) {
 			if (is_int($id) && $id > 0 && is_string($name) && $name !== '') {
 				$managed[$id] = $name;
 			}
 		}
 
 		return $managed;
+	}
+
+	/**
+	 * @return array<array-key, mixed> the list that a value of the config holds, or none for one that is no list
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	private function storedList(string $key): array {
+		$stored = json_decode($this->appConfig->getValueString(AppConstants::APP_ID, $key, '{}', lazy: true), true);
+
+		return is_array($stored) ? $stored : [];
 	}
 }

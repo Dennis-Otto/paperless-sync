@@ -65,7 +65,7 @@ final class WaitingDocuments {
 		$names = [];
 		foreach ($state->allUploadNotes() as $note) {
 			$user = (string)($note['user_id'] ?? '');
-			$owner = $owners->paperlessUserOf($user);
+			$owner = $owners->uploaderOf($user);
 			if ($owner !== null) {
 				$names[$user][] = (string)($note['name'] ?? '');
 				$this->owners[$user] = $owner;

@@ -11,6 +11,7 @@ namespace OCA\PaperlessSync\Service;
 
 use Exception;
 use OCA\PaperlessSync\AppInfo\AppConstants;
+use OCA\PaperlessSync\Model\Owners;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCP\DB\Exception as DatabaseException;
@@ -28,6 +29,7 @@ use Psr\Log\LoggerInterface;
  * every request of every user.
  *
  * @psalm-import-type Known from FollowedTags
+ * @psalm-import-type KnownUsers from FollowedUsers
  */
 final class ConfigService {
 	/**
@@ -48,6 +50,10 @@ final class ConfigService {
 	private const TAG_ARCHIVES_KEY = 'tag_archives';
 	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
 	private const KNOWN_TAGS_KEY = 'known_tags';
+	/** The IDs of the tags that uploads found, see uploadTags(); no setting. */
+	private const UPLOAD_TAGS_KEY = 'upload_tags';
+	/** The user of Nextcloud of each user of Paperless, see knownUsers(); no setting. */
+	private const KNOWN_USERS_KEY = 'known_users';
 
 	private const DEFAULTS = [
 		'paperless_url' => '',
@@ -442,11 +448,14 @@ final class ConfigService {
 
 	/**
 	 * The token with the URL that it may go to, nothing else, in the store of Nextcloud, which
-	 * encrypts it. Another one may reach another Paperless, so the IDs of the known tags count no more.
+	 * encrypts it. Another one may reach another Paperless, so the IDs that the app keeps count no more.
 	 */
 	private function storeToken(string $url, #[\SensitiveParameter] string $token): void {
 		if ($this->storedToken() !== ['url' => $url, 'token' => $token]) {
 			$this->storeKnownTags(FollowedTags::ofAnotherConnection($this->knownTags()));
+			foreach ([self::UPLOAD_TAGS_KEY, self::KNOWN_USERS_KEY, SystemTagService::SOURCES] as $key) {
+				$this->appConfig->deleteKey(AppConstants::APP_ID, $key);
+			}
 		}
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, ['url' => $url, 'token' => $token]);
 		$this->rememberTokenUrl($url);
@@ -813,6 +822,99 @@ final class ConfigService {
 	}
 
 	/**
+	 * The tags of Paperless that uploads found by the name of a folder, of a rule of Flow or of the
+	 * tags for every import, each by its ID with the names that it had, the last one first, so that
+	 * such a name goes on giving its tag once someone renamed it in Paperless (UploadTags).
+	 *
+	 * @return array<int, list<string>>
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function uploadTags(): array {
+		$kept = [];
+		foreach ($this->storedList(self::UPLOAD_TAGS_KEY) as $id => $names) {
+			$names = self::texts($names);
+			if ($names !== []) {
+				$kept[(int)$id] = $names;
+			}
+		}
+
+		return $kept;
+	}
+
+	/** Keeps the tags that the uploads of a run or of a round found. */
+	public function keepUploadTags(UploadTags $tags): void {
+		if ($tags->kept() !== $this->uploadTags()) {
+			$this->storeList(self::UPLOAD_TAGS_KEY, $tags->kept());
+		}
+	}
+
+	/**
+	 * The user of Nextcloud of each user of Paperless that has one, by the ID of the user of
+	 * Paperless, with the name that this user had, as the last run of per-user ownership kept them,
+	 * so that a user with a new name in Paperless keeps their archive (FollowedUsers).
+	 *
+	 * @return KnownUsers
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function knownUsers(): array {
+		$known = [];
+		foreach ($this->storedList(self::KNOWN_USERS_KEY) as $id => $entry) {
+			$name = is_array($entry) ? ($entry['name'] ?? null) : null;
+			$user = is_array($entry) ? ($entry['user'] ?? null) : null;
+			if (is_string($name) && is_string($user)) {
+				$known[(int)$id] = ['name' => $name, 'user' => $user];
+			}
+		}
+
+		return $known;
+	}
+
+	/**
+	 * Keeps the users of Paperless of a run with their users of Nextcloud, and gives the table the
+	 * new names of the renamed ones, which the log says. When an administrator changed the table
+	 * since the run read it as $userMap, the next run follows them with the new one.
+	 */
+	public function keepUsers(string $userMap, Owners $owners): void {
+		$this->appConfig->clearCache();
+		if ($this->appConfig->getValueString(AppConstants::APP_ID, 'user_map', '', lazy: true) !== $userMap) {
+			return;
+		}
+		if ($owners->known !== $this->knownUsers()) {
+			$this->storeList(self::KNOWN_USERS_KEY, $owners->known);
+		}
+		if ($owners->renamed === []) {
+			return;
+		}
+		foreach ($owners->renamed as $rename) {
+			$this->logger->warning('Paperless renamed the user {from} to {to}, so Paperless Sync names them by their new name in "Paperless users with another Nextcloud ID", and their documents go to {user} as before.', ['app' => AppConstants::APP_ID] + $rename);
+		}
+		$this->appConfig->setValueString(AppConstants::APP_ID, 'user_map', $owners->userMap, lazy: true);
+	}
+
+	/**
+	 * A list that the app keeps beside its settings; a value that is none, such as one that someone
+	 * changed by hand, counts as an empty one.
+	 *
+	 * @return array<array-key, mixed>
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	private function storedList(string $key): array {
+		$stored = json_decode($this->appConfig->getValueString(AppConstants::APP_ID, $key, '{}', lazy: true), true);
+
+		return is_array($stored) ? $stored : [];
+	}
+
+	/** @param array<array-key, mixed> $list */
+	private function storeList(string $key, array $list): void {
+		$this->appConfig->setValueString(AppConstants::APP_ID, $key, json_encode($list, JSON_FORCE_OBJECT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), lazy: true);
+	}
+
+	/** @return list<string> the texts of a stored list */
+	private static function texts(mixed $values): array {
+		return array_values(array_filter(is_array($values) ? $values : [], is_string(...)));
+	}
+
+	/**
 	 * The tags of Paperless that the settings name, for each setting the names of each by its ID, as
 	 * the last run or save that read them kept them, so that a renamed tag goes on doing what it did
 	 * (FollowedTags). A value that is no such list, such as one that someone changed by hand, counts
@@ -822,13 +924,13 @@ final class ConfigService {
 	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
 	 */
 	public function knownTags(): array {
-		$stored = json_decode($this->appConfig->getValueString(AppConstants::APP_ID, self::KNOWN_TAGS_KEY, '{}', lazy: true), true);
+		$stored = $this->storedList(self::KNOWN_TAGS_KEY);
 		$known = [];
 		foreach (FollowedTags::SETTINGS as $setting) {
 			$known[$setting] = [];
-			$tags = is_array($stored) ? ($stored[$setting] ?? null) : null;
+			$tags = $stored[$setting] ?? null;
 			foreach (is_array($tags) ? $tags : [] as $id => $names) {
-				$names = array_values(array_filter(is_array($names) ? $names : [], is_string(...)));
+				$names = self::texts($names);
 				if ($names !== []) {
 					$known[$setting][$id] = $names;
 				}
@@ -870,7 +972,7 @@ final class ConfigService {
 	/** @param Known $known */
 	private function storeKnownTags(array $known): void {
 		if ($known !== $this->knownTags()) {
-			$this->appConfig->setValueString(AppConstants::APP_ID, self::KNOWN_TAGS_KEY, json_encode($known, JSON_FORCE_OBJECT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), lazy: true);
+			$this->storeList(self::KNOWN_TAGS_KEY, $known);
 		}
 	}
 
@@ -882,7 +984,8 @@ final class ConfigService {
 	/**
 	 * Forgets a user whom Nextcloud deleted, so that a new account with the same ID gets nothing of
 	 * theirs: their line of "Tags that a user may see", the lines of "Paperless users with another
-	 * Nextcloud ID" that name them, and their archive of the tags, whose files went with them. The
+	 * Nextcloud ID" that name them, their archive of the tags, whose files went with them, and
+	 * whose user of Paperless they had. The
 	 * settings then are as a save would accept them, which refuses a line of a user that doesn't
 	 * exist; every other line stays as it is. The target user stays, as a save keeps it too: the
 	 * runs fail without them, and NotificationPublisher::targetUserDeleted() tells the
@@ -899,6 +1002,11 @@ final class ConfigService {
 				$this->appConfig->setValueString(AppConstants::APP_ID, $key, implode("\n", $kept), lazy: true);
 				$changed[] = $key;
 			}
+		}
+		$known = $this->knownUsers();
+		$others = array_filter($known, static fn (array $entry): bool => mb_strtolower($entry['user']) !== mb_strtolower($userId));
+		if ($others !== $known) {
+			$this->storeList(self::KNOWN_USERS_KEY, $others);
 		}
 
 		return $changed;

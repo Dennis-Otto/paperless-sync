@@ -11,6 +11,7 @@ namespace OCA\PaperlessSync\Tests\Unit\Service;
 
 use OCA\PaperlessSync\Notification\NotificationPublisher;
 use OCA\PaperlessSync\Service\ConfigService;
+use OCA\PaperlessSync\Service\ImportExecutor;
 use OCA\PaperlessSync\Service\NextcloudStorageInterface;
 use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
 use OCA\PaperlessSync\Service\PaperlessClientInterface;
@@ -136,6 +137,41 @@ final class SendServiceTest extends TestCase {
 		$this->service->process();
 
 		self::assertSame([3, 7], $this->paperless->uploadTags['receipt.pdf']);
+	}
+
+	/** A rule of Flow and a folder keep the name of a tag that someone renamed in Paperless, and go on giving it, which the log says once. */
+	public function testARenamedTagGoesOnReachingTheFilesOfARuleAndOfAFolder(): void {
+		$this->configService->save(['inbox_folder_tags' => true, 'send_group' => 'scanners'] + self::validSettings());
+		$this->paperless->tagInfo = ['names' => ['5' => 'Family'], 'inbox' => []];
+		$this->queueByRule('Scans/a.pdf', 'family');
+		$this->service->process();
+		$this->paperless->tagInfo['names']['5'] = 'Household';
+		$this->queueByRule('Scans/b.pdf', 'family');
+		$this->queue('Family/c.pdf', 'Family');
+		$this->logger->expects(self::once())->method('warning')->with('Paperless renamed the tag {from} to {to}. The folder or the rule of Flow that names it {from} goes on giving it to the files that go to Paperless.', ['from' => 'family', 'to' => 'Household']);
+
+		$this->service->process();
+		$this->queueByRule('Scans/d.pdf', 'family');
+		$this->service->process();
+
+		self::assertSame(['a.pdf' => [5], 'b.pdf' => [5], 'c.pdf' => [5], 'd.pdf' => [5]], $this->paperless->uploadTags);
+		self::assertSame([], $this->notifications);
+	}
+
+	/** The files of a user wait while it isn't clear whether their user of Paperless is still theirs, since Paperless gave it the name of another user of Nextcloud. */
+	public function testAFileWaitsWhileTheUserOfPaperlessOfItsSenderIsNotClear(): void {
+		$this->perUser();
+		$this->configService->keepUsers('', $this->ownerMapping()->owners($this->configService->get(), $this->paperless->users));
+		$this->paperless->users = ['5' => 'bob', '9' => 'paperless-sync'];
+		$id = $this->queue('Scans/receipt.pdf');
+
+		$this->service->process();
+
+		self::assertSame([[], SendService::RETRY, 0], [$this->paperless->uploads, $this->send($id)['status'], (int)($this->send($id)['attempts'] ?? 0)]);
+		$this->configService->save(['user_map' => 'bob = alice']);
+		$this->clock->time += ImportExecutor::RETRY_DELAY;
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status']);
 	}
 
 	/**

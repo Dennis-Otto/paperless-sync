@@ -53,6 +53,7 @@ use OCP\Lock\LockedException;
 use OCP\Security\IRemoteHostValidator;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -3247,6 +3248,62 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(['beleg.pdf' => [5]], $this->paperless->uploadTags);
 	}
 
+	/**
+	 * A tag for every import that someone renames in Paperless goes on reaching every file, already
+	 * in the run that finds the new name, and the setting takes it, which the report says once. So it
+	 * does without the export, as soon as a file goes to Paperless; a dry-run changes nothing.
+	 */
+	#[TestWith([true])]
+	#[TestWith([false])]
+	public function testARenamedTagForEveryImportGoesOnReachingTheFiles(bool $export): void {
+		$this->configService->save(['export_enabled' => $export, 'inbox_tags' => 'Scan']);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Scan'], 'inbox' => []];
+		$this->paperless->tasks = ['task-1' => ['status' => 'SUCCESS', 'message' => '', 'documentId' => null, 'listed' => true]];
+		$this->storage->files['Dokumente/Paperless/Eingang/a.pdf'] = '%PDF-a';
+		$this->service->run();
+		$this->service->run();
+		$this->paperless->tagInfo['names']['5'] = 'Gescannt';
+		$this->storage->files['Dokumente/Paperless/Eingang/b.pdf'] = '%PDF-b';
+		$lines = ['IMPORT: Dokumente/Paperless/Eingang/b.pdf (tags: Gescannt)', 'TAG RENAMED: Paperless renamed the tag Scan to Gescannt, which works as before in "Tags for every import".'];
+
+		self::assertSame([$lines, 'Scan'], [$this->service->run(true)->actions, $this->settings['inbox_tags']]);
+		self::assertSame($lines, $this->service->run()->actions);
+
+		self::assertSame(['a.pdf' => [5], 'b.pdf' => [5]], $this->paperless->uploadTags);
+		self::assertSame('Gescannt', $this->settings['inbox_tags']);
+	}
+
+	/**
+	 * A folder that names a tag keeps its name when someone renames the tag in Paperless, and goes on
+	 * giving it, which the first run says; so does a folder that no file used before, by a tag that
+	 * a setting names. "Create missing tags" makes no second tag of the former name.
+	 */
+	public function testAFolderGoesOnGivingARenamedTag(): void {
+		$this->configService->save(['inbox_folder_tags' => true, 'inbox_create_tags' => true, 'excluded_tags' => 'Privat']);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Steuer', '6' => 'Privat'], 'inbox' => []];
+		$inbox = 'Dokumente/Paperless/Eingang/';
+		$this->storage->files[$inbox . 'Steuer/a.pdf'] = '%PDF-a';
+		$this->service->run();
+		$this->paperless->tagInfo['names'] = ['5' => 'Steuer 2026', '6' => 'Persönlich'];
+		$this->storage->files[$inbox . 'Privat/b.pdf'] = '%PDF-b';
+		$this->storage->files[$inbox . 'Steuer/c.pdf'] = '%PDF-c';
+
+		$report = $this->service->run();
+
+		self::assertSame(['a.pdf' => [5], 'b.pdf' => [6], 'c.pdf' => [5]], $this->paperless->uploadTags);
+		self::assertSame([], $this->paperless->createdTags);
+		self::assertSame([
+			"IMPORT: {$inbox}Privat/b.pdf (tags: Persönlich)",
+			"IMPORT: {$inbox}Steuer/c.pdf (tags: Steuer 2026)",
+			'TAG RENAMED: Paperless renamed the tag Privat to Persönlich, which the folders named Privat go on giving their files.',
+			'TAG RENAMED: Paperless renamed the tag Steuer to Steuer 2026, which the folders named Steuer go on giving their files.',
+			'TAG RENAMED: Paperless renamed the tag Privat to Persönlich, which works as before in "Additional excluded Paperless tags".',
+		], $report->actions);
+		self::assertSame(['type' => 'tag-renamed', 'values' => ['setting' => 'inbox_folder_tags', 'from' => 'Steuer', 'to' => 'Steuer 2026', 'named' => 1]], $report->entries[3]);
+		$this->storage->files[$inbox . 'Steuer/d.pdf'] = '%PDF-d';
+		self::assertSame(["IMPORT: {$inbox}Steuer/d.pdf (tags: Steuer 2026)"], $this->service->run()->actions);
+	}
+
 	/** @return array<string, array{array<string, string>, string, string, array<string, list<int>>}> the files, the line of the report, the names in the log and the tags of the uploads */
 	public static function unknownTags(): array {
 		return [
@@ -5786,13 +5843,18 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(['EXPORT P123: ' . self::EXPORTED_PATH, 'TAGS P123: +Strom'], $this->service->syncDocument(123)->actions);
 		self::assertSame(['Strom'], $this->tagsOfTheCopy(self::EXPORTED_PATH));
 
-		// Paperless renamed the tag: the copy gets one of the new name, and the old one waits for a run of the whole archive.
+		// Paperless renamed the tag: so does the run, and the copy keeps it.
 		$this->paperless->tagInfo['names']['9'] = 'Energie';
-		self::assertSame(['TAGS P123: +Energie -Strom'], $this->service->syncDocument(123)->actions);
-		self::assertNotNull($this->nextcloudTags()->idOf('Strom'), 'A run of one document deletes no tag.');
-		$this->service->run();
-		self::assertNull($this->nextcloudTags()->idOf('Strom'));
+		self::assertSame(['TAG RENAMED: Paperless renamed the tag Strom to Energie, and the tag of Nextcloud takes the new name and stays on its files.'], $this->service->syncDocument(123)->actions);
 		self::assertSame(['Energie'], $this->tagsOfTheCopy(self::EXPORTED_PATH));
+
+		// The document lost the tag, which Paperless then deleted: the tag of Nextcloud waits for a run of the whole archive.
+		$this->paperless->documents[0]['tags'] = [];
+		$this->paperless->tagInfo['names'] = [];
+		self::assertSame(['TAGS P123: -Energie'], $this->service->syncDocument(123)->actions);
+		self::assertNotNull($this->nextcloudTags()->idOf('Energie'), 'A run of one document deletes no tag.');
+		$this->service->run();
+		self::assertNull($this->nextcloudTags()->idOf('Energie'));
 	}
 
 	/** While the setting is off, as it is by default, a run leaves the tags of Nextcloud alone. */

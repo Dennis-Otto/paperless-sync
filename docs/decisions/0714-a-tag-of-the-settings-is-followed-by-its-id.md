@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-22
 - Amends [0038](0038-each-user-may-see-the-documents-with-their-tags.md): a renamed tag of *Tags that a user may see* goes on choosing the documents of its user, and while a tag of a line is missing, the documents of that user without another of their tags wait
+- Amended by [0727](0727-every-name-of-paperless-follows-a-rename.md): *Tags for every import*, the tags of folders and of rules of Flow, the tags of Nextcloud and the users of Paperless follow a rename as well
 
 ## Context
 

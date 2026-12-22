@@ -71,6 +71,8 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_UPLOADS_WAITING = 'uploads-waiting';
 	/** A notice: Paperless renamed a tag that the settings name, which works as before under its new name. */
 	public const TYPE_TAG_RENAMED = 'tag-renamed';
+	/** A notice: Paperless renamed a user, who keeps the archive that they had, as the table of the users names them by the new name. */
+	public const TYPE_USER_RENAMED = 'user-renamed';
 	/** A notice: Paperless has no tag of the names of excluded tags, which keep no document out. */
 	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
@@ -289,7 +291,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {
@@ -362,6 +364,17 @@ final class SyncReport implements \JsonSerializable {
 
 	public function heldDocuments(): int {
 		return $this->heldDocuments;
+	}
+
+	/**
+	 * Paperless renamed a tag that the settings, a folder of the inbox or the tags of Nextcloud name,
+	 * which works as before. $message says what of it takes the new name.
+	 *
+	 * @param string $setting the key of the setting that the tag belongs to, such as excluded_tags
+	 * @param bool $named whether the setting can name the tag by its new name
+	 */
+	public function tagRenamed(string $setting, string $from, string $to, string $message, bool $named = true): void {
+		$this->notice(self::TYPE_TAG_RENAMED, "TAG RENAMED: Paperless renamed the tag {$from} to {$to}, {$message}", ['setting' => $setting, 'from' => $from, 'to' => $to, 'named' => $named ? 1 : 0]);
 	}
 
 	/**

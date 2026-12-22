@@ -136,7 +136,7 @@ final class SettingsController extends Controller {
 			$tested = $config->enabled || $tokenEntered;
 			if ($tested) {
 				$onlyForTheSchedule = !$tokenEntered;
-				$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags());
+				$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers());
 				foreach ($checks as $check) {
 					if ($check->blocks()) {
 						return $this->refusal($check, $checks, $onlyForTheSchedule);
@@ -187,7 +187,7 @@ final class SettingsController extends Controller {
 	public function test(array $settings = [], #[\SensitiveParameter] string $token = ''): JSONResponse {
 		try {
 			$config = $this->configService->validate($settings, $token);
-			$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags());
+			$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers());
 		} catch (InvalidArgumentException $exception) {
 			return $this->invalid($exception);
 		}
@@ -335,7 +335,7 @@ final class SettingsController extends Controller {
 			return new JSONResponse(['message' => $this->l10n->t('Paperless did not set up the account: %s', [$exception->getMessage()])], Http::STATUS_BAD_GATEWAY);
 		}
 		try {
-			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags());
+			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags(), $this->configService->knownUsers());
 			foreach ($checks as $check) {
 				if ($check->blocks()) {
 					$refusal = $this->refusal($check, $checks, false);

@@ -110,7 +110,9 @@ final class SyncService {
 				$this->syncUsers($paperless, $config, $report, $author);
 			} else {
 				if ($config->inboxEnabled) {
-					$this->syncInbox($paperless, $config, $report);
+					$tags = $this->uploadTags($paperless);
+					$this->syncInbox($paperless, $config, $report, $tags);
+					$this->keepUploadTags($tags, $config, $report);
 				}
 				if ($config->exportEnabled) {
 					$this->syncExports($paperless, $config, $report);
@@ -451,7 +453,7 @@ final class SyncService {
 	 * @param array<string, mixed>|null $document the document of a run of one document, which reaches only the archives that get it or have a copy of it
 	 */
 	private function syncUsers(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, string $author, ?array $document = null): void {
-		[$owners, $users] = $config->perUser() ? $this->owners($paperless, $config) : [new Owners($config->targetUser, [], single: true), null];
+		[$owners, $users] = $config->perUser() ? $this->owners($paperless, $config, $report) : [new Owners($config->targetUser, [], single: true), null];
 		$getting = $owners->users();
 		$tagged = UserTags::of($config)->users();
 		$receiving = array_values(array_unique([...$getting, ...$tagged]));
@@ -494,14 +496,16 @@ final class SyncService {
 				// The uploads that wait hold the documents of the account for the files of every other
 				// user, also those that an inbox of this run sent before.
 				$waiting = $config->perUser() ? WaitingUploads::owners($this->state, $config, $owners, $this->now(), false) : [];
+				$tags = $this->uploadTags($paperless);
 				foreach (array_intersect_key($archives, array_flip($getting)) as $user => $archive) {
 					$own = $owners->paperlessUserOf((string)$user);
 					$scope = $config->perUser() ? new PerUserScope($owners, (string)$user, WaitingUploads::held($waiting, $paperless, $own)) : null;
-					$this->syncInbox($paperless, $archive, $reports[$user], $scope);
+					$this->syncInbox($paperless, $archive, $reports[$user], $tags, $scope);
 					if ($own !== null && $reports[$user]->importsSubmitted > 0) {
 						$waiting[$own] = true;
 					}
 				}
+				$this->keepUploadTags($tags, $config, $report);
 			}
 			// The scheduled runs settle the records of the uploads before they route the documents,
 			// so that a document that an upload created reaches its user in the same run; the run of
@@ -582,7 +586,7 @@ final class SyncService {
 				? new RunError('Archive of %1$s: Paperless no longer shows the tag %2$s, which "Tags that a user may see" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.', [(string)$user, self::quoted($gone)])
 				: new RunError('Archive of %1$s: Paperless has no tag named %2$s, which "Tags that a user may see" names for them, so their copies stay as they are until the line or Paperless names the tag.', [(string)$user, self::quoted($names)]));
 		}
-		/** @var array<int, array{users: list<string>, leaves: bool, taken: bool}> $routes the users of each document, none for one that the run holds, whether its copy leaves every other archive, and whether an archive that the run reaches takes it */
+		/** @var array<int, array{users: list<string>, leaves: bool, taken: bool, keeps: list<string>}> $routes the users of each document, none for one that the run holds, whether its copy leaves every other archive, whether an archive that the run reaches takes it, and the archives that it doesn't leave */
 		$routes = [];
 		$mine = array_fill_keys(array_keys($archives), []);
 		$reached = array_keys($archives);
@@ -609,7 +613,7 @@ final class SyncService {
 			if ($documentId > 0) {
 				// A copy leaves an archive only once an archive that the run reaches takes the document.
 				$taken = array_intersect($route['users'], $reached) !== [];
-				$routes[$documentId] = ['users' => $route['users'], 'leaves' => $route['known'] && $taken && !($route['waits'] ?? false), 'taken' => $taken];
+				$routes[$documentId] = ['users' => $route['users'], 'leaves' => $route['known'] && $taken && !($route['waits'] ?? false), 'taken' => $taken, 'keeps' => $route['keeps'] ?? []];
 			}
 			foreach ($route['users'] as $user) {
 				if (isset($archives[$user])) {
@@ -628,7 +632,7 @@ final class SyncService {
 			$restricted = $read['userTags']->restricts($user);
 			foreach ($routes as $documentId => $route) {
 				if (!in_array($user, $route['users'], true)) {
-					$others[$documentId] = $restricted ? $route['taken'] : $route['leaves'];
+					$others[$documentId] = $restricted ? $route['taken'] : $route['leaves'] && !in_array($user, $route['keeps'], true);
 				}
 			}
 			$missing += $this->exportArchive($paperless, $archive, $reports[$user], $read, $mine[$user], $others);
@@ -657,9 +661,12 @@ final class SyncService {
 	 * give to the wrong users, so it fails, with the permission that its token may lack; with the
 	 * documents that Paperless shares, so it does without the groups and the ID of the account.
 	 *
+	 * A user with a new name in Paperless keeps their archive, which the report says, and one whose
+	 * user of Nextcloud isn't clear any more is an error of the run, whose documents wait.
+	 *
 	 * @return array{Owners, array<string, string>} the owners and the names of the users of Paperless by their IDs
 	 */
-	private function owners(PaperlessClientInterface $paperless, SyncConfig $config): array {
+	private function owners(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report): array {
 		try {
 			$users = $paperless->users();
 		} catch (RuntimeException $exception) {
@@ -678,7 +685,19 @@ final class SyncService {
 			throw new RunException('Paperless did not name its account, which the documents that it shares need, as the account gets no copy of what it may view: in Paperless, under Users & Groups, give the account the permission View for UI Settings.');
 		}
 
-		return [$this->ownerMapping->owners($config, $users, $groups, $account), $users];
+		$owners = $this->ownerMapping->owners($config, $users, $groups, $account, $this->configService->knownUsers());
+		foreach ($owners->renamed as $rename) {
+			$report->notice(SyncReport::TYPE_USER_RENAMED, "USER RENAMED: Paperless renamed the user {$rename['from']} to {$rename['to']}, whose documents go to {$rename['user']} as before. \"Paperless users with another Nextcloud ID\" names them by the new name.", $rename);
+		}
+		foreach ($owners->unclear() as $id => $route) {
+			$user = $owners->known[$id]['user'] ?? '';
+			$report->error(new RunError('Paperless renamed its user %1$s to %2$s. Their documents went to %3$s so far, and Nextcloud has another user %2$s, so a run can\'t tell whose they are now. They stay where their copies are until a line of "Paperless users with another Nextcloud ID" says it, such as %4$s.', [$route['detail'], $route['name'], $user, "{$route['name']} = {$user}"]));
+		}
+		if (!$report->dryRun) {
+			$this->configService->keepUsers($config->userMap, $owners);
+		}
+
+		return [$owners, $users];
 	}
 
 	/**
@@ -702,11 +721,11 @@ final class SyncService {
 	 * the other tags belongs to it: the document waits where its copies are, as one of an archive
 	 * that Nextcloud can't reach, and only the other users who get it anyway get a copy.
 	 *
-	 * @param array{users: list<string>, known: bool} $route
+	 * @param array{users: list<string>, known: bool, keeps?: list<string>} $route
 	 * @param array<string, mixed> $document
 	 * @param array<string, string> $tagNames the names of the tags of Paperless, by their IDs
 	 * @param array<array-key, list<string>> $unknownTags as UserTags::unknown() gives them
-	 * @return array{users: list<string>, known: bool, waits?: bool}
+	 * @return array{users: list<string>, known: bool, waits?: bool, keeps?: list<string>}
 	 */
 	private static function withTags(array $route, UserTags $tags, string $targetUser, array $document, array $tagNames, array $unknownTags): array {
 		if ($route['users'] === []) {
@@ -727,7 +746,7 @@ final class SyncService {
 			}
 		}
 
-		return ['users' => array_values(array_unique($users)), 'known' => $route['known'], 'waits' => $waits];
+		return ['users' => array_values(array_unique($users)), 'waits' => $waits] + $route;
 	}
 
 	/**
@@ -771,10 +790,11 @@ final class SyncService {
 	 * The users of Nextcloud whose archives get a document, none for one that the run holds, and
 	 * whether the run knows them all: its owner's, as ownerOf() says, and with the documents that
 	 * Paperless shares, that of every user of Nextcloud whose user of Paperless may view it. When
-	 * its permissions don't say who may view it, the run knows only its owner.
+	 * its permissions don't say who may view it, the run knows only its owner. A viewer whose user of
+	 * Nextcloud isn't clear since a new name in Paperless keeps the copy that they have, in keeps.
 	 *
 	 * @param array<string, mixed> $document
-	 * @return array{users: list<string>, known: bool}
+	 * @return array{users: list<string>, known: bool, keeps?: list<string>}
 	 */
 	private static function archivesOf(Owners $owners, SyncConfig $config, array $document): array {
 		$owner = self::ownerOf($owners, $document);
@@ -792,7 +812,7 @@ final class SyncService {
 
 		$users = array_filter(array_column($viewers, 'user'), static fn (?string $user): bool => $user !== null);
 
-		return ['users' => array_values(array_unique([$owner, ...$users])), 'known' => true];
+		return ['users' => array_values(array_unique([$owner, ...$users])), 'known' => true, 'keeps' => $owners->waiting(array_column($viewers, 'id'))];
 	}
 
 	/**
@@ -1015,19 +1035,7 @@ final class SyncService {
 	 * a tag that is gone only when its document waits.
 	 */
 	private function followTags(FollowedTags $followed, SyncReport $report, bool $single, int $waiting): void {
-		foreach ($followed->renamed as $rename) {
-			$label = match ($rename['setting']) {
-				FollowedTags::EXCLUDED => 'Additional excluded Paperless tags',
-				FollowedTags::INCLUDED => 'Only mirror documents with these tags',
-				default => 'Tags that a user may see',
-			};
-			$report->notice(SyncReport::TYPE_TAG_RENAMED, "TAG RENAMED: Paperless renamed the tag {$rename['from']} to {$rename['to']}, which works as before in \"{$label}\"" . ($rename['named'] ? '.' : ', although a comma in its name keeps the setting from naming it. Give it a name without a comma.'), [
-				'setting' => $rename['setting'],
-				'from' => $rename['from'],
-				'to' => $rename['to'],
-				'named' => $rename['named'] ? 1 : 0,
-			]);
-		}
+		$this->followRenamedTags($followed, $report);
 		$gone = $followed->gone[FollowedTags::EXCLUDED];
 		if ($gone !== [] && (!$single || $waiting > 0)) {
 			$report->skipped += $waiting;
@@ -1040,8 +1048,39 @@ final class SyncService {
 				'count' => count($followed->missing),
 			]);
 		}
+	}
+
+	/** Keeps the tags of the settings by their IDs, and gives the settings the new names of the renamed ones, which the report says. A dry-run says it and keeps nothing. */
+	private function followRenamedTags(FollowedTags $followed, SyncReport $report): void {
+		foreach ($followed->renamed as $rename) {
+			$label = match ($rename['setting']) {
+				FollowedTags::EXCLUDED => 'Additional excluded Paperless tags',
+				FollowedTags::INCLUDED => 'Only mirror documents with these tags',
+				FollowedTags::INBOX => 'Tags for every import',
+				default => 'Tags that a user may see',
+			};
+			$report->tagRenamed($rename['setting'], $rename['from'], $rename['to'], "which works as before in \"{$label}\"" . ($rename['named'] ? '.' : ', although a comma in its name keeps the setting from naming it. Give it a name without a comma.'), $rename['named']);
+		}
 		if (!$report->dryRun) {
 			$this->configService->keepTags($followed);
+		}
+	}
+
+	/** The tags of Paperless for the uploads of a run, with those that an earlier upload and the settings know by their IDs. */
+	private function uploadTags(PaperlessClientInterface $paperless): UploadTags {
+		return new UploadTags($paperless, $this->configService->uploadTags(), $this->configService->knownTags());
+	}
+
+	/**
+	 * Keeps the tags that the uploads of the run found. The export follows the tags of the settings
+	 * through a rename, so with the export off, the inbox does it, once an upload read the tags.
+	 */
+	private function keepUploadTags(UploadTags $tags, SyncConfig $config, SyncReport $report): void {
+		if (!$report->dryRun) {
+			$this->configService->keepUploadTags($tags);
+		}
+		if (!$config->exportEnabled && $tags->listed !== null) {
+			$this->followRenamedTags(FollowedTags::of($config, $this->configService->knownTags(), $tags->listed), $report);
 		}
 	}
 
@@ -1089,7 +1128,7 @@ final class SyncService {
 	 * An inbox that Nextcloud can't read, such as one with an external storage in it that is off, is
 	 * an error of the run, which goes on with the other inboxes and the archives.
 	 */
-	private function syncInbox(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, ?PerUserScope $scope = null): void {
+	private function syncInbox(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, UploadTags $tags, ?PerUserScope $scope = null): void {
 		$inboxRoot = Paths::join($config->basePath, $config->inboxFolder);
 		$batch = new SyncBatch($config->batchSize);
 		$planner = new ImportPlanner(
@@ -1104,7 +1143,7 @@ final class SyncService {
 			$this->status->heartbeat(...),
 			$scope,
 		);
-		$executor = new ImportExecutor($config, $report, $this->state, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $inboxRoot, $scope);
+		$executor = new ImportExecutor($config, $report, $this->state, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $inboxRoot, $scope, $tags);
 		try {
 			foreach ($planner->plan() as $action) {
 				$executor->apply($action);

@@ -989,6 +989,7 @@
 			'trash-empty': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'user-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'excluded-tags-missing': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-taken': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-not-created': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1059,10 +1060,19 @@
 					values.added ? translate('Tags in Nextcloud added: {tags}', { tags: values.added }) : '',
 					values.removed ? translate('Tags in Nextcloud removed: {tags}', { tags: values.removed }) : '',
 				].filter(Boolean).join(' · ')
+			case 'user-renamed':
+				return translate('Paperless renamed the user {from} to {to}: "Paperless users with another Nextcloud ID" takes the new name, and their documents go to {user} as before.', { from: values.from, to: values.to, user: values.user })
 			case 'tag-renamed': {
+				if (values.setting === 'inbox_folder_tags') {
+					return translate('Paperless renamed the tag {from} to {to}: the folders named {from} go on giving it to their files.', { from: values.from, to: values.to })
+				}
+				if (values.setting === 'nextcloud_tags') {
+					return translate('Paperless renamed the tag {from} to {to}: the tag of Nextcloud takes the new name and stays on its files.', { from: values.from, to: values.to })
+				}
 				const setting = {
 					excluded_tags: translate('Additional excluded Paperless tags'),
 					included_tags: translate('Only mirror documents with these tags'),
+					inbox_tags: translate('Tags for every import'),
 				}[values.setting] || translate('Tags that a user may see')
 				return Number(values.named) === 1
 					? translate('Paperless renamed the tag {from} to {to}: "{setting}" takes the new name, and the tag works as before.', { from: values.from, to: values.to, setting })

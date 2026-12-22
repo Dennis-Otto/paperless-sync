@@ -18,28 +18,31 @@ use OCA\PaperlessSync\Model\SyncReport;
  * file, as PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS does for the consume folder of Paperless. A name
  * matches the tag of Paperless with that name whatever its case. With "Create missing tags", a
  * name that Paperless has no tag of becomes a new tag, and otherwise the file goes without it and
- * the run reports the name, so that no name is lost without a word.
+ * the run reports the name, so that no name is lost without a word. A name whose tag someone
+ * renamed in Paperless goes on giving that tag, as UploadTags finds it.
  *
- * It reads the tags of Paperless once, when the first file needs them; a dry-run reports the tags
- * that a run would create and creates none.
+ * UploadTags reads the tags of Paperless once, when the first file needs them; a dry-run reports
+ * the tags that a run would create and creates none.
  */
 final class InboxTags {
 	/** @var list<string> the names of "Tags for every import" */
 	private array $defaultNames;
-	/** @var array<string, array{id: int|null, name: string}>|null the tags of Paperless by their names in lower case, once read; a tag that a dry-run would create has no ID */
-	private ?array $tags = null;
-	/** The failure of the read of the tags, which every file that needs them meets in this run. */
-	private ?\Throwable $listFailure = null;
+	private UploadTags $tags;
 	/** @var array<string, \Throwable> the failed creation of a tag, by its name in lower case, which every file that needs it meets in this run */
 	private array $creationFailures = [];
 	/** @var array<string, string> the names that Paperless has no tag of, by their names in lower case */
 	private array $unknown = [];
+	/** @var array<string, array{from: string, to: string}> the tags that a folder or a rule of Flow names by a former name, which this run found first under their new name, by the former one in lower case */
+	private array $renamed = [];
 
+	/** @param UploadTags|null $tags the tags of the whole run, which its inboxes share */
 	public function __construct(
 		private PaperlessClientInterface $paperless,
 		private SyncConfig $config,
 		private SyncReport $report,
+		?UploadTags $tags = null,
 	) {
+		$this->tags = $tags ?? new UploadTags($paperless);
 		$this->defaultNames = self::names($config->inboxTags);
 	}
 
@@ -98,7 +101,7 @@ final class InboxTags {
 
 	/** Whether Paperless couldn't list its tags in this run, so that no file that needs them can go. */
 	public function unavailable(): bool {
-		return $this->listFailure !== null;
+		return $this->tags->unavailable();
 	}
 
 	/** Whether a file in $folder, as forFolder() takes it, can't go in this run for that reason; one that gets no tag can. */
@@ -116,11 +119,26 @@ final class InboxTags {
 		return array_values($this->unknown);
 	}
 
+	/**
+	 * The tags that Paperless renamed since an earlier upload and that a folder or a rule of Flow
+	 * still names by the former name, once for the first run that finds them.
+	 *
+	 * @return list<array{from: string, to: string}>
+	 */
+	public function renamed(): array {
+		return array_values($this->renamed);
+	}
+
 	/** @return array{id: int|null, name: string}|null */
 	private function tag(string $key, string $name): ?array {
-		$tags = $this->tags();
-		if (isset($tags[$key])) {
-			return $tags[$key];
+		$tag = $this->tags->find($name);
+		if ($tag !== null) {
+			// The setting itself takes the new name with the run, which says so (FollowedTags).
+			if ($tag['renamed'] && !in_array($key, array_map(mb_strtolower(...), $this->defaultNames), true)) {
+				$this->renamed[$key] = ['from' => $name, 'to' => $tag['name']];
+			}
+
+			return ['id' => $tag['id'], 'name' => $tag['name']];
 		}
 		if (!$this->config->inboxCreateTags) {
 			$this->unknown[$key] ??= $name;
@@ -140,35 +158,9 @@ final class InboxTags {
 			}
 		}
 		$this->report->newTag($name);
+		$this->tags->add($name, $id);
 
-		return $this->tags[$key] = ['id' => $id, 'name' => $name];
-	}
-
-	/** @return array<string, array{id: int|null, name: string}> */
-	private function tags(): array {
-		if ($this->listFailure !== null) {
-			throw $this->listFailure;
-		}
-		if ($this->tags === null) {
-			try {
-				$names = $this->paperless->tags()['names'];
-			} catch (\Throwable $exception) {
-				$this->listFailure = $exception;
-				throw $exception;
-			}
-			$tags = [];
-			foreach ($names as $id => $name) {
-				$key = mb_strtolower(trim($name));
-				$id = (int)$id;
-				// Of the tags whose names differ in their case alone, such as of two owners, the oldest.
-				if (!isset($tags[$key]) || $id < $tags[$key]['id']) {
-					$tags[$key] = ['id' => $id, 'name' => $name];
-				}
-			}
-			$this->tags = $tags;
-		}
-
-		return $this->tags;
+		return ['id' => $id, 'name' => $name];
 	}
 
 	/**

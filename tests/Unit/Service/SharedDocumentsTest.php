@@ -211,6 +211,19 @@ final class SharedDocumentsTest extends TestCase {
 		self::assertSame([2, 1, 1], [$report->users['paperless']['exported'], $report->users['bob']['exported'], $report->users['carol']['exported']]);
 	}
 
+	/** A viewer whose user of Nextcloud isn't clear since a new name in Paperless keeps the copy that they have, and the others follow their permissions. */
+	public function testAViewerWithTheNameOfAnotherUserKeepsTheirCopy(): void {
+		$this->sync([$this->document(1, self::ALICE, [self::BOB, self::CAROL]), $this->document(2, self::ALICE, [self::BOB])]);
+		$this->usersOfNextcloud[] = 'robert';
+		$this->paperless->users[(string)self::BOB] = 'robert';
+
+		$report = $this->sync([$this->document(1, self::ALICE, [self::BOB]), $this->document(2, self::ALICE)]);
+
+		self::assertSame([$this->path(1)], array_keys($this->filesOf('bob')), 'Bob may not view P2 any more, whoever he is now.');
+		self::assertSame([[], []], [$this->filesOf('carol'), $this->filesOf('robert')]);
+		self::assertSame(1, $report->errors);
+	}
+
 	/** A removed permission removes the copy of that user alone, into their trash bin, and the owner's stays. */
 	public function testAPermissionThatIsGoneTakesTheCopyOfThatUserAlone(): void {
 		$this->sync([$this->document(1, self::ALICE, [self::BOB], [self::HOUSEHOLD])]);

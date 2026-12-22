@@ -36,7 +36,7 @@ final class WaitingUploads {
 	public static function owners(SyncStateRepositoryInterface $state, SyncConfig $config, Owners $owners, int $now, bool $watched): array {
 		$waiting = [];
 		foreach ($state->allUploads() as $record) {
-			$owner = $owners->paperlessUserOf((string)($record['user_id'] ?? ''));
+			$owner = $owners->uploaderOf((string)($record['user_id'] ?? ''));
 			if ($owner !== null && ($watched ? !UploadRecords::ended($record, $now) : UploadRecords::holds($record, $now))) {
 				$waiting[$owner] = true;
 			}
@@ -50,7 +50,7 @@ final class WaitingUploads {
 			}
 		}
 		foreach ($state->allSends() as $send) {
-			$owner = $owners->paperlessUserOf((string)($send['user_id'] ?? ''));
+			$owner = $owners->uploaderOf((string)($send['user_id'] ?? ''));
 			if ($owner !== null && ($send['status'] ?? '') === SendService::PENDING) {
 				$waiting[$owner] = true;
 			}

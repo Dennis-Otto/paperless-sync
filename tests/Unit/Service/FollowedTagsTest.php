@@ -27,6 +27,7 @@ final class FollowedTagsTest extends TestCase {
 			FollowedTags::EXCLUDED => [3 => ['Private'], 5 => ['PRIVATE']],
 			FollowedTags::INCLUDED => [7 => ['Cloud']],
 			FollowedTags::USERS => [3 => ['Private'], 5 => ['PRIVATE']],
+			FollowedTags::INBOX => [],
 		], $followed->known);
 		self::assertSame([['Draft'], [], 'private, Draft'], [$followed->missing, $followed->renamed, $followed->config->excludedTags]);
 	}
@@ -65,9 +66,24 @@ final class FollowedTagsTest extends TestCase {
 		$known = [FollowedTags::EXCLUDED => [3 => ['Secret', 'Private']], FollowedTags::INCLUDED => [], FollowedTags::USERS => [3 => ['Secret', 'Private']]];
 
 		self::assertSame(
-			[FollowedTags::EXCLUDED => [3 => ['Secret', 'Private']], FollowedTags::INCLUDED => [], FollowedTags::USERS => []],
+			[FollowedTags::EXCLUDED => [3 => ['Secret', 'Private']], FollowedTags::INCLUDED => [], FollowedTags::USERS => [], FollowedTags::INBOX => []],
 			FollowedTags::stillNamed(TestConfig::of(['excludedTags' => 'private']), $known),
 		);
+	}
+
+	/**
+	 * A tag for every import takes its new name as the others do. Once it is deleted, a new tag of its
+	 * name takes its place, as the setting says nothing about the documents that Paperless has.
+	 */
+	public function testATagForEveryImportTakesItsNewNameAndItsSuccessor(): void {
+		$known = [FollowedTags::INBOX => [5 => ['Scan'], 6 => ['Nextcloud']]];
+
+		$followed = $this->follow(['inboxTags' => 'Scan, Nextcloud, Typo'], $known, ['5' => 'Scanned', '9' => 'Nextcloud']);
+
+		self::assertSame('Scanned, Nextcloud, Typo', $followed->config->inboxTags);
+		self::assertSame([[], []], [$followed->gone[FollowedTags::INBOX], $followed->missing]);
+		self::assertSame([5 => ['Scanned', 'Scan'], 9 => ['Nextcloud']], $followed->known[FollowedTags::INBOX]);
+		self::assertSame([6 => ['Nextcloud']], $this->follow(['inboxTags' => 'Nextcloud'], $known, [])->known[FollowedTags::INBOX], 'Until then, its ID stays, as the account may see it again.');
 	}
 
 	/**
@@ -95,7 +111,7 @@ final class FollowedTagsTest extends TestCase {
 		$saved = $config->save(['excluded_tags' => 'Private, Draft'], '', ['5' => 'Secret', '6' => 'Draft']);
 
 		self::assertSame('Secret, Draft', $saved->excludedTags);
-		self::assertSame('{"excluded_tags":{"5":{"0":"Secret","1":"Private"},"6":{"0":"Draft"}},"included_tags":{},"user_tags":{}}', $this->settings['known_tags']);
+		self::assertSame('{"excluded_tags":{"5":{"0":"Secret","1":"Private"},"6":{"0":"Draft"}},"included_tags":{},"user_tags":{},"inbox_tags":{}}', $this->settings['known_tags']);
 		$followed = FollowedTags::of($saved, $config->knownTags(), ['5' => 'Hidden', '6' => 'Draft']);
 		$this->settings['excluded_tags'] = 'Secret, Letters';
 		$config->keepTags($followed);
@@ -106,7 +122,7 @@ final class FollowedTagsTest extends TestCase {
 	public function testAListOfKnownTagsThatIsNoneCountsAsNone(): void {
 		foreach (['', 'not json', '[1]', '{"excluded_tags": 5}', '{"excluded_tags": {"5": "Private", "6": [7]}}'] as $value) {
 			$this->settings['known_tags'] = $value;
-			self::assertSame([FollowedTags::EXCLUDED => [], FollowedTags::INCLUDED => [], FollowedTags::USERS => []], $this->configService()->knownTags(), $value);
+			self::assertSame([FollowedTags::EXCLUDED => [], FollowedTags::INCLUDED => [], FollowedTags::USERS => [], FollowedTags::INBOX => []], $this->configService()->knownTags(), $value);
 		}
 	}
 

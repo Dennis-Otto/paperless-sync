@@ -30,11 +30,15 @@ use OCP\IUserManager;
  * a user of Nextcloud, go to the target user, as every document did before per-user ownership.
  * The connection checklist names each of them.
  *
+ * A user of Paperless with a new name keeps the user of Nextcloud that they had, as FollowedUsers
+ * explains, which the runs keep by the ID of the user of Paperless.
+ *
  * With the documents that Paperless shares, the same table and group decide who gets a copy of a
  * document that their user of Paperless may view, by itself or through a group of Paperless; the
  * account of the app gets none, whatever it may view.
  *
  * @psalm-import-type Route from Owners
+ * @psalm-import-type KnownUsers from FollowedUsers
  */
 final class OwnerMapping {
 	/** The most users of Paperless that the connection checklist names, each with a question for the number of their documents. */
@@ -54,10 +58,12 @@ final class OwnerMapping {
 	 * @param array<string, string> $paperlessUsers
 	 * @param array<int, list<int>> $groups the users of each group of Paperless, as PaperlessClientInterface::groupMembers() lists them, when the run reads who may view a document
 	 * @param int|null $account the ID of the account of the app, as PaperlessClientInterface::accountId() names it, when the run reads who may view a document
+	 * @param KnownUsers $known the users that the last run kept, as ConfigService::knownUsers() has them
 	 */
-	public function owners(SyncConfig $config, array $paperlessUsers, array $groups = [], ?int $account = null): Owners {
+	public function owners(SyncConfig $config, array $paperlessUsers, array $groups = [], ?int $account = null, array $known = []): Owners {
+		$followed = FollowedUsers::of($config->userMap, $known, $paperlessUsers, fn (string $user): ?string => $this->userManager->get($user)?->getUID());
 		$table = [];
-		foreach (self::parse($config->userMap, false) as $line) {
+		foreach (self::parse($followed->userMap, false) as $line) {
 			$table[mb_strtolower($line['paperless'])] = $line['nextcloud'];
 		}
 		$routes = [];
@@ -66,6 +72,10 @@ final class OwnerMapping {
 		foreach ($paperlessUsers as $id => $name) {
 			$id = (int)$id;
 			$key = mb_strtolower($name);
+			if (isset($followed->unclear[$id])) {
+				$routes[$id] = self::route($id, $name, null, Owners::RENAMED, $followed->unclear[$id]['from']);
+				continue;
+			}
 			if (isset($table[$key])) {
 				$matched[$key] = true;
 				$user = $this->userManager->get($table[$key]);
@@ -101,13 +111,22 @@ final class OwnerMapping {
 			}
 		}
 		$unmatched = [];
-		foreach (self::parse($config->userMap, false) as $line) {
+		foreach (self::parse($followed->userMap, false) as $line) {
 			if (!isset($matched[mb_strtolower($line['paperless'])])) {
 				$unmatched[] = $line['paperless'];
 			}
 		}
+		$kept = [];
+		foreach ($routes as $id => $route) {
+			if ($route['user'] !== null) {
+				$kept[$id] = ['name' => $route['name'], 'user' => $route['user']];
+			} elseif (isset($known[$id]) && in_array($route['reason'], [Owners::RENAMED, Owners::SHARED, Owners::OUTSIDE_GROUP], true)) {
+				// Not clear, or not in the group now: who it was stays known. A user whom the settings give to the target user is forgotten.
+				$kept[$id] = $known[$id];
+			}
+		}
 
-		return new Owners($config->targetUser, $routes, $unmatched, $groups, $account);
+		return new Owners($config->targetUser, $routes, $unmatched, $groups, $account, known: $kept, userMap: $followed->userMap, renamed: $followed->renamed);
 	}
 
 	/**
@@ -123,9 +142,10 @@ final class OwnerMapping {
 	 * documents that Paperless shares, for which the lines end with who sees how many documents of
 	 * whom.
 	 *
+	 * @param KnownUsers $known the users that the last run kept, as ConfigService::knownUsers() has them
 	 * @return list<ConnectionCheck>
 	 */
-	public function checks(SyncConfig $config, PaperlessClientInterface $paperless, NextcloudStorageInterface $storage): array {
+	public function checks(SyncConfig $config, PaperlessClientInterface $paperless, NextcloudStorageInterface $storage, array $known = []): array {
 		try {
 			$users = $paperless->users();
 			try {
@@ -149,7 +169,7 @@ final class OwnerMapping {
 					'In Paperless, under Users & Groups, give the account the permission View for UI Settings: the documents that Paperless shares need its ID, as the account gets no copy of what it may view, and a run fails without it.',
 				)];
 			}
-			$owners = $this->owners($config, $users, $groups, $account);
+			$owners = $this->owners($config, $users, $groups, $account, $known);
 			$checks = [];
 			$routes = $owners->routes();
 			foreach (array_slice($routes, 0, self::CHECKED_USERS) as $route) {
@@ -265,6 +285,7 @@ final class OwnerMapping {
 			Owners::NONE => ConnectionCheck::passed(ConnectionCheck::OWNERS, '%1$s → %2$s, the target user, as Nextcloud has no user with this ID; documents: %3$s', [$route['name'], $targetUser, $documents]),
 			Owners::OUTSIDE_GROUP => ConnectionCheck::passed(ConnectionCheck::OWNERS, '%1$s → %2$s, the target user, as %3$s is no member of the group; documents: %4$s', [$route['name'], $targetUser, $route['detail'], $documents]),
 			Owners::UNKNOWN => new ConnectionCheck(ConnectionCheck::OWNERS, ConnectionCheck::WARNING, '%1$s → %2$s, the target user, as Nextcloud has no user %3$s; documents: %4$s', [$route['name'], $targetUser, $route['detail'], $documents], 'Correct the line of the user in "Paperless users with another Nextcloud ID".', setting: 'user_map'),
+			Owners::RENAMED => new ConnectionCheck(ConnectionCheck::OWNERS, ConnectionCheck::WARNING, '%1$s → nobody, as Paperless renamed this user, %2$s before, and Nextcloud has another user with the new name, so their documents stay where their copies are; documents: %3$s', [$route['name'], $route['detail'], $documents], 'Name the user of Nextcloud in "Paperless users with another Nextcloud ID".', setting: 'user_map'),
 			default => new ConnectionCheck(ConnectionCheck::OWNERS, ConnectionCheck::WARNING, '%1$s → nobody, as other users of Paperless have the user of Nextcloud %2$s as well, so their documents stay where their copies are; documents: %3$s', [$route['name'], $route['detail'], $documents], 'Give each user of Paperless a user of Nextcloud of its own in "Paperless users with another Nextcloud ID".', setting: 'user_map'),
 		};
 	}
