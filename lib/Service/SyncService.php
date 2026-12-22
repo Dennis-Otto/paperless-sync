@@ -79,6 +79,9 @@ final class SyncService {
 		$config = null;
 		$separate = false;
 		try {
+			if (!$dryRun) {
+				$this->configService->spellTargetUser();
+			}
 			[$config, $connection] = $settings === null
 				? $this->configService->snapshot()
 				: [$settings, $this->configService->connection($settings)];
@@ -154,6 +157,7 @@ final class SyncService {
 	public function syncDocument(int $documentId): SyncReport {
 		// Runs that are off are no failure: a document that was queued before an administrator
 		// turned them off ends without an error in the log, and without taking the lock.
+		$this->configService->spellTargetUser();
 		[$config, $connection] = $this->configService->snapshot();
 		$this->requireDocumentRuns($config);
 		$separate = $this->separateArchives($config);

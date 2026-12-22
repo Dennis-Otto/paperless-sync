@@ -310,6 +310,14 @@ final class ConfigServiceTest extends TestCase {
 		self::assertSame('', $this->service->save(['included_tags' => " ,\n, "])->includedTags);
 	}
 
+	/** Each excluded tag once, whatever its case, as a run compares them, and also one whose name is 0. */
+	public function testTheExcludedTagsAreSavedOnceEachWhateverTheirCase(): void {
+		$config = $this->service->save(self::validSettings() + ['excluded_tags' => "Private, 0\nprivate,, "], 'secret-token');
+
+		self::assertSame('Private, 0', $config->excludedTags);
+		self::assertSame('Private, 0', $this->settings['excluded_tags']);
+	}
+
 	/** @return array<string, array{string}> the stored URL as an administrator may enter it again */
 	public static function sameUrls(): array {
 		return [
@@ -767,8 +775,8 @@ final class ConfigServiceTest extends TestCase {
 		self::assertFalse($this->settings['paperless_local_network']);
 	}
 
-	/** @return array<string, array{mixed, bool}> a value of the setting as a request may send it, and whether it allows the local network */
-	public static function valuesOfTheLocalNetwork(): array {
+	/** @return array<string, array{mixed, bool}> a value of a switch as a request may send it, and whether it turns the switch on */
+	public static function valuesOfASwitch(): array {
 		return [
 			'true' => [true, true],
 			'false' => [false, false],
@@ -781,16 +789,21 @@ final class ConfigServiceTest extends TestCase {
 			'empty' => ['', false],
 			'anything else' => ['maybe', false],
 			'null' => [null, false],
+			'a list' => [['true'], false],
 		];
 	}
 
-	/** Only a clear yes lifts the protection of Nextcloud; "false", which PHP would take for true, is a no. */
-	#[DataProvider('valuesOfTheLocalNetwork')]
-	public function testOnlyAClearYesAllowsTheLocalNetwork(mixed $value, bool $allowed): void {
-		$config = $this->service->save(self::validSettings() + ['paperless_local_network' => $value], 'secret-token');
+	/**
+	 * Only a clear yes lifts the protection of Nextcloud or allows a deletion for good; "false",
+	 * which PHP would take for true, is a no, also for a switch that is on by default.
+	 */
+	#[DataProvider('valuesOfASwitch')]
+	public function testOnlyAClearYesTurnsASwitchOn(mixed $value, bool $on): void {
+		$switches = ['paperless_local_network', 'permanent_delete', 'allow_direct_delete', 'delete_inbox_after_success'];
+		$config = $this->service->save(self::validSettings() + array_fill_keys($switches, $value), 'secret-token');
 
-		self::assertSame($allowed, $config->paperlessLocalNetwork);
-		self::assertSame($allowed, $this->settings['paperless_local_network']);
+		self::assertSame([$on, $on, $on, $on], [$config->paperlessLocalNetwork, $config->permanentDelete, $config->allowDirectDelete, $config->deleteInboxAfterSuccess]);
+		self::assertSame(array_fill_keys($switches, $on), array_intersect_key($this->settings, array_flip($switches)));
 	}
 
 	/**

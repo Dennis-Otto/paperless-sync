@@ -21,6 +21,9 @@ interface NextcloudStorageInterface {
 	/** The ID of the file or folder at the path, which it keeps through moves and new content, or null when there is none. */
 	public function findFileId(string $userId, string $path): ?int;
 
+	/** The ETag of the file or folder at the path, which changes with every new content, as listFiles() gives it, or null when there is none. */
+	public function etag(string $userId, string $path): ?string;
+
 	/** Whether the path is a folder in which the user may create files and folders. */
 	public function isWritableFolder(string $userId, string $path): bool;
 

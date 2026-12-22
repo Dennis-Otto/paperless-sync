@@ -634,6 +634,22 @@ final class StatusServiceTest extends TestCase {
 		self::assertNull($this->service->overview($this->config(false))['nextRun']);
 	}
 
+	/** The error of the last run that did not succeed comes with its text and parameters for a reader whose language is known, as the English one is for the log. */
+	public function testTheLastFailureKeepsItsRecordForItsTranslation(): void {
+		self::assertNull($this->service->lastFailure());
+
+		$this->service->failed(new InvalidSettingException('Nextcloud user %s does not exist.', ['paperless'], 'target_user'));
+		self::assertEquals(new RunError('Nextcloud user %s does not exist.', ['paperless'], 'target_user'), $this->service->lastFailure());
+
+		$withErrors = new SyncReport(false, $this->clock->time, $this->clock->time + 60);
+		$withErrors->error(new RunError('Tags: %s', [RunError::plain('locked')]));
+		$this->service->completed($withErrors);
+		self::assertEquals(new RunError('Tags: %s', [RunError::plain('locked')]), $this->service->lastFailure());
+
+		$this->settings['status_failures'] = '{"runs":3,"since":1000,"failed":true,"errors":0,"error":"Paperless is down."}';
+		self::assertNull($this->service->lastFailure(), 'An earlier version kept the English error alone.');
+	}
+
 	public function testNoRunFailedBeforeTheFirstRun(): void {
 		self::assertSame(['runs' => 0, 'since' => 0, 'failed' => false, 'errors' => 0, 'error' => ''], $this->service->failures());
 	}

@@ -274,6 +274,18 @@ final class NextcloudStorageServiceTest extends TestCase {
 		self::assertFalse($this->service->exists(self::USER, 'Archiv/b.pdf'));
 	}
 
+	/** The ETag is that of the list of the files, and another one once the file has a new content. */
+	public function testTheEtagOfAFileFollowsItsContent(): void {
+		$this->nodes[self::HOME . '/Eingang'] = null;
+		$this->nodes[self::HOME . '/Eingang/a.pdf'] = 'first';
+		$listed = $this->service->listFiles(self::USER, 'Eingang', true)[0]['etag'];
+
+		self::assertSame($listed, $this->service->etag(self::USER, '/Eingang\\a.pdf'));
+		$this->service->writeText(self::USER, 'Eingang/a.pdf', 'second');
+		self::assertNotSame($listed, $this->service->etag(self::USER, 'Eingang/a.pdf'));
+		self::assertNull($this->service->etag(self::USER, 'Eingang/b.pdf'), 'A path without a file has none.');
+	}
+
 	public function testFindsTheIdOfAFileOrFolderAtTheNormalizedPath(): void {
 		$this->nodes[self::HOME . '/Archiv'] = null;
 		$this->nodes[self::HOME . '/Archiv/a.pdf'] = '%PDF';
