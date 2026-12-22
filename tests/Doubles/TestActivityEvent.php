@@ -9,10 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessSync\Tests\Doubles;
 
+use OCP\Activity\Exceptions\InvalidValueException;
 use OCP\Activity\IEvent;
 
 /**
- * An entry of the activity stream as Nextcloud keeps it: what the app sets is what it reads back.
+ * An entry of the activity stream as Nextcloud keeps it: what the app sets is what it reads back,
+ * and a value that Nextcloud refuses is refused here as well, such as a link of 5000 bytes.
  * Unlike Nextcloud, it checks no rich objects; ProviderTest checks them itself.
  */
 final class TestActivityEvent implements IEvent {
@@ -42,21 +44,25 @@ final class TestActivityEvent implements IEvent {
 	private bool $generateNotification = true;
 
 	public function setApp(string $app): IEvent {
+		self::requireValue('app', $app, 32, true);
 		$this->app = $app;
 		return $this;
 	}
 
 	public function setType(string $type): IEvent {
+		self::requireValue('type', $type, 255, true);
 		$this->type = $type;
 		return $this;
 	}
 
 	public function setAffectedUser(string $affectedUser): IEvent {
+		self::requireValue('affectedUser', $affectedUser, 64, true);
 		$this->affectedUser = $affectedUser;
 		return $this;
 	}
 
 	public function setAuthor(string $author): IEvent {
+		self::requireValue('author', $author, 64, false);
 		$this->author = $author;
 		return $this;
 	}
@@ -67,12 +73,14 @@ final class TestActivityEvent implements IEvent {
 	}
 
 	public function setSubject(string $subject, array $parameters = []): IEvent {
+		self::requireValue('subject', $subject, 255, false);
 		$this->subject = $subject;
 		$this->subjectParameters = $parameters;
 		return $this;
 	}
 
 	public function setParsedSubject(string $subject): IEvent {
+		self::requireValue('parsedSubject', $subject, PHP_INT_MAX, true);
 		$this->parsedSubject = $subject;
 		return $this;
 	}
@@ -96,6 +104,7 @@ final class TestActivityEvent implements IEvent {
 	}
 
 	public function setMessage(string $message, array $parameters = []): IEvent {
+		self::requireValue('message', $message, 255, false);
 		$this->message = $message;
 		$this->messageParameters = $parameters;
 		return $this;
@@ -125,6 +134,8 @@ final class TestActivityEvent implements IEvent {
 	}
 
 	public function setObject(string $objectType, string|int $objectId, string $objectName = ''): IEvent {
+		self::requireValue('objectType', $objectType, 255, false);
+		self::requireValue('objectName', $objectName, 4000, false);
 		$this->objectType = $objectType;
 		$this->objectId = $objectId;
 		$this->objectName = $objectName;
@@ -132,6 +143,7 @@ final class TestActivityEvent implements IEvent {
 	}
 
 	public function setLink(string $link): IEvent {
+		self::requireValue('link', $link, 4000, false);
 		$this->link = $link;
 		return $this;
 	}
@@ -189,6 +201,7 @@ final class TestActivityEvent implements IEvent {
 	}
 
 	public function setIcon(string $icon): IEvent {
+		self::requireValue('icon', $icon, 4000, false);
 		$this->icon = $icon;
 		return $this;
 	}
@@ -221,5 +234,12 @@ final class TestActivityEvent implements IEvent {
 
 	public function getGenerateNotification(): bool {
 		return $this->generateNotification;
+	}
+
+	/** As Nextcloud, which counts the bytes: a longer value, or an empty one where it needs one, is refused. */
+	private static function requireValue(string $name, string $value, int $limit, bool $needed): void {
+		if (strlen($value) > $limit || ($needed && $value === '')) {
+			throw new InvalidValueException($name);
+		}
 	}
 }

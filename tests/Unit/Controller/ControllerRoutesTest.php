@@ -19,6 +19,7 @@ use OCA\PaperlessSync\Controller\SyncController;
 use OCA\PaperlessSync\Controller\TagSharesController;
 use OCA\PaperlessSync\Controller\WebhookController;
 use OCA\PaperlessSync\Settings\AdminSettings;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\AuthorizedAdminSetting;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -83,6 +84,58 @@ final class ControllerRoutesTest extends TestCase {
 		self::assertSame($url, $route->getUrl());
 	}
 
+	/**
+	 * The actions of every controller in lib/Controller that have a route, found by their attributes,
+	 * so that no list of this test can miss a new one.
+	 *
+	 * @return array<string, ReflectionMethod>
+	 */
+	private static function actions(): array {
+		$actions = [];
+		foreach (glob(__DIR__ . '/../../../lib/Controller/*.php') ?: [] as $file) {
+			/** @var class-string $controller */
+			$controller = 'OCA\\PaperlessSync\\Controller\\' . basename($file, '.php');
+			foreach ((new ReflectionClass($controller))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+				if ($method->getAttributes(FrontpageRoute::class) !== [] || $method->getAttributes(ApiRoute::class) !== []) {
+					$actions["{$controller}::{$method->getName()}"] = $method;
+				}
+			}
+		}
+
+		return $actions;
+	}
+
+	/** The list above has every route of the app but that of the OCS API, so a new one is checked as well. */
+	public function testTheListHasEveryRouteOfThePages(): void {
+		$listed = array_map(static fn (array $route): string => "{$route[0]}::{$route[1]}", array_values(self::routes()));
+		$listed[] = StatusApiController::class . '::status';
+
+		self::assertEqualsCanonicalizing(array_keys(self::actions()), $listed);
+	}
+
+	/**
+	 * Who may call a route besides an administrator and their delegates: a new route that lets every
+	 * user in, or anyone without an account, or skips the check against requests of other sites, is
+	 * a decision that this list has to say.
+	 */
+	public function testOnlyTheseRoutesAreOpenToMoreThanTheAdministrators(): void {
+		$open = [];
+		foreach (self::actions() as $name => $method) {
+			$attributes = array_filter([NoAdminRequired::class, SubAdminRequired::class, PublicPage::class, NoCSRFRequired::class], static fn (string $attribute): bool => $method->getAttributes($attribute) !== []);
+			if ($attributes !== []) {
+				$open[$name] = array_values($attributes);
+			}
+		}
+
+		self::assertSame([
+			FileActionController::class . '::send' => [NoAdminRequired::class],
+			FolderInfoController::class . '::show' => [NoAdminRequired::class],
+			FolderInfoController::class . '::dismiss' => [NoAdminRequired::class],
+			HealthController::class . '::check' => [PublicPage::class, NoCSRFRequired::class],
+			WebhookController::class . '::receive' => [PublicPage::class, NoCSRFRequired::class],
+		], $open);
+	}
+
 	/** The status of the OCS API has its route there alone, which StatusApiControllerTest checks. */
 	public function testTheStatusApiHasNoRouteOfThePages(): void {
 		self::assertSame([], (new ReflectionMethod(StatusApiController::class, 'status'))->getAttributes(FrontpageRoute::class));
@@ -97,13 +150,11 @@ final class ControllerRoutesTest extends TestCase {
 	 */
 	public static function routesOfTheSettingsPage(): array {
 		$routes = [];
-		foreach ([SettingsController::class, SyncController::class, WebhookController::class, HealthController::class, DirectoryController::class, TagSharesController::class] as $controller) {
-			foreach ((new ReflectionClass($controller))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-				// The webhook itself is for a workflow of Paperless, and the health check for a
-				// monitor, not for the page.
-				if ($method->getAttributes(FrontpageRoute::class) !== [] && $method->getAttributes(PublicPage::class) === []) {
-					$routes["{$controller}::{$method->getName()}"] = [$method];
-				}
+		foreach (self::actions() as $name => $method) {
+			// The webhook itself is for a workflow of Paperless, the health check and the status of the
+			// OCS API for a monitor, and the routes of every user for Files, not for the page.
+			if ($method->getAttributes(FrontpageRoute::class) !== [] && $method->getAttributes(PublicPage::class) === [] && $method->getAttributes(NoAdminRequired::class) === []) {
+				$routes[$name] = [$method];
 			}
 		}
 
@@ -139,15 +190,15 @@ final class ControllerRoutesTest extends TestCase {
 		}
 
 		self::assertSame([
+			HealthController::class . '::create',
+			HealthController::class . '::remove',
 			SettingsController::class . '::save',
 			SettingsController::class . '::test',
 			SettingsController::class . '::reset',
 			SettingsController::class . '::account',
+			TagSharesController::class . '::remove',
 			WebhookController::class . '::create',
 			WebhookController::class . '::remove',
-			HealthController::class . '::create',
-			HealthController::class . '::remove',
-			TagSharesController::class . '::remove',
 		], $confirmed);
 	}
 

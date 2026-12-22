@@ -3170,8 +3170,8 @@ final class SyncServiceTest extends TestCase {
 		$this->storage->files[$failed] = '%PDF-2';
 		$this->service->run();
 		$this->paperless->tasks = [
-			'task-1' => ['status' => 'SUCCESS', 'message' => ''],
-			'task-2' => ['status' => 'FAILED', 'message' => 'Broken'],
+			'task-1' => ['status' => 'FAILED', 'message' => 'Broken'],
+			'task-2' => ['status' => 'SUCCESS', 'message' => ''],
 		];
 		$new = 'Dokumente/Paperless/Eingang/new.pdf';
 		$this->storage->files[$new] = '%PDF-3';
@@ -3181,8 +3181,8 @@ final class SyncServiceTest extends TestCase {
 		$report = $this->service->run(true);
 
 		self::assertSame([
-			'IMPORT SUCCESS: ' . $succeeded,
 			'IMPORT ERROR: ' . $failed . ' -> Dokumente/Paperless/Fehler/Ordner/failed.pdf',
+			'IMPORT SUCCESS: ' . $succeeded,
 			'IMPORT: ' . $new,
 		], $report->actions);
 		self::assertSame(1, $report->importsFailed);
@@ -3214,11 +3214,11 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run();
 
-		self::assertSame(['beleg.pdf' => [5, 6], 'brief.pdf' => []], $this->paperless->uploadTags, 'The names match whatever their case, and a file in the inbox itself gets none.');
-		self::assertSame(["IMPORT: {$inbox}steuer/2026/beleg.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}brief.pdf"], $report->actions);
+		self::assertSame(['brief.pdf' => [], 'beleg.pdf' => [5, 6]], $this->paperless->uploadTags, 'The names match whatever their case, and a file in the inbox itself gets none.');
+		self::assertSame(["IMPORT: {$inbox}brief.pdf", "IMPORT: {$inbox}steuer/2026/beleg.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame([
-			['type' => 'import', 'path' => "{$inbox}steuer/2026/beleg.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 			['type' => 'import', 'path' => "{$inbox}brief.pdf"],
+			['type' => 'import', 'path' => "{$inbox}steuer/2026/beleg.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 		], $report->entries, 'The settings page shows the tags of an import.');
 		self::assertSame([2, 0], [$report->importsSubmitted, $report->errors]);
 		self::assertSame(1, $this->paperless->tagReads, 'A run reads the tags of Paperless once.');
@@ -3260,7 +3260,7 @@ final class SyncServiceTest extends TestCase {
 				['Steuer/2026/a.pdf' => '%PDF-a', '2026/b.pdf' => '%PDF-b', 'Rechnungen/c.pdf' => '%PDF-c'],
 				'TAGS UNKNOWN: Paperless shows the account no tags named 2026, Rechnungen, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".',
 				'2026, Rechnungen',
-				['a.pdf' => [5], 'b.pdf' => [], 'c.pdf' => []],
+				['b.pdf' => [], 'c.pdf' => [], 'a.pdf' => [5]],
 			],
 		];
 	}
@@ -3304,12 +3304,12 @@ final class SyncServiceTest extends TestCase {
 		$report = $this->service->run();
 
 		self::assertSame(['2026'], $this->paperless->createdTags);
-		self::assertSame(['a.pdf' => [5, 100], 'b.pdf' => [100]], $this->paperless->uploadTags);
-		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}2026/b.pdf (tags: 2026)"], $report->actions);
+		self::assertSame(['b.pdf' => [100], 'a.pdf' => [5, 100]], $this->paperless->uploadTags);
+		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}2026/b.pdf (tags: 2026)", "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame([
 			['type' => 'new-tag', 'detail' => '2026'],
-			['type' => 'import', 'path' => "{$inbox}Steuer/2026/a.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 			['type' => 'import', 'path' => "{$inbox}2026/b.pdf", 'values' => ['tags' => '2026']],
+			['type' => 'import', 'path' => "{$inbox}Steuer/2026/a.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 		], $report->entries);
 		self::assertSame(1, $this->paperless->tagReads);
 	}
@@ -3324,7 +3324,7 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run(true);
 
-		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}2026/b.pdf (tags: 2026)"], $report->actions);
+		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}2026/b.pdf (tags: 2026)", "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame(['type' => 'new-tag', 'detail' => '2026'], $report->entries[0]);
 		self::assertSame(0, $this->paperless->tagCreations);
 		self::assertSame([], $this->paperless->uploadAttempts);
@@ -3610,9 +3610,9 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame([3, 1, 0, 0, 0], [$report->setAside, $report->importsSubmitted, $report->importsFailed, $report->skipped, $report->errors]);
 		self::assertSame([
 			"IMPORT SET ASIDE: {$inbox}/Aus Downloads/backup.ZIP: archive",
+			"IMPORT: {$inbox}/Aus Downloads/rechnung.pdf",
 			"IMPORT SET ASIDE: {$inbox}/Aus Downloads/setup.exe: program",
 			"IMPORT SET ASIDE: {$inbox}/Aus Videos/film.mp4: video",
-			"IMPORT: {$inbox}/Aus Downloads/rechnung.pdf",
 			"SET ASIDE: 3 files of the inbox are videos, programs or archives, which Paperless can't use as documents, so they stay in the inbox and don't go to Paperless: backup.ZIP, setup.exe, film.mp4. Move them out of the inbox or delete them.",
 		], $report->actions);
 		self::assertSame($files, array_intersect_key($this->storage->files, $files));
@@ -5206,14 +5206,14 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(2, $this->activities[0]->getSubjectParameters()['submitted']);
 
 		$this->activities = [];
-		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 456 created', 'documentId' => 456];
-		$this->paperless->tasks['task-2'] = ['status' => 'FAILURE', 'message' => 'Unsupported mime type'];
+		$this->paperless->tasks['task-1'] = ['status' => 'FAILURE', 'message' => 'Unsupported mime type'];
+		$this->paperless->tasks['task-2'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 456 created', 'documentId' => 456];
 		$this->service->run();
 
-		self::assertSame([ActivityPublisher::SUBJECT_IMPORTED, ActivityPublisher::SUBJECT_IMPORT_FAILED], $this->subjects(), 'A run whose only news are import results has no entry of its own.');
-		self::assertSame(['file' => ['id' => 0, 'path' => $scan], 'document' => 456], $this->activities[0]->getSubjectParameters(), 'The imported file is gone from the inbox.');
+		self::assertSame([ActivityPublisher::SUBJECT_IMPORT_FAILED, ActivityPublisher::SUBJECT_IMPORTED], $this->subjects(), 'A run whose only news are import results has no entry of its own.');
+		self::assertSame(['file' => ['id' => 0, 'path' => $scan], 'document' => 456], $this->activities[1]->getSubjectParameters(), 'The imported file is gone from the inbox.');
 		$errorPath = 'Dokumente/Paperless/Fehler/broken.pdf';
-		self::assertSame(['file' => ['id' => $this->storage->fileId($errorPath), 'path' => $errorPath], 'reason' => 'Unsupported mime type'], $this->activities[1]->getSubjectParameters());
+		self::assertSame(['file' => ['id' => $this->storage->fileId($errorPath), 'path' => $errorPath], 'reason' => 'Unsupported mime type'], $this->activities[0]->getSubjectParameters());
 	}
 
 	public function testImportOfAFileThatChangedSinceItsUploadReachesTheActivityStream(): void {

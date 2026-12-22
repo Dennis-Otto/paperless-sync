@@ -15,9 +15,11 @@
 # 1. Nextcloud gets the package of the last release, signed as the App Store gives it, which
 #    occ integrity:check-app must find intact; a copy with one changed file must fail it.
 # 2. The release is used as an administrator does: the token, per-user ownership with a mapped
-#    user, the secret of the webhook, the copies of two owners, an import, an import that waits
-#    to be tried again after Paperless refused its upload for a while, and a file of Files that
-#    waits to be sent.
+#    user, the secret of the webhook, the copies of two owners, an import of the target user and
+#    one of the mapped user, whose upload the app follows in a record, an import that waits to be
+#    tried again after Paperless refused its upload for a while, the documents of an upload that
+#    Paperless split, which wait for their owner, and a file of Files that waits to be sent. Every
+#    table of the app has a row then, so that each migration meets one.
 # 3. The package of the commit replaces it, at a higher version than the release when the commit
 #    still has the version of the release, as the next release will, and occ upgrade runs.
 # 4. Every migration of the package must have run (those newer than the release on its rows; the
@@ -206,8 +208,17 @@ curl --fail-with-body --silent --show-error \
 	"${BASE_URL}/apps/paperless_sync/settings/webhook"
 UPGRADE_SECRET="$(json_value secret <"${TMP_DIR}/release-webhook.json")"
 upgrade_run "${TMP_DIR}/release-export.json"
-# A file of the inbox whose import Paperless hasn't finished at the upgrade.
+# An upload of e2e-mapped that Paperless splits by its barcodes: the documents of its two parts
+# stay with the account of the app and wait for their owner, which the run names as errors.
+dav_upload e2e-mapped "${UPGRADE_BASE}/Inbox/letters.pdf" '%PDF-1.4 Synthetic inbox PDF letters.'
+upgrade_run "${TMP_DIR}/release-split-upload.json"
+control /control/task-of/letters.pdf/split >/dev/null
+upgrade_run "${TMP_DIR}/release-split.json" 1
+# Two files of the inbox whose imports Paperless hasn't finished at the upgrade: one of the target
+# user, whose document stays with the account of the app, and one of e2e-mapped, whose document
+# becomes that of e2e-owner in Paperless, so the app follows its upload in a record.
 dav_upload sync-target "${UPGRADE_BASE}/Inbox/letter.pdf" '%PDF-1.4 Synthetic inbox PDF letter.'
+dav_upload e2e-mapped "${UPGRADE_BASE}/Inbox/mapped.pdf" '%PDF-1.4 Synthetic inbox PDF mapped.'
 upgrade_run "${TMP_DIR}/release-upload.json"
 # One whose upload Paperless refuses for a while, which waits to be tried again.
 control /control/uploads/unavailable >/dev/null
@@ -301,14 +312,28 @@ mock_state >"${TMP_DIR}/mock-upgraded.json"
 assert_upgrade mock "${TMP_DIR}/mock-release.json" "${TMP_DIR}/mock-upgraded.json"
 upgrade_state "${TMP_DIR}/state-upgraded-run.json"
 assert_upgrade retry "${TMP_DIR}/state-release.json" "${TMP_DIR}/state-upgraded-run.json"
-# The import that the release submitted ends with the commit, once Paperless finished it.
+# The imports that the release submitted end with the commit, once Paperless finished them: the
+# document of e2e-mapped gets its owner through the record of the release. The documents that waited
+# for their owner still did in the run above, and go to e2e-mapped alone once someone in Paperless
+# gives them to e2e-owner, the user 3.
+assert_upgrade waiting "${TMP_DIR}/state-release.json" "${TMP_DIR}/state-upgraded-run.json"
 control /control/task-of/letter.pdf/success >/dev/null
+control /control/task-of/mapped.pdf/success >/dev/null
+while read -r document; do
+	control "/control/owner/${document}/3" >/dev/null
+done < <(host_python -c '
+import json, sys
+for row in json.load(sys.stdin)["tables"]["paperless_sync_held"]:
+    print(row["document_id"])' <"${TMP_DIR}/state-release.json")
 upgrade_run "${TMP_DIR}/upgraded-import.json"
 assert_dav_missing sync-target "${UPGRADE_BASE}/Inbox/letter.pdf"
+assert_dav_missing e2e-mapped "${UPGRADE_BASE}/Inbox/mapped.pdf"
+upgrade_state "${TMP_DIR}/state-upgraded-import.json"
+assert_upgrade given "${TMP_DIR}/state-release.json" "${TMP_DIR}/state-upgraded-import.json"
 # The secret of the webhook, which the workflows of Paperless send, still opens it.
 WEBHOOK_STATUS="$(webhook "${TMP_DIR}/upgraded-webhook.json" "Bearer ${UPGRADE_SECRET}" '{"document": 124}')"
 if [[ "${WEBHOOK_STATUS}" != "200" ]]; then
 	echo "The webhook refuses its secret after the upgrade: HTTP ${WEBHOOK_STATUS}, $(cat "${TMP_DIR}/upgraded-webhook.json")" >&2
 	exit 1
 fi
-echo "Docker E2E passed on ${DATABASE_NAME} with ${STORAGE_NAME}: the upgrade from the release ${RELEASE_VERSION} to ${UPGRADE_VERSION} after ${SECONDS} s, with the package of the release intact and a changed copy refused, every migration newer than the release run on the rows of an installation in use, every row, setting, credential and file ID kept, the stored token working, nothing downloaded again, the retry of the inbox still waiting, the import of the release finished and the secret of the webhook accepted."
+echo "Docker E2E passed on ${DATABASE_NAME} with ${STORAGE_NAME}: the upgrade from the release ${RELEASE_VERSION} to ${UPGRADE_VERSION} after ${SECONDS} s, with the package of the release intact and a changed copy refused, every migration newer than the release run on the rows of an installation in use, every row, setting, credential and file ID kept, the stored token working, nothing downloaded again, the retry of the inbox still waiting, the imports of the release finished, the documents that waited for their owner with that owner alone and the secret of the webhook accepted."

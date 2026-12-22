@@ -187,7 +187,8 @@ nextcloud_request --request POST \
 	--data-urlencode 'settings[delete_inbox_after_success]=1' \
 	--data-urlencode 'settings[inbox_tags]=contract, Nextcloud' \
 	--data-urlencode 'settings[inbox_create_tags]=1' \
-	--data-urlencode 'settings[conflict_mode]=replace' 	--data-urlencode 'settings[write_metadata]=1' \
+	--data-urlencode 'settings[conflict_mode]=replace' \
+	--data-urlencode 'settings[write_metadata]=1' \
 	--data-urlencode "token=$(contract token)" \
 	--output "${TMP_DIR}/config.json" \
 	"${BASE_URL}/apps/paperless_sync/settings"

@@ -9,7 +9,8 @@ It reads a JSON object from standard input, in one of these modes:
 
 - release: the state of the release after its runs (upgrade_state.php): whether it has what
   the upgrade must keep, the copies of two owners, an import whose task is pending, one that
-  waits to be tried again and a file to send.
+  waits to be tried again and a file to send, and a row in each of its TABLES, as a migration
+  meets nothing in an empty one.
 - state [CHANGES]: {"before": …, "after": …}, the state before the upgrade and right after
   it: every row of every table of the app, every value of its configuration and its
   credentials, every executed migration, and every file below the base folder of each user
@@ -23,6 +24,13 @@ It reads a JSON object from standard input, in one of these modes:
   no request with a wrong token in between.
 - retry: {"before": …, "after": …}, the states before the upgrade and after the run that
   followed it: each import that waited to be tried again still waits, until the same time.
+- waiting: {"before": …, "after": …}, the states before the upgrade and after the run that
+  followed it: each document that waited for its owner still waits for the same user, and no
+  archive has it.
+- given: {"before": …, "after": …}, the states before the upgrade and after the run in which
+  Paperless had finished the uploads and given the waiting documents to their user: the archive
+  of that user alone has each, one document more for each upload of a record, and no record and
+  no waiting document is left.
 - migrations VERSIONS: {"before": …, "after": …}, the state of the release and the state right
   after the upgrade, whose executed migrations must be exactly VERSIONS, those of the files of
   lib/Migration/ in the package, such as 000100Date20260826000000. It prints those that the
@@ -41,6 +49,17 @@ payload = json.load(sys.stdin)
 UPDATED_BY_NEXTCLOUD = {"installed_version", "types"}
 # The tokens of the mock, which the state must never hold in plain text.
 TOKENS = ("e2e-only-token", "e2e-superuser-only-token")
+
+# The tables of the app, which the release has filled before the upgrade, each as the migrations
+# in lib/Migration/ create it: a new one needs a row here, and what makes it in upgrade.sh.
+TABLES = (
+    "paperless_sync_export",
+    "paperless_sync_import",
+    "paperless_sync_send",
+    "paperless_sync_upload",
+    "paperless_sync_upload_note",
+    "paperless_sync_held",
+)
 
 problems = []
 
@@ -79,6 +98,20 @@ def retries(state):
     }
 
 
+def held(state):
+    """The documents that wait for their owner, each with the user whose upload it may come from."""
+    return {(int(row["document_id"]), row["user_id"]) for row in state["tables"].get("paperless_sync_held", [])}
+
+
+def owners_of_copy(state, document):
+    """The users whose files have a copy of the document."""
+    return sorted(user for user, files in state["files"].items() if any(path.endswith(f"[P{document}].pdf") for path in files))
+
+
+def copies(state, user):
+    return {path for path in state["files"].get(user, {}) if path.endswith("].pdf")}
+
+
 if mode == "release":
     tables = payload["tables"]
     exports = [row for row in tables.get("paperless_sync_export", []) if row["path"]]
@@ -92,8 +125,11 @@ if mode == "release":
         problems.append(f"The release has no import that waits to be tried again: {imports!r}")
     if not tables.get("paperless_sync_send"):
         problems.append("The release has no file to send to Paperless.")
-    copies = [path for files in payload["files"].values() for path in files if path.endswith("].pdf")]
-    if len(copies) < 2:
+    for table in TABLES:
+        # A table that only the commit has is empty until the next release.
+        if table in tables and not tables[table]:
+            problems.append(f"The release has no row in {table}, so a migration would meet none.")
+    if sum(len(copies(payload, user)) for user in payload["files"]) < 2:
         problems.append(f"The release has fewer than two copies of documents in the files of the users: {payload['files']!r}")
 elif mode == "state":
     before, after = payload["before"], payload["after"]
@@ -140,6 +176,32 @@ elif mode == "retry":
     for key, row in before.items():
         if after.get(key) != row:
             problems.append(f"The import of {key[1]} of {key[0]} waited to be tried again as {row!r}, and after the upgrade and a run as {after.get(key)!r}.")
+elif mode == "waiting":
+    before, after = payload["before"], payload["after"]
+    if not held(before):
+        problems.append("No document waited for its owner before the upgrade, so the check proves nothing.")
+    for document, user in sorted(held(before) - held(after)):
+        problems.append(f"The document {document} waited for {user}, and no longer does after the upgrade and a run.")
+    for document, _ in sorted(held(before)):
+        if owners_of_copy(after, document):
+            problems.append(f"The document {document} waits for its owner, and {owners_of_copy(after, document)!r} got it after the upgrade.")
+elif mode == "given":
+    before, after = payload["before"], payload["after"]
+    records = before["tables"].get("paperless_sync_upload", [])
+    if not records or not held(before):
+        problems.append("The release followed no upload, or no document waited for its owner, so the check proves nothing.")
+    for document, user in sorted(held(before)):
+        if owners_of_copy(after, document) != [user]:
+            problems.append(f"The document {document} belongs to {user} now, and {owners_of_copy(after, document)!r} have it.")
+    for user in sorted({row["user_id"] for row in records}):
+        waited = {document for document, waiting in held(before) if waiting == user}
+        uploads = [row for row in records if row["user_id"] == user]
+        added = len(copies(after, user) - copies(before, user)) - len(waited)
+        if added != len(uploads):
+            problems.append(f"The archive of {user} got {added} documents of the {len(uploads)} uploads that the release followed.")
+    for table in ("paperless_sync_upload", "paperless_sync_held"):
+        if after["tables"].get(table):
+            problems.append(f"{table} still has {after['tables'][table]!r} after its uploads and documents ended.")
 elif mode == "migrations":
     expected = set(argument.split())
     executed = set(payload["after"]["migrations"])

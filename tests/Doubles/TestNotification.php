@@ -13,10 +13,12 @@ use DateTime;
 use LogicException;
 use OCP\Notification\IAction;
 use OCP\Notification\INotification;
+use OCP\Notification\InvalidValueException;
 
 /**
- * A notification as Nextcloud keeps it: what the app sets is what it reads back. Unlike Nextcloud,
- * it checks no rich objects; NotifierTest checks them itself.
+ * A notification as Nextcloud keeps it: what the app sets is what it reads back, and a value that
+ * Nextcloud refuses is refused here as well, such as an ID of an object of 65 bytes. Unlike
+ * Nextcloud, it checks no rich objects; NotifierTest checks them itself.
  */
 final class TestNotification implements INotification {
 	private string $app = '';
@@ -37,6 +39,7 @@ final class TestNotification implements INotification {
 	private string $icon = '';
 
 	public function setApp(string $app): INotification {
+		self::requireValue('app', $app, 32, true);
 		$this->app = $app;
 		return $this;
 	}
@@ -46,6 +49,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setUser(string $user): INotification {
+		self::requireValue('user', $user, 64, true);
 		$this->user = $user;
 		return $this;
 	}
@@ -64,6 +68,8 @@ final class TestNotification implements INotification {
 	}
 
 	public function setObject(string $type, string $id): INotification {
+		self::requireValue('objectType', $type, 64, true);
+		self::requireValue('objectId', $id, 64, true);
 		$this->objectType = $type;
 		$this->objectId = $id;
 		return $this;
@@ -78,6 +84,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setSubject(string $subject, array $parameters = []): INotification {
+		self::requireValue('subject', $subject, 64, true);
 		$this->subject = $subject;
 		$this->subjectParameters = $parameters;
 		return $this;
@@ -92,6 +99,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setParsedSubject(string $subject): INotification {
+		self::requireValue('parsedSubject', $subject, PHP_INT_MAX, true);
 		$this->parsedSubject = $subject;
 		return $this;
 	}
@@ -117,6 +125,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setMessage(string $message, array $parameters = []): INotification {
+		self::requireValue('message', $message, 64, true);
 		$this->message = $message;
 		$this->messageParameters = $parameters;
 		return $this;
@@ -131,6 +140,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setParsedMessage(string $message): INotification {
+		self::requireValue('parsedMessage', $message, PHP_INT_MAX, true);
 		$this->parsedMessage = $message;
 		return $this;
 	}
@@ -152,6 +162,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setLink(string $link): INotification {
+		self::requireAddress('link', $link);
 		$this->link = $link;
 		return $this;
 	}
@@ -161,6 +172,7 @@ final class TestNotification implements INotification {
 	}
 
 	public function setIcon(string $icon): INotification {
+		self::requireAddress('icon', $icon);
 		$this->icon = $icon;
 		return $this;
 	}
@@ -203,5 +215,20 @@ final class TestNotification implements INotification {
 
 	public function isValidParsed(): bool {
 		return $this->isValid() && $this->parsedSubject !== '';
+	}
+
+	/** As Nextcloud, which takes only a whole address, for the clients of the desktop and the phone. */
+	private static function requireAddress(string $name, string $value): void {
+		self::requireValue($name, $value, 4000, true);
+		if (!str_starts_with($value, 'http://') && !str_starts_with($value, 'https://')) {
+			throw new InvalidValueException($name);
+		}
+	}
+
+	/** As Nextcloud, which counts the bytes: a longer value, or an empty one where it needs one, is refused. */
+	private static function requireValue(string $name, string $value, int $limit, bool $needed): void {
+		if (strlen($value) > $limit || ($needed && $value === '')) {
+			throw new InvalidValueException($name);
+		}
 	}
 }

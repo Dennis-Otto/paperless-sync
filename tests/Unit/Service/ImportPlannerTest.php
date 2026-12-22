@@ -111,7 +111,7 @@ final class ImportPlannerTest extends TestCase {
 			],
 			'a video, a program and an archive stay aside, and only the document goes to Paperless' => [
 				['files' => ['Aus Videos/film.mp4', 'Aus Downloads/setup.exe', 'Aus Downloads/backup.zip', 'Aus Downloads/rechnung.pdf']],
-				['set aside Aus Videos/film.mp4 as video', 'set aside Aus Downloads/setup.exe as program', 'set aside Aus Downloads/backup.zip as archive', 'upload Aus Downloads/rechnung.pdf in Aus Downloads'],
+				['set aside Aus Downloads/backup.zip as archive', 'upload Aus Downloads/rechnung.pdf in Aus Downloads', 'set aside Aus Downloads/setup.exe as program', 'set aside Aus Videos/film.mp4 as video'],
 			],
 			'a file set aside takes no place in the batch, and a full batch still names it' => [
 				['files' => ['a.pdf', 'b.mp4', 'c.pdf', 'd.mp4'], 'settings' => ['batchSize' => 1]],
