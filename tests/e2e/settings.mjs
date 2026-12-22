@@ -77,6 +77,19 @@ async function setLanguage(language) {
 	}
 }
 
+// A value of the app in the configuration of Nextcloud, through the same API, or none for null.
+async function setValue(key, value) {
+	const api = await request.newContext({ baseURL: BASE_URL, httpCredentials: { username: USER, password: PASSWORD, send: 'always' } })
+	try {
+		const address = `/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/paperless_sync/${key}`
+		const headers = { 'OCS-APIRequest': 'true' }
+		const response = await (value === null ? api.delete(address, { headers }) : api.post(address, { headers, form: { value } }))
+		expect(response.ok(), `Nextcloud didn't set ${key}: HTTP ${response.status()}`)
+	} finally {
+		await api.dispose()
+	}
+}
+
 const started = Date.now()
 const browser = await launch('settings')
 try {
@@ -1449,6 +1462,30 @@ try {
 	} finally {
 		await setLanguage('en')
 	}
+
+	// The warning on top of the page that the runs fail is from when the page loaded: it stays while
+	// no run has succeeded since, and goes with the first status of one that did.
+	await setValue('status_failures', JSON.stringify({ runs: 3, since: 1787909405, failed: true, errors: 0, error: 'A synthetic failure of <b>P7</b>.' }))
+	try {
+		await page.goto(`${BASE_URL}${PAGE}`)
+		const warning = page.locator('[data-health="runs"]')
+		await warning.waitFor()
+		const warned = await warning.textContent()
+		expect(warned.includes('The last 3 runs of Paperless Sync failed, the last one with: A synthetic failure of <b>P7</b>.'), `The warning must name the error as it is written: ${warned}`)
+		const current = await page.evaluate(async (address) => (await fetch(address, { headers: { Accept: 'application/json', 'OCS-APIRequest': 'true' } })).json(), STATUS)
+		for (const [lastSuccess, shown] of [[current.lastSuccess, true], [current.lastSuccess + 60, false]]) {
+			await page.route(`**${STATUS}`, (route) => route.fulfill({ json: { ...current, lastSuccess, state: 'completed' } }))
+			const answered = page.waitForResponse(`**${STATUS}`)
+			await refresh.click()
+			await answered
+			await page.locator('#paperless-sync-refresh-status:enabled').waitFor()
+			await warning.waitFor({ state: shown ? 'visible' : 'hidden' })
+			await page.unroute(`**${STATUS}`)
+		}
+	} finally {
+		await setValue('status_failures', null)
+	}
+	console.log('Settings: the warning that the runs fail names the error as it is written, and goes once a run has succeeded.')
 
 	// A member of the delegated group has the page as an administrator has it. The fields of the
 	// target user and the groups answer them too, and don't call a user who exists unknown.

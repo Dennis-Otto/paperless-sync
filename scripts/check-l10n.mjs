@@ -184,13 +184,16 @@ const phpCalls = [
 	{ call: /\bnew RunError\(/g, texts: [[0, 'text']] },
 ]
 const phpString = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/y
-const jsString = String.raw`('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\x60(?:[^\x60\\$]|\\.)*\x60)`
+// The whole argument: a text that goes on, such as with + and a variable, is none that the check reads.
+const jsString = String.raw`('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\x60(?:[^\x60\\$]|\\.)*\x60)(?=\s*[,)])`
 const jsCalls = [
 	new RegExp(String.raw`\btranslate\(\s*${jsString}`, 'g'),
 	new RegExp(String.raw`\btranslatePlural\(\s*${jsString}\s*,\s*${jsString}`, 'g'),
 	new RegExp(String.raw`\bt\(\s*'${appId}'\s*,\s*${jsString}`, 'g'),
 	new RegExp(String.raw`\bn\(\s*'${appId}'\s*,\s*${jsString}\s*,\s*${jsString}`, 'g'),
 ]
+/** Every call of JavaScript that translates, with the start of its text, but not the function translate() itself or its name in a comment. */
+const jsCall = new RegExp(String.raw`(?<!function )\b(?:translate(?:Plural)?\(|[tn]\(\s*'${appId}'\s*,)\s*([^,)\s][^,)]*)`, 'g')
 
 /** The files below a folder of the app, by their path from the root of the repository. */
 function files(name, extension) {
@@ -317,9 +320,15 @@ const unreadable = []
  * The calls that translate a text which their class holds, each counted where it is written: the
  * message and the hint of a ConnectionCheck and the text of an InvalidSettingException, a
  * RunException, a FullStorageException or a RunError, at the calls above, and the advice of a
- * PaperlessLocalNetworkException, in its constants.
+ * PaperlessLocalNetworkException, in its constants. In js/, those of translate() and
+ * translatePlural(), which hand their text on to Nextcloud.
  */
 const generic = new Set([
+	'js/files.js: text',
+	'js/flow.js: text',
+	'js/settings.js: text',
+	'js/settings.js: singular',
+	'js/settings.js: count === 1 ? singular : plural',
 	'lib/Model/ConnectionCheck.php: $this->message',
 	'lib/Model/ConnectionCheck.php: $this->hint',
 	'lib/Model/RunError.php: $this->text',
@@ -337,10 +346,18 @@ function use(text, file, line) {
 
 for (const file of files('js', '.js')) {
 	const source = readFileSync(join(root, file), 'utf8')
+	const read = new Set()
 	for (const call of jsCalls) {
 		for (const match of source.matchAll(call)) {
 			const [singular, plural] = match.slice(1).map((literal) => runInNewContext(literal))
 			use(key(singular, plural), file, lineOf(source, match.index))
+			read.add(match.index)
+		}
+	}
+	for (const match of source.matchAll(jsCall)) {
+		const spelled = match[1].trim()
+		if (!read.has(match.index) && !generic.has(`${file}: ${spelled}`)) {
+			unreadable.push(`${file}:${lineOf(source, match.index)} passes a text that the check can't read, ${spelled}; write it as one string without a value in it.`)
 		}
 	}
 }

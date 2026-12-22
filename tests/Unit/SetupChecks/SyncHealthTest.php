@@ -11,6 +11,7 @@ namespace OCA\PaperlessSync\Tests\Unit\SetupChecks;
 
 use OCA\PaperlessSync\AppInfo\AppConstants;
 use OCA\PaperlessSync\Model\SyncReport;
+use OCA\PaperlessSync\Service\InvalidSettingException;
 use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\SetupChecks\SyncHealth;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
@@ -28,7 +29,8 @@ final class SyncHealthTest extends TestCase {
 	use InMemoryConfiguration;
 	use RichTexts;
 
-	private const GUIDE = AppConstants::GERMAN_GUIDE_URL . '#being-notified';
+	private const FIXES = AppConstants::GERMAN_TROUBLESHOOTING_URL . '#messages-and-their-fixes';
+	private const NO_RUN = AppConstants::GERMAN_TROUBLESHOOTING_URL . '#no-run-starts';
 	/** The settings of the app, as Nextcloud links to a section of its administration settings. */
 	private const SETTINGS = 'https://cloud.example.test/index.php/settings/admin/paperless_sync';
 
@@ -100,18 +102,18 @@ final class SyncHealthTest extends TestCase {
 		$this->status->completed(new SyncReport(false, $this->clock->time - 60, $this->clock->time));
 		$this->clock->advance(StatusService::STALE_MINIMUM + 60);
 
-		$this->assertResult(SetupResult::WARNING, 'Der letzte erfolgreiche Lauf von Paperless Sync war vor 61 Minuten. Prüfe, ob die Hintergrundjobs von Nextcloud laufen.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::WARNING, 'Der letzte erfolgreiche Lauf von Paperless Sync war vor 61 Minuten. Prüfe, ob die Hintergrundjobs von Nextcloud laufen.', self::NO_RUN, $this->check->run());
 	}
 
 	public function testRunsWithErrorsWarnWithTheErrorOfTheLast(): void {
 		$report = new SyncReport(false, 1000, 1060);
-		$report->error('P123: ' . str_repeat('x', 300));
+		$report->error('P123: ' . str_repeat('x', 600));
 		$this->status->completed($report);
 
 		$result = $this->check->run();
 		self::assertSame(SetupResult::WARNING, $result->getSeverity());
-		self::assertSame('Der letzte Lauf von Paperless Sync endete mit Fehlern: P123: ' . str_repeat('x', 194), $this->text($result), 'The check names the first 200 characters of the error.');
-		self::assertSame(self::GUIDE, $result->getLinkToDoc());
+		self::assertSame('Der letzte Lauf von Paperless Sync endete mit Fehlern: P123: ' . str_repeat('x', 493) . '…', $this->text($result), 'The check names 500 characters of the error at most, and shows where it cuts one.');
+		self::assertSame(self::FIXES, $result->getLinkToDoc());
 
 		$this->status->completed($report);
 		self::assertStringStartsWith('Die letzten 2 Läufe von Paperless Sync endeten mit Fehlern, der letzte mit: P123: ', $this->text($this->check->run()));
@@ -120,10 +122,10 @@ final class SyncHealthTest extends TestCase {
 	public function testARunThatFailedIsAnError(): void {
 		$this->status->failed(new RuntimeException('Paperless is down.'));
 
-		$this->assertResult(SetupResult::ERROR, 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::ERROR, 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.', self::FIXES, $this->check->run());
 
 		$this->status->failed(new RuntimeException('Paperless answered 401.'));
-		$this->assertResult(SetupResult::ERROR, 'Die letzten 2 Läufe von Paperless Sync sind fehlgeschlagen, der letzte mit: Paperless answered 401.', self::GUIDE, $this->check->run());
+		$this->assertResult(SetupResult::ERROR, 'Die letzten 2 Läufe von Paperless Sync sind fehlgeschlagen, der letzte mit: Paperless answered 401.', self::FIXES, $this->check->run());
 	}
 
 	/**
@@ -147,11 +149,28 @@ final class SyncHealthTest extends TestCase {
 		}
 	}
 
-	/** The guide that the results link to has the part that they name. */
-	public function testTheGuideExplainsTheChecks(): void {
-		$guide = (string)file_get_contents(__DIR__ . '/../../../docs/guide.md');
+	/** An error that the app explains is in the language of the reader, as on the settings page. */
+	public function testTheErrorOfTheAppIsInTheLanguageOfTheReader(): void {
+		$this->status->failed(new InvalidSettingException('Nextcloud user %s does not exist.', ['paperless'], 'target_user'));
 
-		self::assertMatchesRegularExpression('/^### Being notified$/m', $guide);
+		$this->assertResult(SetupResult::ERROR, 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Den Nextcloud-Benutzer paperless gibt es nicht.', self::FIXES, $this->check->run());
+	}
+
+	/** The longest advice of the app fits into the result, in every language: only an answer from elsewhere is cut. */
+	public function testEveryErrorOfTheAppFitsIntoTheResult(): void {
+		$root = __DIR__ . '/../../..';
+		$sources = '';
+		foreach (glob("{$root}/lib/Service/*.php") ?: [] as $file) {
+			$sources .= (string)file_get_contents($file);
+		}
+		preg_match_all("/new (?:RunError|RunException|InvalidSettingException)\\(\\s*'((?:[^'\\\\]|\\\\.)+)'/", $sources, $errors);
+		self::assertGreaterThan(50, count($errors[1]));
+		foreach (glob("{$root}/l10n/*.json") ?: [] as $file) {
+			$translations = json_decode((string)file_get_contents($file), true, 512, JSON_THROW_ON_ERROR)['translations'];
+			foreach ($errors[1] as $error) {
+				self::assertLessThan(450, mb_strlen($translations[stripslashes($error)]), basename($file) . ' has an advice that the check would cut: ' . $error);
+			}
+		}
 	}
 
 	/** The result as occ setupchecks and the settings page show it. */

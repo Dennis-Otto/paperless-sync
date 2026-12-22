@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{config: \OCA\PaperlessSync\Model\SyncConfig, status: array<string, mixed>, saveUrl: string, testUrl: string, accountUrl: string, resetUrl: string, runUrl: string, statusUrl: string, forgetUrl: string, previewUrl: string, filesUrl: string, tagsUrl: string, usersUrl: string, groupsUrl: string, tagSharesUrl: string, webhookStateUrl: string, webhook: array{configured: bool, created: int, url: string, lastCall: array{at: int, document: int, result: string, message: string}|null}, healthTokenUrl: string, healthToken: array{configured: bool, created: int, url: string}, health: list<array{severity: string, description: string}>, setup: array{complete: bool, steps: list<array{id: string, state: 'done'|'next'|'todo'}>, estimate: string}} $_
+ * @var array{config: \OCA\PaperlessSync\Model\SyncConfig, status: array<string, mixed>, saveUrl: string, testUrl: string, accountUrl: string, resetUrl: string, runUrl: string, statusUrl: string, forgetUrl: string, previewUrl: string, filesUrl: string, tagsUrl: string, usersUrl: string, groupsUrl: string, tagSharesUrl: string, webhookStateUrl: string, webhook: array{configured: bool, created: int, url: string, lastCall: array{at: int, document: int, result: string, message: string}|null}, healthTokenUrl: string, healthToken: array{configured: bool, created: int, url: string}, health: list<array{check: 'runs'|'background-jobs', severity: string, description: string}>, setup: array{complete: bool, steps: list<array{id: string, state: 'done'|'next'|'todo'}>, estimate: string}} $_
  */
 
 use OCA\PaperlessSync\AppInfo\AppConstants;
@@ -25,7 +25,7 @@ $webhook = $_['webhook'];
 // The health check of a monitor, without its token, which only its creation shows.
 $healthToken = $_['healthToken'];
 // The warnings and errors of the setup checks of Administration → Overview, as they were when the
-// page loaded, which it shows on top.
+// page loaded, which it shows on top; js/settings.js hides that of the runs once one succeeded.
 $health = $_['health'];
 // The getting-started checklist (GettingStarted), which shows until the first successful run, and
 // for each step its title, what it asks for and the button that leads to it; js/settings.js
@@ -156,7 +156,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 	</section>
 
 	<?php foreach ($health as $result) { ?>
-	<p class="paperless-sync-health paperless-sync-health--<?php p($result['severity']); ?>" role="<?php p($result['severity'] === 'error' ? 'alert' : 'status'); ?>">
+	<p class="paperless-sync-health paperless-sync-health--<?php p($result['severity']); ?>" data-health="<?php p($result['check']); ?>" role="<?php p($result['severity'] === 'error' ? 'alert' : 'status'); ?>">
 		<strong><?php p($result['severity'] === 'error' ? $l->t('Error') : $l->t('Warning')); ?>:</strong>
 		<?php p($result['description']); ?>
 		<?php $help('being-notified', $l->t('Being notified')); ?>

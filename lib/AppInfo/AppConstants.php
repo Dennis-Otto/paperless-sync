@@ -20,7 +20,10 @@ final class AppConstants {
 	 * as the English one, such as #being-notified.
 	 */
 	public const GERMAN_GUIDE_URL = 'https://dennis-otto.github.io/paperless-sync/de/guide.html';
-	/** The troubleshooting page on the website, whose table of the messages the box of errors links to. */
+	/**
+	 * The troubleshooting page on the website, whose table of the messages the box of errors links to,
+	 * and whose parts the setup checks link to.
+	 */
 	public const TROUBLESHOOTING_URL = 'https://dennis-otto.github.io/paperless-sync/troubleshooting.html';
 	/** The German troubleshooting page, with the anchors of the English one, such as #messages-and-their-fixes. */
 	public const GERMAN_TROUBLESHOOTING_URL = 'https://dennis-otto.github.io/paperless-sync/de/troubleshooting.html';
@@ -31,6 +34,8 @@ final class AppConstants {
 	 * The address of a part of the guide in the language of the reader, as Nextcloud names it, such
 	 * as de, de_DE for the formal German or en: the German guide for German, the English one for
 	 * every other language, which the website has no translation of.
+	 *
+	 * @psalm-suppress PossiblyUnusedMethod templates/settings.php calls it, which Psalm doesn't read.
 	 */
 	public static function guide(string $language, string $anchor): string {
 		$guide = self::german($language) ? self::GERMAN_GUIDE_URL : self::GUIDE_URL;
@@ -41,8 +46,6 @@ final class AppConstants {
 	/**
 	 * The address of a part of the troubleshooting page in the language of the reader, as guide()
 	 * has it.
-	 *
-	 * @psalm-suppress PossiblyUnusedMethod templates/settings.php calls it, which Psalm doesn't read.
 	 */
 	public static function troubleshooting(string $language, string $anchor): string {
 		$page = self::german($language) ? self::GERMAN_TROUBLESHOOTING_URL : self::TROUBLESHOOTING_URL;

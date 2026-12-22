@@ -102,18 +102,20 @@ final class AdminSettings implements IDelegatedSettings {
 	/**
 	 * What the setup checks of the app say under Administration → Overview, also on top of this
 	 * page: their warnings and errors, that of the runs before that of the background jobs, each as
-	 * plain text, with the values of its description in their places.
+	 * plain text, with the values of its description in their places. js/settings.js hides that of
+	 * the runs once a run has succeeded.
 	 *
-	 * @return list<array{severity: string, description: string}>
+	 * @return list<array{check: 'runs'|'background-jobs', severity: string, description: string}>
 	 */
 	private function health(): array {
 		$results = [];
-		foreach ([$this->syncHealth, $this->backgroundJobMode] as $check) {
+		foreach (['runs' => $this->syncHealth, 'background-jobs' => $this->backgroundJobMode] as $name => $check) {
 			$result = $check->run();
 			if (in_array($result->getSeverity(), [SetupResult::WARNING, SetupResult::ERROR], true)) {
 				/** @var array<string, array<string, string>> $values */
 				$values = $result->getDescriptionParameters() ?? [];
 				$results[] = [
+					'check' => $name,
 					'severity' => $result->getSeverity(),
 					'description' => $this->richTextFormatter->richToParsed((string)$result->getDescription(), $values),
 				];

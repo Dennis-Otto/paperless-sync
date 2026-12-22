@@ -115,7 +115,7 @@ for path in tests/e2e/contract.py tests/e2e/test_contract.py tests/e2e/run-contr
 done
 # The scripts of the pictures alone are the visual check's (visual.yml), whose story shares
 # the mock and the helpers of the browser with the tests.
-for path in tests/e2e/screenshots.sh tests/e2e/screenshots.mjs tests/e2e/frozen.mjs   tests/e2e/frozen.test.mjs tests/e2e/compare.mjs tests/e2e/compare.test.mjs; do
+for path in tests/e2e/screenshots.sh tests/e2e/screenshots.mjs tests/e2e/frozen.mjs tests/e2e/frozen.test.mjs tests/e2e/compare.mjs tests/e2e/compare.test.mjs; do
   expect skip "$path"
 done
 for path in tests/e2e/files-address.mjs tests/e2e/file-menu.mjs tests/e2e/showcase.py tests/e2e/compose.yaml; do
@@ -1718,8 +1718,21 @@ if output="$(node "$l10n_copy/app/scripts/check-l10n.mjs" --fix 2>&1)" \
   echo "scripts/check-l10n.mjs --fix should refuse a text that it can't read and keep the catalog, but says: $output"
   exit 1
 fi
-# The App Store shows a language only with its own summary and description.
+# So does a text of JavaScript: a variable, a template with a value in it, a text that goes on after
+# its first string, and a plural whose second form is a variable.
 rm "$l10n_copy/app/lib/Model/Unreadable.php"
+# shellcheck disable=SC2016 # JavaScript code, whose values the shell must not expand.
+for call in 'translate(name)' 'translate(`Hello ${name}`)' "translate('Tags ' + name)" "translatePlural('%n tag', many, 2)" "window.t('paperless_sync', name)"; do
+  printf '%s\n' '// translate() takes a text.' "$call" >"$l10n_copy/app/js/unreadable.js"
+  if output="$(node "$l10n_copy/app/scripts/check-l10n.mjs" --fix 2>&1)" \
+    || [[ "$output" != *"js/unreadable.js:2 passes a text that the check can't read"* || "$output" == *'js/unreadable.js:1 '* ]] \
+    || ! cmp -s l10n/de.json "$l10n_copy/app/l10n/de.json"; then
+    echo "scripts/check-l10n.mjs --fix should refuse $call, whose text it can't read, and keep the catalog, but says: $output"
+    exit 1
+  fi
+done
+rm "$l10n_copy/app/js/unreadable.js"
+# The App Store shows a language only with its own summary and description.
 sed -i '/<summary lang="fr">/d' "$l10n_copy/app/appinfo/info.xml"
 if output="$(node "$l10n_copy/app/scripts/check-l10n.mjs" 2>&1)" || [[ "$output" != *'appinfo/info.xml has no <summary lang="fr">'* ]]; then
   echo "scripts/check-l10n.mjs should report a language without its summary in appinfo/info.xml, but says: $output"
