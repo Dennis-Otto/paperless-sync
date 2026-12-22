@@ -265,6 +265,68 @@ bob = Taxes');
 		self::assertSame([], $report->errorMessages);
 	}
 
+	/** A tag that someone renames in Paperless goes on choosing her documents, and her line names it by its new name, which Paperless Unified Search reads. */
+	public function testARenamedTagGoesOnChoosingTheDocumentsOfItsUser(): void {
+		$this->save("Katja = Katja, Household\nalice = Taxes", SyncConfig::PER_USER);
+		$documents = [$this->document(1, [self::TAG_KATJA], self::KATJA), $this->document(2, [], self::KATJA)];
+		$this->sync($documents);
+		$this->paperless->tagInfo['names'][(string)self::TAG_KATJA] = 'Katja 2026';
+
+		$report = $this->sync([...$documents, $this->document(4, [self::TAG_KATJA], self::KATJA)]);
+
+		self::assertSame([[$this->path(1), $this->path(4)], [$this->path(2)], []], $this->copies());
+		self::assertSame([[], "Katja = Katja 2026, Household\nalice = Taxes"], [$report->errorMessages, $this->configService->get()->userTags]);
+		self::assertContains('TAG RENAMED: Paperless renamed the tag Katja to Katja 2026, which works as before in "Tags that a user may see".', $report->actions);
+	}
+
+	/**
+	 * While Paperless no longer shows a tag of her line, the documents that it chose stay where they
+	 * are in per-user ownership, and a new one of hers waits, as the run can't tell which of them had
+	 * it, also when Paperless has a new tag of the name. The documents of others go on, bob gets hers
+	 * with his tag, and once her line names the tags of Paperless, everything goes on.
+	 */
+	public function testHerDocumentsWaitWhileATagOfHerLineIsGone(): void {
+		$this->usersOfNextcloud[] = 'bob';
+		$this->save("Katja = Katja, Household\nbob = Taxes", SyncConfig::PER_USER);
+		$this->sync([$this->document(1, [self::TAG_KATJA], self::KATJA), $this->document(2, [], self::KATJA), $this->document(3, [self::TAG_KATJA], self::ALICE)]);
+		$copies = [[$this->path(1), $this->path(3)], [$this->path(2)], [$this->path(3)]];
+		self::assertSame($copies, $this->copies());
+		unset($this->paperless->tagInfo['names'][(string)self::TAG_KATJA]);
+		$documents = [$this->document(1, [], self::KATJA), $this->document(2, [self::TAG_TAXES], self::KATJA), $this->document(3, [], self::ALICE), $this->document(4, [], self::KATJA)];
+
+		foreach ([[], ['21' => 'Katja']] as $new) {
+			$this->paperless->tagInfo['names'] += $new;
+			$report = $this->sync($documents);
+
+			self::assertSame([$copies, [$this->path(2)]], [$this->copies(), array_keys($this->filesOf('bob'))]);
+			self::assertSame(['[Katja] Archive of Katja: Paperless no longer shows the tag "Katja", which "Tags that a user may see" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.'], $report->errorMessages);
+		}
+		$this->save('Katja = Household', SyncConfig::PER_USER);
+		$this->save('Katja = Household, Katja', SyncConfig::PER_USER);
+
+		$this->sync([$this->document(1, [21], self::KATJA), ...array_slice($documents, 1)]);
+
+		self::assertSame([[$this->path(1)], [$this->path(2), $this->path(4)], [$this->path(3)]], $this->copies());
+	}
+
+	/** A document without a copy in any archive waits for every user while an excluded tag is gone; one that has a copy in one of them goes on, also into another. */
+	public function testADocumentWithoutACopyWaitsInEveryArchiveWhileAnExcludedTagIsGone(): void {
+		$this->configService->save(['excluded_tags' => 'Taxes'] + self::validSettings());
+		$this->sync([$this->document(1, []), $this->document(2, [self::TAG_KATJA, self::TAG_TAXES])]);
+		self::assertSame([[], [$this->path(1)], []], $this->copies());
+		unset($this->paperless->tagInfo['names'][(string)self::TAG_TAXES]);
+
+		$report = $this->sync([$this->document(1, [self::TAG_KATJA]), $this->document(2, [self::TAG_KATJA])]);
+
+		self::assertSame([[$this->path(1)], [$this->path(1)], []], $this->copies());
+		self::assertSame([1, 1], [$report->errors, $report->skipped]);
+	}
+
+	/** @return list<list<string>> the copies of Katja, of the target user and of alice */
+	private function copies(): array {
+		return array_map(fn (array $files): array => $this->sorted(array_keys($files)), [$this->filesOf('Katja'), $this->storage->files, $this->filesOf('alice')]);
+	}
+
 	/** With the documents that Paperless shares, a user with tags gets no copy of a shared document without one of them. */
 	public function testTheTagsDecideForTheViewersOfSharedDocuments(): void {
 		$this->paperless->accountId = 9;

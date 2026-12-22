@@ -110,10 +110,10 @@ final class CreateAccount extends Base {
 		}
 
 		try {
-			$checks = $this->checklist->checks($config, $account['token']);
+			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags());
 			$blocking = array_values(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()));
 			if ($blocking === []) {
-				$this->configService->save([], $account['token']);
+				$this->configService->save([], $account['token'], $this->checklist->listedTags);
 			}
 		} catch (\Throwable $exception) {
 			$this->error($output, 'Could not validate the Paperless and Nextcloud configuration: ' . $exception->getMessage());

@@ -288,6 +288,22 @@ final class TagSharesTest extends TestCase {
 		$paperless->tagsException = new \RuntimeException('Paperless is down.');
 		$checks = $checklist->checks($this->configService->get(), 'token');
 		self::assertSame([ConnectionCheck::WARNING, ['Paperless is down.']], [$checks[1]->status, $checks[1]->parameters]);
+		self::assertNull($checklist->listedTags);
+
+		// A tag that is gone, which a new tag of the name doesn't bring back, and the excluded tags.
+		$paperless->tagsException = null;
+		$paperless->tagInfo['names'] = ['12' => 'Katja', '5' => 'Personal'];
+		$known = ['user_tags' => [11 => ['Katja']], 'excluded_tags' => [5 => ['Private'], 6 => ['Secret']]];
+		$lines = function (string $excluded) use ($checklist, $known): array {
+			$config = $this->configService->save(['excluded_tags' => $excluded, 'user_tags' => 'Katja = Katja'] + self::validSettings(), 'test-token');
+
+			return array_map(static fn (ConnectionCheck $check): array => [$check->id, $check->status, $check->parameters, $check->hint], array_slice($checklist->checks($config, 'token', $known), 1, 2));
+		};
+		$gone = [ConnectionCheck::USER_TAGS, ConnectionCheck::WARNING, ['Katja: "Katja"'], 'The runs leave the archive of such a user as it is. If the tag was deleted in Paperless, remove it from their row and save; a new tag of the same name can be added after that.'];
+		self::assertSame([[ConnectionCheck::EXCLUDED_TAGS, ConnectionCheck::PASSED, [], ''], $gone], $lines('Private'), 'The runs follow a renamed tag.');
+		self::assertSame($paperless->tagInfo['names'], $checklist->listedTags);
+		self::assertSame([ConnectionCheck::EXCLUDED_TAGS, ConnectionCheck::WARNING, ['Drfat'], 'They keep no document out of the archive: correct the name, or create the tag in Paperless.'], $lines('Private, Drfat')[0]);
+		self::assertSame([ConnectionCheck::EXCLUDED_TAGS, ConnectionCheck::WARNING, ['Secret'], 'The documents without a copy wait, as a run can\'t tell which of them such a tag kept out. If the tag was deleted, remove it from the list and save, and they follow.'], $lines('Secret, Drfat')[0]);
 	}
 
 	/** The settings page lists the shares and removes those that it listed, with the password confirmed. */

@@ -34,9 +34,9 @@ final class ExportFilter {
 		$this->excludedNames = self::lowerCase(InboxTags::names($config->excludedTags));
 		$this->includedNames = self::lowerCase(InboxTags::names($config->includedTags));
 		// An excluded tag that Paperless doesn't have excludes nothing yet, but a tag to mirror
-		// that it doesn't have, after a typo or a rename in Paperless, would remove the copies of
-		// the documents that the archive should keep. The lists of Paperless are complete, or
-		// PaperlessApiService fails the run, so a name that isn't there is missing indeed.
+		// that it doesn't have, after a typo, would remove the copies of the documents that the
+		// archive should keep. FollowedTags follows a renamed one before. The lists of Paperless are
+		// complete, or PaperlessApiService fails the run, so a name that isn't there is missing indeed.
 		$known = self::lowerCase(array_values($tags['names']));
 		$missing = array_values(array_filter(
 			InboxTags::names($config->includedTags),
