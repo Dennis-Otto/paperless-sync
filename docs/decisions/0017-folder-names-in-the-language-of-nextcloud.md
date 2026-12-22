@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Amended by [0036](0036-more-languages-without-moving-an-archive.md): the first run stores the names that it uses, so no installation in use follows a later change of the default language
 
 ## Context
 

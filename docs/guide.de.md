@@ -37,9 +37,22 @@ Das Archiv in Dateien, ein Ordner je Korrespondent, Dokumenttyp und Jahr:
 
 ## Die Einstellungen, Abschnitt für Abschnitt
 
-Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync**. Bis der erste Lauf erfolgreich war, führt [Erste Schritte](guide.de.md#getting-started-in-the-settings) unter dem Titel durch die ersten Schritte. Über den Abschnitten zeigt der Status, wie der letzte Lauf endete, wann er fertig war, den letzten erfolgreichen Lauf und den nächsten geplanten Lauf, und die Fehler des letzten Laufs, wenn er welche hatte; darunter, in einer Leiste, die unten im Fenster bleibt, speichern die Knöpfe die Einstellungen, starten einen Testlauf oder einen Lauf und trennen Paperless, mit dem Hinweis auf ungespeicherte Änderungen und dem Ergebnis jeder Aktion daneben. *Speichern, pausieren und trennen* oben erklärt, wann das Speichern die Verbindung prüft, wie du die Synchronisation pausierst und was Trennen behält. Der Link *Hilfe* jedes Abschnitts führt zu seinem Teil dieser Anleitung, auf Deutsch, wenn Nextcloud mit dir Deutsch spricht, sonst auf Englisch; ebenso der Link einer Warnung unter *Administration → Übersicht*.
+Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync**. Bis der erste Lauf erfolgreich war, führt [Erste Schritte](guide.de.md#getting-started-in-the-settings) unter dem Titel durch die ersten Schritte.
 
-**1 · Verbindung und Eigentümer:** die Adresse von Paperless, sein API-Token, der Nextcloud-Benutzer, dem das Archiv gehört, ausgewählt aus den [Benutzern von Nextcloud](guide.de.md#zielbenutzer-und-tags), der Basisordner in den Dateien dieses Benutzers, den eine neue Installation in der Standardsprache von Nextcloud benennt, wie die anderen Ordner, so wie *Ordnernamen* oben beschreibt, ob Paperless in deinem lokalen Netzwerk läuft, unter einer Adresse, die Nextcloud sonst ablehnt, die [Paperless-Adresse im Browser](guide.de.md#the-address-of-paperless-in-the-browser) für die Links zu Paperless, wenn Browser es unter einer anderen Adresse erreichen als der Server, und wer die Dokumente erhält: der Zielbenutzer alle, oder [jeder Benutzer die, die ihm in Paperless gehören](guide.de.md#eigentum-je-benutzer), mit der Tabelle der Benutzer von Paperless mit einer anderen ID in Nextcloud und der Gruppe, deren Mitglieder allein ihre erhalten, und die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags erhalten. **Verbindung testen** darunter prüft diese Einstellungen, ohne sie zu speichern, und listet jede Paperless-Berechtigung auf, die die eingeschalteten Module brauchen, wie *Verbindungs-Checkliste* oben beschreibt.
+- **Über den Abschnitten** zeigt der [Status](guide.de.md#status-bericht-und-protokoll), wie der letzte Lauf endete und wann der nächste kommt, mit den Fehlern des letzten Laufs, wenn er welche hatte.
+- **Unten im Fenster** hält eine Leiste die Knöpfe, die die Einstellungen speichern, einen Testlauf oder einen Lauf starten und Paperless trennen, mit dem Ergebnis jeder Aktion. [Speichern, pausieren und trennen](guide.de.md#speichern-pausieren-und-trennen) erklärt sie.
+- **Der Link *Hilfe* jedes Abschnitts** führt zu seinem Teil dieser Anleitung, auf Deutsch, wenn Nextcloud mit dir Deutsch spricht, sonst auf Englisch. Ebenso der Link einer Warnung unter *Administration → Übersicht*.
+
+**1 · Verbindung und Eigentümer:**
+
+- die Adresse von Paperless und sein API-Token
+- der Nextcloud-Benutzer, dem das Archiv gehört, ausgewählt aus den [Benutzern von Nextcloud](guide.de.md#zielbenutzer-und-tags), und der Basisordner in den Dateien dieses Benutzers, mit [Namen in der Sprache von Nextcloud](guide.de.md#ordnernamen)
+- ob Paperless [in deinem lokalen Netzwerk](guide.de.md#paperless-im-lokalen-netzwerk) läuft, unter einer Adresse, die Nextcloud sonst ablehnt
+- die [Paperless-Adresse im Browser](guide.de.md#the-address-of-paperless-in-the-browser), wenn Browser es unter einer anderen Adresse erreichen als der Server
+- wer die Dokumente erhält: der Zielbenutzer alle, oder [jeder Benutzer die, die ihm in Paperless gehören](guide.de.md#eigentum-je-benutzer)
+- die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags erhalten
+
+**Verbindung testen** darunter prüft diese Einstellungen, ohne sie zu speichern, und listet jede Paperless-Berechtigung auf, die die eingeschalteten Module brauchen, wie [Verbindungs-Checkliste](guide.de.md#verbindungs-checkliste) beschreibt.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-connection-dark.png">
@@ -61,14 +74,25 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
   <img alt="Der Abschnitt Zeitplan und Module: Schalter für die geplante Synchronisation, den Archivexport und den Import aus dem Eingang, das Intervall in Minuten und die maximalen Änderungen je Modul und Lauf" src="images/de/settings-schedule-light.png">
 </picture>
 
-**3 · Strukturiertes Archiv:** der Archivordner, die [Dateikonflikt-Regel](guide.de.md#dateikonflikt-regel) für eine Datei im Weg, die [Pfadvorlage](guide.de.md#variablen-der-pfadvorlage) mit einem Knopf für jede ihrer Variablen und den Pfaden der neuesten Dokumente mit ihr, während du tippst, ob ein Dokument seinem [Speicherpfad von Paperless](guide.de.md#speicherpfade-von-paperless) folgt, die Archivversion oder das Original, welche Dokumente draußen bleiben: die im Posteingang von Paperless, die mit einem der [ausgeschlossenen Tags](guide.de.md#zielbenutzer-und-tags), ausgewählt aus den Tags von Paperless, und, mit [Tags zum Spiegeln](guide.de.md#welche-dokumente-das-archiv-spiegelt), die ohne jeden davon, ob die Läufe die [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv) schreiben und ob die Kopien die [Tags von Paperless als Tags von Nextcloud](guide.de.md#tags-in-nextcloud) tragen.
+**3 · Strukturiertes Archiv:**
+
+- der Archivordner und die [Dateikonflikt-Regel](guide.de.md#dateikonflikt-regel) für eine Datei im Weg
+- die [Pfadvorlage](guide.de.md#variablen-der-pfadvorlage), mit einem Knopf für jede ihrer Variablen und den Pfaden der neuesten Dokumente mit ihr, während du tippst, oder die [Speicherpfade von Paperless](guide.de.md#speicherpfade-von-paperless)
+- die Archivversion oder das Original jedes Dokuments
+- [welche Dokumente draußen bleiben](guide.de.md#welche-dokumente-das-archiv-spiegelt): die im Posteingang von Paperless, die mit einem ausgeschlossenen Tag und, mit Tags zum Spiegeln, die ohne jeden davon
+- ob die Läufe die [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv) schreiben und ob die Kopien die [Tags von Paperless als Tags von Nextcloud](guide.de.md#tags-in-nextcloud) tragen
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-archive-dark.png">
   <img alt="Der Abschnitt Strukturiertes Archiv: Archivordner, Dateikonflikt-Regel, Archiv-Pfadvorlage, die Wahl der Archivversion, das Überspringen von Posteingangsdokumenten, die ausgeschlossenen Tags, die Tags zum Spiegeln und die Schalter Metadaten neben das Archiv schreiben und Paperless-Tags als Nextcloud-Tags zeigen" src="images/de/settings-archive-light.png">
 </picture>
 
-**4 · Nextcloud-Eingang:** Die erste Zeile sagt, dass Videos, Programme und Archive [im Eingang bleiben](guide.de.md#nextcloud-inbox); dann der Eingangsordner, der Fehlerordner, die Unterordner des Eingangs, ob eine importierte Datei den Eingang verlässt, und die [Tags des Eingangs](guide.de.md#tags-des-eingangs): einer für jeden Unterordner, Tags für jeden Import, ausgewählt aus den Tags von Paperless, und ob die App die anlegt, die Paperless fehlen; darunter der [Eigentümer importierter Dokumente](guide.de.md#eigentümer-importierter-dokumente) in Paperless, das Konto der App oder niemand, und die Gruppe, deren Mitglieder [Dateien aus Dateien an Paperless senden](guide.de.md#aus-dateien-senden) dürfen, ausgewählt aus den Gruppen von Nextcloud.
+**4 · Nextcloud-Eingang:**
+
+- der [Eingangsordner](guide.de.md#nextcloud-inbox), seine Unterordner, der Fehlerordner und ob eine importierte Datei den Eingang verlässt; Videos, Programme und Archive bleiben immer dort
+- die [Tags des Eingangs](guide.de.md#tags-des-eingangs): einer für jeden Unterordner, Tags für jeden Import, und ob die App die anlegt, die Paperless fehlen
+- der [Eigentümer importierter Dokumente](guide.de.md#eigentümer-importierter-dokumente) in Paperless: das Konto der App oder niemand
+- die Gruppe, deren Mitglieder [Dateien aus Dateien an Paperless senden](guide.de.md#aus-dateien-senden) dürfen
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-inbox-dark.png">
@@ -86,7 +110,9 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
 
 ## Der Bericht eines Laufs
 
-Ein Testlauf, ein Lauf von Hand oder ein Lauf von `occ paperless_sync:run` endet mit seinem Bericht: wie viele Dokumente jede Art von Änderung betraf, und eine Zeile für jede Datei, die der Lauf schreibt, verschiebt oder löscht, oder in einem Testlauf schreiben würde, bis zu 100 Zeilen, die Fehler und Löschungen zuerst. Die Einstellungsseite zeigt ihn in deiner Sprache, mit einem farbigen Abzeichen für jede Art von Änderung, den Fehlern oben, einem Filter für jede Art und, wenn du der Zielbenutzer bist, einem Link von jeder Datei zu ihrem Ordner; **Bericht kopieren** kopiert ihn für einen Fehlerbericht. Die Seite behält den Bericht des letzten Laufs, auch eines geplanten, für den nächsten Besuch. Eine Datei des Eingangs, die Paperless ablehnt, erscheint einmal, als *Abgelehnt* mit dem Grund von Paperless (`IMPORT REJECTED` auf der Kommandozeile), und zählt als fehlgeschlagener Import; bis sie sich ändert, zählen die Läufe danach sie als übersprungen. Dieser Testlauf kommt ein paar Tage nach der ersten Synchronisation, wenn Paperless zwei neue Dokumente hat, einen neuen Titel, ein Dokument in seinem Papierkorb, eines mit dem ausgeschlossenen Tag *Private* und einen abgeschlossenen Import:
+Jeder Lauf endet mit seinem Bericht, auch ein Testlauf: wie viele Dokumente jede Art von Änderung betraf, und eine Zeile für jede Datei, die der Lauf schreibt, verschiebt oder löscht, oder es würde. [Status, Bericht und Protokoll](guide.de.md#status-bericht-und-protokoll) erklärt jeden Teil davon.
+
+Dieser Testlauf kommt ein paar Tage nach der ersten Synchronisation. Paperless hat zwei neue Dokumente, einen neuen Titel, ein Dokument in seinem Papierkorb, eines mit dem ausgeschlossenen Tag *Private* und einen abgeschlossenen Import:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/report-dark.png">

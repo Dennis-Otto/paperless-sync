@@ -13,7 +13,7 @@ social:
 **Deine fertigen Paperless-ngx-Dokumente als aufgeräumtes Archiv in Nextcloud.**
 { .ps-hero-tagline }
 
-Eine native Nextcloud-App, die fertig bearbeitete Paperless-ngx-Dokumente in ein strukturiertes Archiv in Nextcloud spiegelt und Dateien aus einem Nextcloud-Eingang an Paperless übergeben kann. Paperless bleibt die maßgebliche Quelle.
+Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus Paperless-ngx in Ordner in Nextcloud Dateien, nach Korrespondent, Typ und Jahr, und hält die Kopien aktuell. Eine neue Datei, die du in Nextcloud in einen Eingangsordner legst, wird ein neues Dokument in Paperless. Paperless bleibt die Quelle: Keine Änderung an einer Kopie geht zurück.
 
 <!-- On the website, the hook in .github/mkdocs_project.py writes the versions of appinfo/info.xml into the fields. -->
 <ul class="ps-requirements" aria-label="Voraussetzungen">
@@ -64,7 +64,11 @@ Eine native Nextcloud-App, die fertig bearbeitete Paperless-ngx-Dokumente in ein
 
 </div>
 
-## Was es tut
+## Was sie nie tut
+
+--8<-- "README.de.md:never"
+
+## Was sie tut
 
 ### Archiv
 
@@ -298,7 +302,7 @@ Eine native Nextcloud-App, die fertig bearbeitete Paperless-ngx-Dokumente in ein
 
 </div>
 
-Die Einstellungen sprechen Englisch und Deutsch. Sie, die Aktionen in Dateien und das Formular der Regel in Flow werden in jeder Änderung der App auf Barrierefreiheit nach WCAG 2.1 AA geprüft. Jedes Release ist signiert, dasselbe Paket im Nextcloud App Store und auf GitHub, mit einer SBOM und signierter Build-Provenienz.
+Die App spricht Englisch, Deutsch mit Du und mit Sie, Französisch, Spanisch, Niederländisch, vereinfachtes und traditionelles Chinesisch. Ihre Einstellungen, ihre Aktionen in Dateien und ihr Formular in Flow werden bei jeder Änderung der App auf Barrierefreiheit nach WCAG 2.1 AA geprüft. Jedes Release ist signiert, dasselbe Paket im Nextcloud App Store und auf GitHub, mit einer SBOM und signierter Build-Provenienz.
 
 --8<-- "README.de.md:how-it-works"
 
@@ -310,10 +314,10 @@ Die Einstellungen sprechen Englisch und Deutsch. Sie, die Aktionen in Dateien un
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/try-it-dark.gif">
-  <img alt="Ein Terminal führt docker compose -f demo/compose.yaml up aus: Paperless-ngx und Nextcloud starten, die Einrichtung füllt Paperless mit erfundenen Dokumenten, verbindet die App, startet einen Probelauf und den ersten Lauf und nennt die Adressen der Demo. Dann zeigt Nextcloud Dateien das Archiv, von den Ordnern der Korrespondenten über einen Korrespondenten und einen Dokumenttyp bis zu einem Jahr" src="images/de/try-it.gif">
+  <img alt="Ein Terminal führt docker compose -f demo/compose.yaml up aus: Paperless-ngx und Nextcloud starten, die Einrichtung füllt Paperless mit erfundenen Dokumenten, verbindet die App, startet einen Testlauf und den ersten Lauf und nennt die Adressen der Demo. Dann zeigt Nextcloud Dateien das Archiv, von den Ordnern der Korrespondenten über einen Korrespondenten und einen Dokumenttyp bis zu einem Jahr" src="images/de/try-it.gif">
 </picture>
 
-`demo/README.md` im [Repository](https://github.com/Dennis-Otto/paperless-sync) sagt auf Englisch, was Sie darin ausprobieren können.
+`demo/README.md` im [Repository](https://github.com/Dennis-Otto/paperless-sync) sagt auf Englisch, was du darin ausprobieren kannst.
 
 ## Schnellstart
 
