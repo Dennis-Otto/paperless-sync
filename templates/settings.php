@@ -495,7 +495,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 				'paperless-sync-inbox-tags',
 				$l->t('Tags for every import'),
 				$l->t('Tags for every import'),
-				$l->t('Pick tags of Paperless, or type a name and press Enter.') . ' ' . $l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case. A run reports the names that Paperless has no tag of, or creates their tags when it may. Paperless names each document after its file.'),
+				$l->t('Pick tags of Paperless, or type a name and press Enter.') . ' ' . $l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case. A run reports the names that Paperless has no tag of, or creates their tags when it may. Paperless names each document after its file.') . ' ' . $l->t('The folders stay when their files are imported.'),
 				static fn () => $help('tags-of-the-inbox', $l->t('Tags of the inbox')),
 			); ?>
 			<!-- The owner in Paperless of the documents that the app sends there. Per-user ownership gives each its user, so the choice has no effect there, which the page says. -->
@@ -555,10 +555,11 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 				<label><input data-setting="allow_direct_delete" type="checkbox" <?php if ($config->allowDirectDelete) {
 					print_unescaped('checked');
 				} ?>> <span><?php p($l->t('Also delete copies of documents that disappeared without passing the Paperless trash')); ?></span></label>
-				<label><input data-setting="prune_empty_folders" type="checkbox" <?php if ($config->pruneEmptyFolders) {
+				<label><input data-setting="prune_empty_folders" type="checkbox" aria-describedby="paperless-sync-prune-hint" <?php if ($config->pruneEmptyFolders) {
 					print_unescaped('checked');
 				} ?>> <span><?php p($l->t('Remove empty folders after moves and deletions')); ?></span></label>
 			</div>
+			<p id="paperless-sync-prune-hint" class="settings-hint"><?php p($l->t('It removes the folders of the archive that a move or a deletion leaves empty, and the folders of the inbox that an import leaves empty, such as one that a scanner makes for each day. With "Subfolders become tags", the folders of the inbox always stay, as they name the tags.')); ?></p>
 		</section>
 
 		<section class="paperless-sync-card" aria-labelledby="paperless-sync-webhook-title">
