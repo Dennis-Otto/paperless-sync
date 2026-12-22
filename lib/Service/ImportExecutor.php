@@ -56,6 +56,8 @@ final class ImportExecutor {
 	private KnownContent $knownContent;
 	/** The user of Paperless who owns the documents of the files of this inbox, in per-user ownership, or null to leave them to the account of the app. */
 	private ?int $owner;
+	/** @var array<string, true> the SHA-256 of the content of each file that the run sent to Paperless */
+	private array $sent = [];
 	/** @var list<string> the names of the first files that the run set aside */
 	private array $setAsideNames = [];
 
@@ -170,7 +172,9 @@ final class ImportExecutor {
 	 * whose state an earlier version couldn't follow to a new path, ends as imported instead of
 	 * becoming a second document. A document that the MD5 alone found counts only once the
 	 * SHA-256 of its original is the file's; in per-user ownership only a document of the inbox's
-	 * user counts, whose owner is read before, so that any other document costs no download.
+	 * user counts, whose owner is read before, so that any other document costs no download. A
+	 * second file with the content of one that this run sent waits for the next run, which finds
+	 * the document of the first.
 	 */
 	private function upload(Upload $action): void {
 		$this->batch->take(SyncBatch::WRITE);
@@ -188,6 +192,10 @@ final class ImportExecutor {
 			$this->imported($action, $known);
 			return;
 		}
+		if (isset($this->sent[$content->sha256])) {
+			++$this->report->skipped;
+			return;
+		}
 		$tags = ['ids' => [], 'names' => [], 'missing' => []];
 		if ($this->tags->enabled()) {
 			try {
@@ -199,6 +207,7 @@ final class ImportExecutor {
 			}
 		}
 		if ($this->dryRun) {
+			$this->sent[$content->sha256] = true;
 			$this->report->upload($path, $tags['names']);
 			++$this->report->importsSubmitted;
 			return;
@@ -218,6 +227,7 @@ final class ImportExecutor {
 			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
 			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids']);
+			$this->sent[$content->sha256] = true;
 			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
 			if ($recorded && !$lost) {
 				UploadRecords::started($this->state, $this->config->targetUser, $content, $taskId);
@@ -300,6 +310,19 @@ final class ImportExecutor {
 	}
 
 	/**
+	 * Whether the file at the path got another content since the plan listed the inbox, by its
+	 * ETag. A run lists the inbox once, at its start, and then waits for Paperless with every file,
+	 * while a scanner that names every scan the same, or a client that syncs the folder, may save a
+	 * new content at the path. Paperless doesn't have that one, so a run asks right before it
+	 * deletes the file or moves it away. A file that is gone has no other content.
+	 */
+	private function changedSince(string $path, string $etag): bool {
+		$current = $this->storage->etag($this->config->targetUser, $path);
+
+		return $current !== null && $current !== $etag;
+	}
+
+	/**
 	 * Paperless has a document with the content of a file of the inbox, so the file ends as one
 	 * that it imported, without an upload: it leaves the inbox, or stays there as imported, as the
 	 * settings say. The document stays as it is: in per-user ownership knownDocument() made sure
@@ -308,6 +331,11 @@ final class ImportExecutor {
 	 */
 	private function imported(Upload $action, int $document): void {
 		$path = $action->path;
+		if ($this->changedSince($path, $action->etag)) {
+			// What Paperless has may no longer be the content of the file: the next run looks at it anew.
+			++$this->report->skipped;
+			return;
+		}
 		if (!$this->dryRun) {
 			try {
 				if ($this->config->deleteInboxAfterSuccess) {
@@ -391,7 +419,7 @@ final class ImportExecutor {
 		if ($this->owner !== null && !$this->dryRun) {
 			$this->giveOwner($action);
 		}
-		if ($action->sameContent) {
+		if ($action->sameContent && !$this->changedSince($path, $action->etag)) {
 			if (!$this->dryRun && $this->config->deleteInboxAfterSuccess) {
 				$this->storage->delete($this->config->targetUser, $path);
 				$this->state->deleteImport($this->config->targetUser, $path);
@@ -454,11 +482,14 @@ final class ImportExecutor {
 	 * nor the text ever replaces a file there, whatever the conflict policy: one that appeared at its
 	 * free name since the plan is a conflict, and the next run finds another name. A file that
 	 * changed since its upload stays where it is, without its state, so that the next run uploads
-	 * its new content, and the report names the failure of its former content.
+	 * its new content, and the report names the failure of its former content. Once the file has
+	 * moved, its import has ended, also when Nextcloud refuses the text next to it: no later run
+	 * would find the file in the inbox, so the report, the activity stream and the notification of
+	 * this one give the reason.
 	 */
 	private function failed(ImportFailed $action): void {
 		$path = $action->context->path;
-		if ($action->changed) {
+		if ($action->changed || $this->changedSince($path, (string)($action->context->pending['etag'] ?? ''))) {
 			if (!$this->dryRun) {
 				$this->state->deleteImport($this->config->targetUser, $path);
 			}
@@ -468,7 +499,7 @@ final class ImportExecutor {
 		}
 		if (!$this->dryRun) {
 			$this->storage->move($this->config->targetUser, $path, $action->destination, 'skip');
-			$this->storage->writeText($this->config->targetUser, $action->destination . '.error.txt', $action->diagnostic, 'skip');
+			$this->writeReason($action);
 			$this->state->deleteImport($this->config->targetUser, $path);
 			$this->prune($path);
 		}
@@ -480,6 +511,21 @@ final class ImportExecutor {
 				'path' => $path,
 				'error' => $action->unfinished,
 				'task' => $action->taskId,
+			]);
+		}
+	}
+
+	/** Writes the text that says why the import of a file failed next to the file in the error folder. */
+	private function writeReason(ImportFailed $action): void {
+		$path = $action->destination . '.error.txt';
+		try {
+			$this->storage->writeText($this->config->targetUser, $path, $action->diagnostic, 'skip');
+		} catch (\Throwable $exception) {
+			$this->report->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
+			$this->logger->warning('Paperless Sync could not write why the import of {file} failed into {path}: {error}', [
+				'file' => $action->destination,
+				'path' => $path,
+				'error' => SyncErrors::message($exception),
 			]);
 		}
 	}

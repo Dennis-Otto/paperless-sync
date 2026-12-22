@@ -184,6 +184,14 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		}
 	}
 
+	public function etag(string $userId, string $path): ?string {
+		try {
+			return $this->rootFolder->getUserFolder($userId)->get($this->normalize($path))->getEtag();
+		} catch (NotFoundException) {
+			return null;
+		}
+	}
+
 	public function isWritableFolder(string $userId, string $path): bool {
 		$path = $this->normalize($path);
 		$userFolder = $this->rootFolder->getUserFolder($userId);

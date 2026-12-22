@@ -4572,7 +4572,7 @@ final class SyncServiceTest extends TestCase {
 		$again = $this->service->run();
 		self::assertSame(0, $again->movedToTrash);
 		self::assertSame([$deletedPath => '%PDF-content'], $this->storage->files);
-		self::assertSame(2, $this->state->exports[123]['missing_runs']);
+		self::assertSame(1, $this->state->exports[123]['missing_runs'], 'The count ends at the required scans.');
 	}
 
 	/** The clock of Nextcloud names the day of the deleted folder, also in the last second of a day. */
@@ -4746,7 +4746,7 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame([$this->trashFolderPath() => '%PDF-content'], $this->storage->files);
 		self::assertNotContains('delete', $this->storage->methods());
 		self::assertSame('missing', $this->state->exports[123]['state']);
-		self::assertSame(2, $this->state->exports[123]['missing_runs']);
+		self::assertSame(1, $this->state->exports[123]['missing_runs'], 'The count ends at the required scans.');
 	}
 
 	public function testDryRunReportsNoDeletionOfAPurgedDocumentWhilePermanentDeletionIsOff(): void {

@@ -24,6 +24,7 @@ use OCA\PaperlessSync\Model\Plan\Unchanged;
 use OCA\PaperlessSync\Model\Plan\Upload;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\ImportPlanner;
+use OCA\PaperlessSync\Service\PaperlessClientInterface;
 use OCA\PaperlessSync\Service\PaperlessNotFoundException;
 use OCA\PaperlessSync\Service\SyncBatch;
 use OCA\PaperlessSync\Service\TargetFiles;
@@ -352,6 +353,45 @@ final class ImportPlannerTest extends TestCase {
 		self::assertSame(["failed {$name} -> Fehler/{$expected}: Broken PDF"], $this->plan());
 	}
 
+	/** @return array<string, array{string, list<string>, string}> a name of the inbox, the taken names of the error folder and the name there */
+	public static function longNames(): array {
+		// 71 Chinese characters are 213 bytes, which the .error.txt and the temporary file of its write make too long.
+		$chinese = str_repeat('发', 71);
+
+		return [
+			'the longest name that stays' => [str_repeat('a', 203) . '.pdf', [], str_repeat('a', 203) . '.pdf'],
+			'a name with one byte more loses its end, not its extension' => [str_repeat('a', 204) . '.pdf', [], str_repeat('a', 203) . '.pdf'],
+			'a name of characters with three bytes is cut between two of them' => ["{$chinese}.pdf", [], str_repeat('发', 67) . '.pdf'],
+			'the number fits as well' => ["{$chinese}.pdf", [str_repeat('发', 67) . '.pdf'], str_repeat('发', 66) . ' (2).pdf'],
+			'a cut leaves no space at the end' => [str_repeat('a', 202) . ' b.pdf', [], str_repeat('a', 202) . '.pdf'],
+			'the rest of a sentence is no extension' => ['Nr. ' . str_repeat('a', 210), [], 'Nr. ' . str_repeat('a', 203)],
+		];
+	}
+
+	/**
+	 * A failed file with a long name is cut in the error folder, so that Nextcloud can write its
+	 * .error.txt next to it, which keeps the whole name.
+	 *
+	 * @param list<string> $taken
+	 */
+	#[DataProvider('longNames')]
+	public function testAFailedFileWithALongNameLeavesRoomForItsReason(string $name, array $taken, string $expected): void {
+		$path = self::INBOX . '/' . $name;
+		$this->storage->files[$path] = '%PDF-a';
+		$this->state->imports[$path] = ['path' => $path, 'etag' => hash('sha256', '%PDF-a'), 'status' => 'pending', 'task_id' => 'task-1'];
+		$this->paperless->tasks = ['task-1' => ['status' => 'FAILURE', 'message' => 'Broken PDF']];
+		foreach ($taken as $file) {
+			$this->storage->files[TestConfig::ERRORS . '/' . $file] = 'there';
+		}
+
+		$actions = iterator_to_array($this->planner()->plan(), false);
+
+		self::assertInstanceOf(ImportFailed::class, $actions[0]);
+		self::assertSame(TestConfig::ERRORS . '/' . $expected, $actions[0]->destination);
+		self::assertLessThanOrEqual(250, strlen(".{$expected}.error.txt.paperless-0123456789abcdef.part"), 'The temporary file of the write, see NextcloudStorageService::write().');
+		self::assertSame($name !== $expected && $taken === [], str_contains($actions[0]->diagnostic, "Name in the inbox: {$name}\n") && $taken === []);
+	}
+
 	/** A look at the error folder that fails is a failure of the check: the file stays where it is, and the next run asks again. */
 	public function testAFailedLookAtTheErrorFolderFailsOnlyItsFile(): void {
 		$path = self::INBOX . '/a [P999].pdf';
@@ -534,6 +574,32 @@ final class ImportPlannerTest extends TestCase {
 		self::assertSame(['check failed a.pdf: Paperless is down', 'upload b.pdf'], $this->plan());
 	}
 
+	/**
+	 * A Paperless that hangs costs a run one timeout of the inbox, not one for each upload, in which
+	 * the lock of the run could end: the others stay pending without an error, and the next run
+	 * asks again. One that answers with an error at once fails each check on its own, so that a task
+	 * with a lasting error holds up no other.
+	 */
+	public function testAPaperlessThatHangsLeavesTheOtherTasksForTheNextRun(): void {
+		foreach (['a', 'b', 'c'] as $name) {
+			$path = self::INBOX . "/{$name}.pdf";
+			$this->storage->files[$path] = "%PDF-{$name}";
+			$this->state->imports[$path] = ['path' => $path, 'etag' => hash('sha256', "%PDF-{$name}"), 'status' => 'pending', 'task_id' => "task-{$name}", 'submitted_at' => TestClock::START];
+		}
+		$seconds = 60;
+		$paperless = $this->createStub(PaperlessClientInterface::class);
+		$paperless->method('taskStatus')->willReturnCallback(function () use (&$seconds): never {
+			$this->clock->advance($seconds);
+			throw new RuntimeException('Operation timed out');
+		});
+
+		self::assertSame(['check failed a.pdf: Operation timed out'], array_map(self::describe(...), iterator_to_array($this->planner(paperless: $paperless)->plan(), false)));
+		self::assertSame(3, $this->heartbeats, 'Each upload that the plan looks at is a sign of life of the run.');
+
+		$seconds = 1;
+		self::assertCount(3, iterator_to_array($this->planner(paperless: $paperless)->plan(), false));
+	}
+
 	/** A search for the document of an unfinished task that fails is a failure of the check, too. */
 	public function testAFailedSearchForTheDocumentOfAnUnfinishedTaskFailsOnlyItsFile(): void {
 		$this->storage->files[self::INBOX . '/a.pdf'] = '%PDF-a';
@@ -607,7 +673,6 @@ final class ImportPlannerTest extends TestCase {
 		return $lines;
 	}
 
-	/** The planner of the inbox, with the settings and the batch of a test, or those of the tests. */
 	/**
 	 * Per-user ownership, in which the inbox is that of a user other than the target user, with the
 	 * user 3 of Paperless; bob is the user 4, and the account of the app, the user 1, has no user of
@@ -619,7 +684,8 @@ final class ImportPlannerTest extends TestCase {
 		return new PerUserScope(new Owners('target', [3 => $route(3, TestStorage::USER, TestStorage::USER), 4 => $route(4, 'bob', 'bob'), 1 => $route(1, 'paperless-sync', null)]), TestStorage::USER, $held);
 	}
 
-	private function planner(?SyncConfig $config = null, ?SyncBatch $batch = null, ?PerUserScope $scope = null): ImportPlanner {
+	/** The planner of the inbox, with the settings and the batch of a test, or those of the tests. */
+	private function planner(?SyncConfig $config = null, ?SyncBatch $batch = null, ?PerUserScope $scope = null, ?PaperlessClientInterface $paperless = null): ImportPlanner {
 		$config ??= TestConfig::of([]);
 
 		return new ImportPlanner(
@@ -627,7 +693,7 @@ final class ImportPlannerTest extends TestCase {
 			$this->state,
 			$batch ?? new SyncBatch($config->batchSize),
 			new TargetFiles($this->storage, TestStorage::USER),
-			$this->paperless,
+			$paperless ?? $this->paperless,
 			$this->clock,
 			self::INBOX,
 			TestConfig::ERRORS,
