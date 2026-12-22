@@ -64,11 +64,18 @@ final class Status extends Base {
 		}
 		$config = $this->configService->get();
 		$status = $this->statusService->overview($config);
-		$shares = $this->tagShares->find($config);
+		try {
+			$shares = $this->tagShares->find($config);
+			$sharesError = '';
+		} catch (\Throwable $exception) {
+			// The shares are an extra of the status: a monitor must still learn how the last run ended.
+			$shares = [];
+			$sharesError = $exception->getMessage();
+		}
 		// A token that the credentials store can't decrypt, as after a restore with another secret.
 		$tokenUnreadable = $this->configService->tokenUnreadable();
 		if ($format !== 'plain') {
-			$this->writeJson($output, $status + ['tagShares' => $shares, 'tokenUnreadable' => $tokenUnreadable], $format);
+			$this->writeJson($output, $status + ['tagShares' => $shares, 'tagSharesError' => $sharesError, 'tokenUnreadable' => $tokenUnreadable], $format);
 		} else {
 			if ($tokenUnreadable) {
 				$this->line($output, 'The stored API token of Paperless can not be read, as after a restore or a move of Nextcloud with another secret: enter it again in the settings.');
@@ -91,6 +98,9 @@ final class Status extends Base {
 			if ($status['report'] !== []) {
 				$this->line($output, ($status['report']['dryRun'] ?? false) === true ? 'Report of the last dry-run:' : 'Report of the last run:');
 				$this->writeReport($output, $status['report']);
+			}
+			if ($sharesError !== '') {
+				$this->line($output, 'Nextcloud did not list the shares of ' . $config->targetUser . ', so a share that shows a user with tags more than their tags is not named here: ' . $sharesError);
 			}
 			$this->writeShares($output, array_filter($shares, static fn (array $share): bool => $share['known']), 'These shares of ' . $config->targetUser . ' show a user with tags every document in them; remove them under "Tags that a user may see" of the settings, or in Files:');
 			$this->writeShares($output, array_filter($shares, static fn (array $share): bool => !$share['known']), 'These shares of ' . $config->targetUser . ' may show a user with tags every document in them, as Nextcloud does not name who is in them; check who is, and remove those that reach a user with tags under "Tags that a user may see" of the settings, or in Files:');

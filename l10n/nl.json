@@ -90,7 +90,7 @@
 		"Tags changed": "Labels gewijzigd",
 		"In the trash of Paperless: the copy moves to the deleted folder.": "In de prullenbak van Paperless: de kopie gaat naar de verwijderd-map.",
 		"Gone from Paperless: the copy moves to the deleted folder.": "Niet meer in Paperless: de kopie gaat naar de verwijderd-map.",
-		"The copy is deleted for good.": "De kopie wordt definitief verwijderd.",
+		"Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.": "Niet meer in Paperless: de kopie gaat naar de prullenbak van zijn gebruiker in Nextcloud.",
 		"The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.": "De instellingen laten het document weg, met een uitgesloten label of zonder label om te spiegelen: de kopie wordt verwijderd.",
 		"This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.": "Deze gebruiker krijgt het document niet meer, omdat de eigenaar of de rechten in Paperless of de instellingen zijn gewijzigd: deze kopie wordt verwijderd.",
 		"Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.": "Ontbreekt in Paperless in {scans} van {limit} opeenvolgende scans: de kopie blijft tot dan.",
@@ -762,6 +762,10 @@
 		"A user in this table gets every document with at least one of their tags in an archive of their own, whoever owns it, which counts against their quota, and no other document; Paperless Unified Search shows them the same. A user without tags, or not in the table, sees what they see today, and the target user always gets every document.": "Een gebruiker in deze tabel krijgt elk document met minstens één van zijn labels in een eigen archief, van wie het ook is, dat meetelt voor zijn quotum, en geen ander document; Paperless Unified Search toont hem hetzelfde. Een gebruiker zonder labels, of niet in de tabel, ziet wat hij nu ziet, en de doelgebruiker krijgt altijd elk document.",
 		"These shares of the target user show, or may show, a user with tags every document in them, whatever their tags:": "Deze delingen van de doelgebruiker tonen, of kunnen tonen, een gebruiker met labels elk document erin, welke labels het ook heeft:",
 		"Remove these shares": "Deze delingen verwijderen",
+		"_Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay._::_Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay._": [
+			"%n deling verwijderen? Iedereen die via deze deling toegang heeft, verliest die, niet alleen de gebruikers met labels. De bestanden blijven.",
+			"%n delingen verwijderen? Iedereen die via deze delingen toegang heeft, verliest die, niet alleen de gebruikers met labels. De bestanden blijven."
+		],
 		"Nextcloud did not list the shares of %1$s: %2$s": "Nextcloud heeft de delingen van %1$s niet opgesomd: %2$s",
 		"Nextcloud did not remove the shares: %s": "Nextcloud heeft de delingen niet verwijderd: %s",
 		"Shares of the archive": "Delingen van het archief",

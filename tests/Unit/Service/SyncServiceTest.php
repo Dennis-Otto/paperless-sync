@@ -813,6 +813,32 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame($exports, $this->state->exports);
 	}
 
+	/**
+	 * occ stores the target user as it was typed, while the states of the copies are under the ID as
+	 * Nextcloud spells it: a run stores that ID before it reads them, so that it knows its copies.
+	 * A dry-run saves no setting, this one neither.
+	 */
+	public function testARunKnowsItsCopiesWhenOccStoredTheTargetUserInAnotherCase(): void {
+		$this->exportDocument();
+		$this->configService->save(['enabled' => true]);
+		$this->settings['target_user'] = 'PaperLess';
+		$this->service->run(true);
+		self::assertSame('PaperLess', $this->settings['target_user']);
+
+		$report = $this->service->run();
+
+		self::assertSame([0, 1], [$report->exported, $report->unchanged]);
+		self::assertSame('paperless', $this->settings['target_user']);
+
+		$this->settings['target_user'] = 'PaperLess';
+		$report = $this->service->syncDocument(123);
+
+		self::assertSame([0, 1], [$report->exported, $report->unchanged]);
+		self::assertSame('paperless', $this->settings['target_user']);
+		self::assertSame(1, $this->paperless->downloads);
+		self::assertSame(['paperless'], $this->state->exportOwners());
+	}
+
 	public function testRunRecordsWhenItStartedAndEnded(): void {
 		$this->exportDocument();
 		$this->clock->advance(300);
@@ -4596,7 +4622,7 @@ final class SyncServiceTest extends TestCase {
 		$again = $this->service->run();
 		self::assertSame(0, $again->movedToTrash);
 		self::assertSame([$deletedPath => '%PDF-content'], $this->storage->files);
-		self::assertSame(2, $this->state->exports[123]['missing_runs']);
+		self::assertSame(1, $this->state->exports[123]['missing_runs'], 'The count ends at the required scans.');
 	}
 
 	/** The clock of Nextcloud names the day of the deleted folder, also in the last second of a day. */
@@ -4770,7 +4796,7 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame([$this->trashFolderPath() => '%PDF-content'], $this->storage->files);
 		self::assertNotContains('delete', $this->storage->methods());
 		self::assertSame('missing', $this->state->exports[123]['state']);
-		self::assertSame(2, $this->state->exports[123]['missing_runs']);
+		self::assertSame(1, $this->state->exports[123]['missing_runs'], 'The count ends at the required scans.');
 	}
 
 	public function testDryRunReportsNoDeletionOfAPurgedDocumentWhilePermanentDeletionIsOff(): void {

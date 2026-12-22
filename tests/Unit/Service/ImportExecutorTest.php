@@ -59,6 +59,8 @@ final class ImportExecutorTest extends TestCase {
 	private const ERROR = TestConfig::ERRORS . '/Steuern/a.pdf';
 	private const CONTENT = '%PDF-a';
 	private const VIDEO = TestConfig::INBOX . '/Aus Videos/film.mp4';
+	/** The ETag of the file of the tests while it has CONTENT, as TestStorage gives it. */
+	private const ETAG = 'ebf8dc76c632875b2f62b2dda81d1de6f19563dbe3a20ab1a1e2589fc731ebc9';
 	/** The ID of the file of the tests in Nextcloud. */
 	private const FILE_ID = 42;
 	/** The writes of the storage, which a dry-run never calls. */
@@ -86,7 +88,7 @@ final class ImportExecutorTest extends TestCase {
 	 * @return array<string, array{ImportAction, array<string, bool|int|string>}>
 	 */
 	public static function actions(): array {
-		$context = new ImportContext(self::FILE, ['path' => self::FILE, 'status' => 'pending', 'last_error' => null]);
+		$context = self::context(['path' => self::FILE, 'status' => 'pending', 'last_error' => null]);
 
 		return [
 			'an upload' => [self::upload(), []],
@@ -96,9 +98,9 @@ final class ImportExecutorTest extends TestCase {
 			'a file set aside' => [new SetAside(self::VIDEO, 'film.mp4', 'video'), []],
 			'the state of a file that is gone' => [new ForgetImport(self::FILE), []],
 			'the state of a file that was renamed' => [new MoveImport(self::FILE, TestConfig::INBOX . '/Steuern/b.pdf'), []],
-			'an import that succeeded, whose file is deleted' => [new ImportSucceeded($context, 'etag', true, 7, true), []],
-			'an import that succeeded, whose file stays' => [new ImportSucceeded($context, 'etag', true, 7, true), ['deleteInboxAfterSuccess' => false]],
-			'an import of a file that changed since its upload' => [new ImportSucceeded($context, 'etag', false, 7, true), []],
+			'an import that succeeded, whose file is deleted' => [new ImportSucceeded($context, self::ETAG, true, 7, true), []],
+			'an import that succeeded, whose file stays' => [new ImportSucceeded($context, self::ETAG, true, 7, true), ['deleteInboxAfterSuccess' => false]],
+			'an import of a file that changed since its upload' => [new ImportSucceeded($context, self::ETAG, false, 7, true), []],
 			'an import that failed' => [new ImportFailed($context, self::ERROR, 'Broken PDF', "Paperless import failed\n"), []],
 			'an import that Paperless has not finished a day after the upload' => [new ImportFailed($context, self::ERROR, 'Not finished', "Paperless import not finished\n", 'task-1', 'Paperless has not finished it'), []],
 			'a check that failed' => [new ImportCheckFailed($context, new RuntimeException('Paperless is down')), []],
@@ -558,6 +560,42 @@ final class ImportExecutorTest extends TestCase {
 		self::assertArrayHasKey(self::FILE, $this->storage->files);
 	}
 
+	/**
+	 * Two files with one content that arrive together, such as a scan and its copy, are one
+	 * document: Paperless knows the first only once it has imported it, so the second waits for the
+	 * next run, instead of becoming a second document or a failed duplicate.
+	 */
+	#[DataProvider('kindsOfRun')]
+	public function testASecondFileWithTheContentOfAnUploadWaitsForTheNextRun(bool $dryRun): void {
+		$this->arrange($dryRun, ['batchSize' => 3]);
+		$copy = TestConfig::INBOX . '/copy.pdf';
+		$other = TestConfig::INBOX . '/other.pdf';
+		$this->storage->files += [$copy => self::CONTENT, $other => '%PDF-other'];
+
+		$this->executor->apply(self::upload());
+		$this->executor->apply(new Upload($copy, 'copy.pdf', self::ETAG, 0, '', 43));
+		$this->executor->apply(new Upload($other, 'other.pdf', hash('sha256', '%PDF-other'), 0, '', 44));
+
+		self::assertSame(['IMPORT: ' . self::FILE, "IMPORT: {$other}"], $this->report->actions);
+		self::assertSame($dryRun ? [] : ['a.pdf', 'other.pdf'], $this->paperless->uploadAttempts);
+		self::assertSame([2, 1], [$this->report->importsSubmitted, $this->report->skipped]);
+		self::assertArrayNotHasKey($copy, $this->state->imports);
+		self::assertSame(self::CONTENT, $this->storage->files[$copy]);
+	}
+
+	/** A file whose content is that of an upload that failed goes up on its own. */
+	public function testAFailedUploadLeavesTheNextFileWithItsContent(): void {
+		$this->arrange(false, ['batchSize' => 2]);
+		$copy = TestConfig::INBOX . '/copy.pdf';
+		$this->storage->files[$copy] = self::CONTENT;
+		$this->paperless->uploadFailures['a.pdf'] = new PaperlessUploadException('Unsupported file type', true, 400);
+
+		$this->executor->apply(self::upload());
+		$this->executor->apply(new Upload($copy, 'copy.pdf', self::ETAG, 0, '', 43));
+
+		self::assertSame(['a.pdf', 'copy.pdf'], $this->paperless->uploadAttempts);
+	}
+
 	/** A dry-run reports a file that Paperless has as the run does, and changes nothing. */
 	public function testADryRunReportsAFileThatPaperlessHasAlready(): void {
 		$this->arrange(true);
@@ -938,7 +976,7 @@ final class ImportExecutorTest extends TestCase {
 	}
 
 	public function testTheFileOfASucceededImportIsDeletedWithTheFoldersThatItLeavesEmpty(): void {
-		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, 7, true));
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
 
 		self::assertSame(['IMPORT SUCCESS: ' . self::FILE . ' -> P7'], $this->report->actions);
 		self::assertArrayNotHasKey(self::FILE, $this->storage->files);
@@ -946,11 +984,72 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame([[self::FILE, TestConfig::INBOX]], $this->storage->prunes);
 	}
 
+	/**
+	 * How an upload of the file ends, planned while the file had the content of its upload.
+	 *
+	 * @return array<string, array{\Closure(): ImportAction, bool}> the end, and whether the settings keep the file after its import
+	 */
+	public static function endsOfUploads(): array {
+		return [
+			'Paperless imported it' => [static fn (): ImportAction => new ImportSucceeded(self::context(), self::ETAG, true, 7, true), false],
+			'Paperless imported it, and imported files stay' => [static fn (): ImportAction => new ImportSucceeded(self::context(), self::ETAG, true, 7, true), true],
+			'Paperless could not import it' => [static fn (): ImportAction => new ImportFailed(self::context(), self::ERROR, 'Broken PDF', "Paperless import failed\n"), false],
+		];
+	}
+
+	/**
+	 * A scanner that names every scan the same, or a client that syncs the inbox, may save a new
+	 * content at the path of a file while the run asks Paperless for the ends of its uploads: the
+	 * end is that of the former content, so the new one stays in the inbox, and without a state it
+	 * goes to Paperless in the next run.
+	 *
+	 * @param \Closure(): ImportAction $end
+	 */
+	#[DataProvider('endsOfUploads')]
+	public function testAFileThatGotANewContentDuringTheRunStaysInTheInbox(\Closure $end, bool $keep): void {
+		$this->arrange(false, ['deleteInboxAfterSuccess' => !$keep]);
+		$this->storage->files[self::FILE] = 'the next scan';
+
+		$this->executor->apply($end());
+
+		self::assertSame([self::FILE => 'the next scan'], $this->storage->files);
+		self::assertSame([], $this->state->imports);
+		self::assertSame([], $this->storage->prunes);
+	}
+
+	/**
+	 * The same for a file whose content Paperless had before its upload: the content that the search
+	 * found may be gone from the path by now, so the file waits for the next run.
+	 */
+	public function testAFileThatPaperlessHasStaysWhenItGotANewContentDuringTheRun(): void {
+		foreach ([false, true] as $dryRun) {
+			$this->arrange($dryRun);
+			$this->paperless->originals[hash('sha256', 'the next scan')] = 9;
+			$this->storage->files[self::FILE] = 'the next scan';
+
+			$this->executor->apply(self::upload());
+
+			self::assertSame([self::FILE => 'the next scan'], $this->storage->files);
+			self::assertSame([[], []], [$this->paperless->uploadAttempts, $this->report->actions]);
+			self::assertSame([1, 0], [$this->report->skipped, $this->report->importsSucceeded]);
+		}
+	}
+
+	/** A file that its user deleted during the run ends as imported all the same. */
+	public function testAFileThatIsGoneByTheEndOfItsUploadIsImported(): void {
+		unset($this->storage->files[self::FILE]);
+
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
+
+		self::assertSame(['IMPORT SUCCESS: ' . self::FILE . ' -> P7'], $this->report->actions);
+		self::assertSame([], $this->state->imports);
+	}
+
 	/** In per-user ownership, the document of an upload becomes that of the user of Paperless whose inbox held the file. */
 	public function testTheDocumentOfAnUploadGetsTheOwnerOfTheInbox(): void {
 		$this->arrange(false, [], 5);
 
-		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, 7, true));
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
 
 		self::assertSame([[7, 5]], $this->paperless->ownerChanges);
 		self::assertSame(['IMPORT SUCCESS: ' . self::FILE . ' -> P7'], $this->report->actions);
@@ -963,11 +1062,11 @@ final class ImportExecutorTest extends TestCase {
 	 * @return array<string, array{ImportSucceeded}>
 	 */
 	public static function documentsOfOthers(): array {
-		$context = new ImportContext(self::FILE, []);
+		$context = self::context();
 
 		return [
-			'a document that Paperless did not name' => [new ImportSucceeded($context, 'etag', true, null, true)],
-			'a document that a search found' => [new ImportSucceeded($context, 'etag', true, 7, false)],
+			'a document that Paperless did not name' => [new ImportSucceeded($context, self::ETAG, true, null, true)],
+			'a document that a search found' => [new ImportSucceeded($context, self::ETAG, true, 7, false)],
 		];
 	}
 
@@ -975,7 +1074,7 @@ final class ImportExecutorTest extends TestCase {
 	public function testTheLostUploadOfAnUnfinishedImportGetsTheOwnerOfTheInbox(): void {
 		$this->arrange(false, [], 5);
 
-		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, 7, false, true));
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, false, true));
 
 		self::assertSame([[7, 5]], $this->paperless->ownerChanges);
 		self::assertSame([], $this->report->errorMessages);
@@ -989,7 +1088,7 @@ final class ImportExecutorTest extends TestCase {
 	public function testAnUploadThatPaperlessSplitLeavesTheOwnersToItsRecord(): void {
 		$this->arrange(false, [], 5);
 
-		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, null, true, false, true));
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, null, true, false, true));
 
 		self::assertSame([[], []], [$this->paperless->ownerChanges, $this->report->errorMessages]);
 		self::assertSame(1, $this->report->importsSucceeded);
@@ -1000,7 +1099,7 @@ final class ImportExecutorTest extends TestCase {
 	public function testAnUploadThatPaperlessSplitInSingleOwnershipReportsItsSuccess(): void {
 		$this->arrange(false);
 
-		$this->executor->apply(new ImportSucceeded(new ImportContext(self::FILE, []), 'etag', true, null, true, false, true));
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, null, true, false, true));
 
 		self::assertContains('IMPORT SUCCESS: ' . self::FILE, $this->report->actions);
 		self::assertSame(1, $this->report->importsSucceeded);
@@ -1068,13 +1167,13 @@ final class ImportExecutorTest extends TestCase {
 
 	/** The import of the document 7 of the file, whose upload was $ago seconds ago, as the plan of a run finds it. */
 	private function uploaded(int $ago): ImportSucceeded {
-		return new ImportSucceeded(new ImportContext(self::FILE, ['status' => 'pending', 'submitted_at' => $this->clock->time - $ago]), 'etag', true, 7, true);
+		return new ImportSucceeded(self::context(['status' => 'pending', 'submitted_at' => $this->clock->time - $ago]), self::ETAG, true, 7, true);
 	}
 
 	public function testTheFileOfAFailedImportMovesToTheErrorFolderWithItsReason(): void {
 		$this->logger->expects(self::never())->method('warning');
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), self::ERROR, 'Broken PDF', "Paperless import failed\n"));
+		$this->executor->apply(new ImportFailed(self::context(), self::ERROR, 'Broken PDF', "Paperless import failed\n"));
 
 		self::assertSame(['IMPORT ERROR: ' . self::FILE . ' -> ' . self::ERROR], $this->report->actions);
 		self::assertSame([self::ERROR => self::CONTENT, self::ERROR . '.error.txt' => "Paperless import failed\n"], $this->storage->files);
@@ -1089,32 +1188,43 @@ final class ImportExecutorTest extends TestCase {
 	 */
 	public function testAFailedImportNeverReplacesAFileOfTheErrorFolder(): void {
 		$second = TestConfig::ERRORS . '/Steuern/a (2).pdf';
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), self::ERROR, 'Broken PDF', "first\n"));
+		$this->executor->apply(new ImportFailed(self::context(), self::ERROR, 'Broken PDF', "first\n"));
 		$this->storage->files[self::FILE] = 'second scan';
 		$this->state->imports[self::FILE] = ['path' => self::FILE, 'status' => 'pending'];
 		$this->logger->expects(self::once())->method('warning')->with('Paperless Sync could not check the import of the inbox file {path}: {error}', self::anything());
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), self::ERROR, 'Broken PDF', "second\n"));
+		$this->executor->apply(new ImportFailed(self::context(['etag' => hash('sha256', 'second scan')]), self::ERROR, 'Broken PDF', "second\n"));
 
 		self::assertSame([self::ERROR => self::CONTENT, self::ERROR . '.error.txt' => "first\n", self::FILE => 'second scan'], $this->storage->files);
 		self::assertSame('pending', $this->state->imports[self::FILE]['status']);
 		self::assertSame('ERROR: Import task ' . self::FILE . ': conflict', $this->report->actions[1]);
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), $second, 'Broken PDF', "second\n"));
+		$this->executor->apply(new ImportFailed(self::context(['etag' => hash('sha256', 'second scan')]), $second, 'Broken PDF', "second\n"));
 
 		self::assertSame([self::ERROR => self::CONTENT, self::ERROR . '.error.txt' => "first\n", $second => 'second scan', $second . '.error.txt' => "second\n"], $this->storage->files);
 		self::assertSame([], $this->state->imports);
 	}
 
-	/** The text next to a failed file never replaces an .error.txt that appeared at its name since the plan. */
-	public function testTheReasonOfAFailedImportNeverReplacesAFileOfTheErrorFolder(): void {
+	/**
+	 * The text next to a failed file never replaces an .error.txt that appeared at its name since the
+	 * plan, and a text that Nextcloud refuses, such as for its name, doesn't hide the failure: the
+	 * file has left the inbox, so no later run would tell its user.
+	 */
+	public function testAFailedImportEndsWithoutTheTextNextToIt(): void {
 		$this->storage->files[self::ERROR . '.error.txt'] = "earlier\n";
-		$this->logger->expects(self::once())->method('warning')->with('Paperless Sync could not check the import of the inbox file {path}: {error}', self::anything());
+		$this->logger->expects(self::once())->method('warning')->with('Paperless Sync could not write why the import of {file} failed into {path}: {error}', [
+			'file' => self::ERROR,
+			'path' => self::ERROR . '.error.txt',
+			'error' => 'conflict',
+		]);
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), self::ERROR, 'Broken PDF', "second\n"));
+		$this->executor->apply(new ImportFailed(self::context(), self::ERROR, 'Broken PDF', "second\n"));
 
-		self::assertSame("earlier\n", $this->storage->files[self::ERROR . '.error.txt']);
-		self::assertSame('ERROR: Import task ' . self::FILE . ': conflict', $this->report->actions[0]);
+		self::assertSame([self::ERROR . '.error.txt' => "earlier\n", self::ERROR => self::CONTENT], $this->storage->files);
+		self::assertSame(['ERROR: Import ' . self::ERROR . '.error.txt: conflict', 'IMPORT ERROR: ' . self::FILE . ' -> ' . self::ERROR], $this->report->actions);
+		self::assertSame([['outcome' => SyncReport::IMPORT_FAILED, 'path' => self::ERROR, 'document' => null, 'reason' => 'Broken PDF']], $this->report->importResults());
+		self::assertSame(1, $this->report->importsFailed);
+		self::assertSame([], $this->state->imports);
 	}
 
 	/** The log says why a file moved to the error folder whose task Paperless still lists. */
@@ -1125,12 +1235,12 @@ final class ImportExecutorTest extends TestCase {
 			'task' => 'task-1',
 		]);
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, []), self::ERROR, 'Not finished', "Paperless import not finished\n", 'task-1', 'Paperless has not finished it'));
+		$this->executor->apply(new ImportFailed(self::context(), self::ERROR, 'Not finished', "Paperless import not finished\n", 'task-1', 'Paperless has not finished it'));
 	}
 
 	/** A dry-run says that the run uploads a lost file again, and the run schedules its upload. */
 	public function testAFileWhoseTaskPaperlessLostGoesUpAgain(): void {
-		$retry = new RetryUnfinished(new ImportContext(self::FILE, []), 'etag', 1, 'task-1', 'Paperless lost the task');
+		$retry = new RetryUnfinished(self::context(), self::ETAG, 1, 'task-1', 'Paperless lost the task');
 		$this->arrange(true);
 
 		$this->executor->apply($retry);
@@ -1155,8 +1265,8 @@ final class ImportExecutorTest extends TestCase {
 			'error' => 'The error folder is read-only',
 		]);
 
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, ['last_error' => null]), self::ERROR, 'Broken PDF', ''));
-		$this->executor->apply(new ImportFailed(new ImportContext(self::FILE, ['last_error' => 'The error folder is read-only']), self::ERROR, 'Broken PDF', ''));
+		$this->executor->apply(new ImportFailed(self::context(['last_error' => null]), self::ERROR, 'Broken PDF', ''));
+		$this->executor->apply(new ImportFailed(self::context(['last_error' => 'The error folder is read-only']), self::ERROR, 'Broken PDF', ''));
 
 		self::assertSame(array_fill(0, 2, 'ERROR: Import task ' . self::FILE . ': The error folder is read-only'), $this->report->actions);
 		self::assertSame(['path' => self::FILE, 'status' => 'pending', 'last_error' => 'The error folder is read-only'], $this->state->imports[self::FILE]);
@@ -1263,6 +1373,15 @@ final class ImportExecutorTest extends TestCase {
 		});
 	}
 
+	/**
+	 * The pending upload of the file, whose state keeps its ETag.
+	 *
+	 * @param array<string, int|string|null> $pending
+	 */
+	private static function context(array $pending = []): ImportContext {
+		return new ImportContext(self::FILE, $pending + ['etag' => self::ETAG]);
+	}
+
 	/** The upload of the file of the tests, in the folder Steuern. */
 	private static function upload(int $attempts = 0): Upload {
 		return new Upload(self::FILE, 'a.pdf', hash('sha256', self::CONTENT), $attempts, 'Steuern', self::FILE_ID);
@@ -1285,7 +1404,7 @@ final class ImportExecutorTest extends TestCase {
 
 	/**
 	 * Fresh doubles with the file of the tests and its pending upload, and the executor of a run or
-	 * a dry-run with the settings and a batch of one.
+	 * a dry-run with the settings and a batch of one, unless they name another size.
 	 *
 	 * @param array<string, bool|int|string> $settings
 	 */
@@ -1297,8 +1416,9 @@ final class ImportExecutorTest extends TestCase {
 		$this->paperless = new TestPaperlessClient();
 		$this->clock = new TestClock();
 		$this->report = new SyncReport($dryRun);
-		$this->batch = new SyncBatch(1);
-		$this->executor = new ImportExecutor(TestConfig::of($settings + ['batchSize' => 1]), $this->report, $this->state, $this->batch, $this->storage, $this->paperless, $this->logger, $this->clock, TestConfig::INBOX, $owner !== null ? self::scope($owner, $held) : null);
+		$config = TestConfig::of($settings + ['batchSize' => 1]);
+		$this->batch = new SyncBatch($config->batchSize);
+		$this->executor = new ImportExecutor($config, $this->report, $this->state, $this->batch, $this->storage, $this->paperless, $this->logger, $this->clock, TestConfig::INBOX, $owner !== null ? self::scope($owner, $held) : null);
 	}
 
 	/**

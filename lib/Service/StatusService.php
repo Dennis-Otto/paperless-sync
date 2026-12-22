@@ -230,7 +230,7 @@ final class StatusService {
 				$this->recovered();
 			} else {
 				// Some documents were not mirrored, so the mirror is not complete either.
-				$this->unsuccessful(false, $report->errors, $report->errorMessages[0] ?? '');
+				$this->unsuccessful(false, $report->errors, $report->errorRecords[0] ?? RunError::plain(''));
 			}
 		} else {
 			$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_DRY_RUN, $report->completedAt, lazy: true);
@@ -256,7 +256,7 @@ final class StatusService {
 		$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_ENDED, $now, lazy: true);
 		if ($report === null || !$report->dryRun) {
 			$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_SYNC_ENDED, $now, lazy: true);
-			$this->unsuccessful(true, $report === null ? 0 : $report->errors, $error->message());
+			$this->unsuccessful(true, $report === null ? 0 : $report->errors, $error);
 		}
 		$this->appConfig->setValueString(AppConstants::APP_ID, self::LAST_STATE, 'failed', lazy: true);
 		$this->appConfig->setValueString(AppConstants::APP_ID, self::LAST_ERROR, mb_substr($error->message(), 0, self::LINE_LENGTH), lazy: true);
@@ -324,6 +324,14 @@ final class StatusService {
 			'errors' => max(0, self::integer($values, 'errors')),
 			'error' => isset($values['error']) && is_string($values['error']) ? $values['error'] : '',
 		];
+	}
+
+	/**
+	 * The error of failures() for a reader whose language is known, such as that of a notification,
+	 * or null without one and for a row that an earlier version counted last.
+	 */
+	public function lastFailure(): ?RunError {
+		return RunError::stored($this->decode($this->appConfig->getValueString(AppConstants::APP_ID, self::FAILURES, '{}', lazy: true))['record'] ?? null);
 	}
 
 	/**
@@ -481,14 +489,15 @@ final class StatusService {
 	}
 
 	/** A run, not a dry-run, that did not succeed: one more in the row, which starts with the first. */
-	private function unsuccessful(bool $failed, int $errors, string $error): void {
+	private function unsuccessful(bool $failed, int $errors, RunError $error): void {
 		$failures = $this->failures();
 		$this->appConfig->setValueString(AppConstants::APP_ID, self::FAILURES, json_encode([
 			'runs' => $failures['runs'] + 1,
 			'since' => $failures['runs'] > 0 ? $failures['since'] : $this->timeFactory->getTime(),
 			'failed' => $failed,
 			'errors' => $errors,
-			'error' => mb_substr($error, 0, self::LINE_LENGTH),
+			'error' => mb_substr($error->message(), 0, self::LINE_LENGTH),
+			'record' => $error->shortened(self::LINE_LENGTH),
 		], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), lazy: true);
 	}
 

@@ -13,6 +13,7 @@ use OCA\PaperlessSync\AppInfo\AppConstants;
 use OCA\PaperlessSync\Model\SyncReport;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
 use OCA\PaperlessSync\Notification\Notifier;
+use OCA\PaperlessSync\Service\InvalidSettingException;
 use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
@@ -81,6 +82,17 @@ final class NotifierTest extends TestCase {
 		self::assertSame('https://cloud.example.test/settings.AdminSettings.index?section=paperless_sync', $notification->getLink());
 		self::assertSame('https://cloud.example.test/apps/paperless_sync/img/app-dark.svg', $notification->getIcon());
 		self::assertSame('Paperless Sync ist 4 Mal in Folge fehlgeschlagen', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'de')->getParsedSubject());
+	}
+
+	/** An error that the app wrote is in the language of the reader, as on the settings page; one of an earlier version is in English. */
+	public function testTheErrorOfAFailingMirrorIsInTheLanguageOfTheReader(): void {
+		$this->status->failed(new InvalidSettingException('Nextcloud user %s does not exist.', ['paperless'], 'target_user'));
+
+		self::assertSame('Den Nextcloud-Benutzer paperless gibt es nicht.', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'de')->getParsedMessage());
+		self::assertSame('Nextcloud user paperless does not exist.', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'en')->getParsedMessage());
+
+		$this->settings['status_failures'] = '{"runs":3,"since":1000,"failed":true,"errors":0,"error":"Paperless is down."}';
+		self::assertSame('Paperless is down.', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'de')->getParsedMessage());
 	}
 
 	public function testAMirrorWithErrorsSaysSo(): void {
@@ -243,11 +255,6 @@ final class NotifierTest extends TestCase {
 		$this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_IMPORT_FAILED, $parameters), 'en');
 	}
 
-	/**
-	 * The administrators hear that Nextcloud deleted the target user, with what that means and a
-	 * link to the settings, in the language of each, for as long as the settings name that user,
-	 * whatever the case of its ID.
-	 */
 	/** Files that went to Paperless without tags that it lacks: the tags, the files, and what brings the tags back (#453). */
 	public function testFilesSentWithoutTagsNameTheTagsAndTheFiles(): void {
 		$parameters = ['tags' => 'Scans, Taxes', 'files' => 'receipt.pdf, letter.pdf'];
@@ -279,6 +286,11 @@ final class NotifierTest extends TestCase {
 		$this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_SENT_WITHOUT_TAGS, $parameters), 'en');
 	}
 
+	/**
+	 * The administrators hear that Nextcloud deleted the target user, with what that means and a
+	 * link to the settings, in the language of each, for as long as the settings name that user,
+	 * whatever the case of its ID.
+	 */
 	public function testADeletedTargetUserNamesTheUserAndLinksTheSettings(): void {
 		$this->settings['target_user'] = 'Paperless';
 

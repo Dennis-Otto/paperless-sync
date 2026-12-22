@@ -111,23 +111,27 @@ final class NotificationPublisher {
 	/**
 	 * The notifications of the imports of a run that Paperless refused or that failed, for the target
 	 * user of $config, whose inbox held the files: in per-user ownership, each user of Nextcloud
-	 * hears of the files of their own inbox. A dry-run notifies nobody.
+	 * hears of the files of their own inbox. No later run tells of them again, so one that Nextcloud
+	 * refuses is logged and leaves the others. A dry-run notifies nobody.
 	 */
 	public function publishImports(SyncConfig $config, SyncReport $report): void {
 		if ($report->dryRun) {
 			return;
 		}
-		try {
-			foreach ($report->importResults() as $result) {
-				if ($result['outcome'] !== SyncReport::IMPORTED) {
-					$this->notifyImport($config, $result);
-				}
+		foreach ($report->importResults() as $result) {
+			if ($result['outcome'] === SyncReport::IMPORTED) {
+				continue;
 			}
-		} catch (\Throwable $exception) {
-			$this->logger->warning('Paperless Sync could not send its notifications: {error}', [
-				'error' => $exception->getMessage(),
-				'exception' => $exception,
-			]);
+			try {
+				$this->notifyImport($config, $result);
+			} catch (\Throwable $exception) {
+				$this->logger->warning('Paperless Sync could not tell {user} of the failed import of {path}: {error}', [
+					'user' => $config->targetUser,
+					'path' => $result['path'],
+					'error' => $exception->getMessage(),
+					'exception' => $exception,
+				]);
+			}
 		}
 	}
 

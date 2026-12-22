@@ -10,11 +10,13 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Tests\Unit\Migration;
 
 use OCA\PaperlessSync\Migration\Version000250Date20261130120000;
+use OCA\PaperlessSync\Service\SyncStateRepositoryInterface;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCA\PaperlessSync\Tests\Doubles\TestStateRepository;
 use OCP\DB\ISchemaWrapper;
 use OCP\Migration\IOutput;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * The table of the documents that wait for their owner, and the end of the records of the parts
@@ -106,6 +108,18 @@ final class Version000250Date20261130120000Test extends TestCase {
 		Version000250Date20261130120000::endTheRecordsOfParts($this->state);
 
 		self::assertSame([0, 0], Version000250Date20261130120000::endTheRecordsOfParts($this->state));
+	}
+
+	/** An update that stops at the note of a record keeps the record, so that the step finds it when it runs again. */
+	public function testARecordGoesOnlyAfterItsNote(): void {
+		$state = $this->createMock(SyncStateRepositoryInterface::class);
+		$state->method('allUploadNotes')->willReturn([]);
+		$state->method('allUploads')->willReturn([['user_id' => 'alice', 'sha256' => 'sha-1', 'task_id' => 'part-1', 'path' => 'Eingang/scan.pdf', 'created_at' => TestClock::START]]);
+		$state->expects(self::once())->method('addUploadNote')->with('alice', 'scan.pdf', TestClock::START)->willThrowException(new RuntimeException('The database is gone.'));
+		$state->expects(self::never())->method('deleteUpload');
+
+		$this->expectExceptionMessage('The database is gone.');
+		Version000250Date20261130120000::endTheRecordsOfParts($state);
 	}
 
 	/** @param array<string, int|string> $values */

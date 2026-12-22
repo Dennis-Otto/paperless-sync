@@ -23,6 +23,9 @@ use Psr\Log\LoggerInterface;
  * the settings page follows it through the status.
  */
 final class ManualSyncJob extends QueuedJob {
+	/** How long the run waits for another run to end before it tries again, in seconds. */
+	public const RETRY_DELAY = 60;
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		ITimeFactory $time,
@@ -46,9 +49,11 @@ final class ManualSyncJob extends QueuedJob {
 			$this->syncService->run(false, author: $author);
 		} catch (LockedException) {
 			// Another run holds the lock, such as a scheduled run, but also a dry-run or forgetting
-			// copies, which don't make the changes of this run: it waits for the next background
-			// jobs, again and again until it gets the lock. After a run, it finds little to change.
-			$this->jobList->add(self::class, $argument);
+			// copies, which don't make the changes of this run: it tries again, as often as it takes
+			// to get the lock. After a run, it finds little to change. It waits a minute each time:
+			// the cron run or the worker that started it would otherwise start it again at once, over
+			// and over, for as long as the other run takes.
+			$this->jobList->scheduleAfter(self::class, $this->time->getTime() + self::RETRY_DELAY, $argument);
 			$this->logger->info('Paperless synchronization by hand postponed: another run is active.');
 		} catch (\Throwable $exception) {
 			// Only the message: the synchronization has logged the failure with its trace already.
