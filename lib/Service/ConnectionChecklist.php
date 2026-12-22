@@ -11,8 +11,8 @@ namespace OCA\PaperlessSync\Service;
 
 use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\PaperlessConnection;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncConfig;
-use OCP\IL10N;
 
 /**
  * The connection checklist of settings, which the settings page shows after Test connection, a
@@ -35,7 +35,6 @@ final class ConnectionChecklist {
 		private PaperlessClientFactoryInterface $clients,
 		private NextcloudStorageInterface $storage,
 		private OwnerMapping $ownerMapping,
-		private IL10N $l10n,
 		private TagShares $tagShares,
 	) {
 	}
@@ -134,7 +133,7 @@ final class ConnectionChecklist {
 			return ConnectionCheck::failed(
 				ConnectionCheck::FOLDER,
 				'Nextcloud cannot store the files there: %s',
-				[$exception instanceof InvalidSettingException ? $exception->translated($this->l10n) : $exception->getMessage()],
+				[RunError::of($exception)],
 				'Check the target user ID, and that the base folder is a folder in which that user may create files.',
 				true,
 			);

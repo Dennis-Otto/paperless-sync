@@ -100,9 +100,10 @@ final class ProviderTest extends TestCase {
 	}
 
 	/**
-	 * Formal German and Dutch, each with a catalog of its own: Nextcloud takes the exact language of
-	 * the reader, and the e-mails of the Activity app have no browser whose language it could take
-	 * instead, so without the catalog a reader of de_DE gets English.
+	 * Formal German, Dutch and Chinese, each with a catalog of its own: Nextcloud takes the exact
+	 * language of the reader, and the e-mails of the Activity app have no browser whose language it
+	 * could take instead, so without the catalog a reader of de_DE gets English. Chinese parts its
+	 * lists with 、 and joins the last item, a file as well as a change, without a space.
 	 *
 	 * @return array<string, array{string, string, string}> the language, the entry of a run and that of an import
 	 */
@@ -117,6 +118,16 @@ final class ProviderTest extends TestCase {
 				'nl',
 				'Paperless Sync heeft 3 documenten toegevoegd of bijgewerkt, 1 document verplaatst en 2 documenten naar _Gelöscht verplaatst: Strom August [P123].pdf, Police [P124].pdf en nog 4',
 				'scan.pdf is in Paperless geïmporteerd',
+			],
+			'Simplified Chinese' => [
+				'zh_CN',
+				'Paperless Sync 添加或更新了 3 个文档、移动了 1 个文档以及将 2 个文档移到了 _Gelöscht：Strom August [P123].pdf、Police [P124].pdf以及另外 4 个',
+				'scan.pdf 已导入 Paperless',
+			],
+			'Traditional Chinese' => [
+				'zh_TW',
+				'Paperless Sync 新增或更新了 3 個文件、移動了 1 個文件以及將 2 個文件移到了 _Gelöscht：Strom August [P123].pdf、Police [P124].pdf以及另外 4 個',
+				'scan.pdf 已匯入 Paperless',
 			],
 		];
 	}

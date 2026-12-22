@@ -228,7 +228,8 @@ final class Provider implements IProvider {
 	}
 
 	/**
-	 * "a, b and c" in the language of the reader.
+	 * "a, b and c" in the language of the reader, with the comma of that language: Chinese parts the
+	 * items of a list with 、.
 	 *
 	 * @param non-empty-list<string> $items
 	 */
@@ -237,9 +238,14 @@ final class Provider implements IProvider {
 		if ($items === []) {
 			return $last;
 		}
+		$list = array_shift($items);
+		foreach ($items as $item) {
+			// TRANSLATORS: the start of a list, such as "a.pdf, b.pdf" of "a.pdf, b.pdf and c.pdf", and the item after it
+			$list = $l->t('%1$s, %2$s', [$list, $item]);
+		}
 
-		// TRANSLATORS: the last two items of a list, such as "a.pdf, b.pdf and c.pdf"
-		return $l->t('%1$s and %2$s', [implode(', ', $items), $last]);
+		// TRANSLATORS: a list and its last item, such as "a.pdf, b.pdf and c.pdf"
+		return $l->t('%1$s and %2$s', [$list, $last]);
 	}
 
 	/** @param array<array-key, mixed> $parameters */

@@ -44,6 +44,9 @@ final class CreateAccountTest extends TestCase {
 	/** What the command prints of the account, with the permissions of the saved export and inbox. */
 	private const CREATED = 'Created the user nextcloud-sync in Paperless with the permissions View for Documents, Add for Documents, View for Correspondents, View for Document Types, View for Storage Paths, View for Tags, View for Paperless Tasks, View for UI Settings.';
 
+	/** What it says of an account that exists in Paperless by the time of the failure. */
+	private const NOT_STORED = "The account is ready in Paperless, but its token is not stored: once this is fixed, run the command again with --update.\n";
+
 	private TestPaperlessClient $paperless;
 	/** @var NextcloudStorageInterface&Stub */
 	private NextcloudStorageInterface $storage;
@@ -65,7 +68,7 @@ final class CreateAccountTest extends TestCase {
 		$factory->method('get')->willReturn($english);
 		$this->createAccount = new CreateAccount(
 			$configService,
-			new ConnectionChecklist($this->paperless, $this->storage, $this->ownerMapping(), $english, new TagShares($this->createStub(IShareManager::class), $this->createStub(IGroupManager::class), $this->createStub(ITeamManager::class))),
+			new ConnectionChecklist($this->paperless, $this->storage, $this->ownerMapping(), new TagShares($this->createStub(IShareManager::class), $this->createStub(IGroupManager::class), $this->createStub(ITeamManager::class))),
 			new AccountPermissions(new PathTemplateService()),
 			new AccountSetup($this->paperless, $random),
 			$factory,
@@ -158,7 +161,7 @@ final class CreateAccountTest extends TestCase {
 	public static function missingTokens(): iterable {
 		yield 'no file' => [[], 'Name the file with the API token of a superuser of Paperless: --admin-token-file=FILE, or --admin-token-file=- for standard input.'];
 		yield 'an empty file name' => [['--admin-token-file' => ''], 'Name the file with the API token of a superuser of Paperless: --admin-token-file=FILE, or --admin-token-file=- for standard input.'];
-		yield 'a file that is missing' => [['--admin-token-file' => '/nowhere/token'], "The file /nowhere/token can't be read, or holds no token."];
+		yield 'a file that is missing' => [['--admin-token-file' => '/nowhere/token'], 'There is no file /nowhere/token, or the user that runs occ may not read it.'];
 		yield 'an empty standard input' => [['--admin-token-file' => '-'], 'Standard input holds no token.'];
 		yield 'an unknown output format' => [['--output' => 'xml'], 'The output format must be plain, json or json_pretty.'];
 	}
@@ -173,6 +176,22 @@ final class CreateAccountTest extends TestCase {
 		self::assertSame(CreateAccount::FAILED, $this->execute($options));
 
 		self::assertSame($message . "\n", $this->command->getErrorOutput());
+		self::assertSame([], $this->paperless->connects);
+	}
+
+	/** @return iterable<string, array{string, string}> the content of the file and what the command says of it */
+	public static function filesWithoutATokenAlone(): iterable {
+		yield 'an empty file' => [" \n", 'The file %s holds no token.'];
+		yield 'a file with more than the token' => ["# The token of the superuser\nsuperuser-token\n", 'The file %s holds more than the token: give the token alone.'];
+	}
+
+	#[DataProvider('filesWithoutATokenAlone')]
+	public function testAFileWithoutATokenAloneReachesNoPaperless(string $content, string $message): void {
+		file_put_contents($this->tokenFile, $content);
+
+		self::assertSame(CreateAccount::FAILED, $this->execute(['--admin-token-file' => $this->tokenFile]));
+
+		self::assertSame(sprintf($message, $this->tokenFile) . "\n", $this->command->getErrorOutput());
 		self::assertSame([], $this->paperless->connects);
 	}
 
@@ -222,7 +241,18 @@ final class CreateAccountTest extends TestCase {
 
 		self::assertSame(CreateAccount::FAILED, $this->execute(['--admin-token-file' => $this->tokenFile]));
 
-		self::assertSame("Could not validate the Paperless and Nextcloud configuration: Broken.\n", $this->command->getErrorOutput());
+		self::assertSame("Could not validate the Paperless and Nextcloud configuration: Broken.\n" . self::NOT_STORED, $this->command->getErrorOutput());
+		self::assertSame('old-token', $this->credential['token'] ?? null);
+	}
+
+	/** Settings that no longer hold keep the token out as well, although the account exists in Paperless by then. */
+	public function testSettingsThatCannotBeSavedSayWhatToDoWithTheAccount(): void {
+		$this->settings['send_group'] = 'gone';
+
+		self::assertSame(CreateAccount::FAILED, $this->execute(['--admin-token-file' => $this->tokenFile]));
+
+		self::assertSame("Could not validate the Paperless and Nextcloud configuration: Nextcloud group gone does not exist.\n" . self::NOT_STORED, $this->command->getErrorOutput());
+		self::assertArrayHasKey('nextcloud-sync', $this->paperless->accounts);
 		self::assertSame('old-token', $this->credential['token'] ?? null);
 	}
 

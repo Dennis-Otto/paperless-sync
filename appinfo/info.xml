@@ -184,7 +184,7 @@ Paperless Sync reflète les documents finalisés de Paperless-ngx dans une arbor
 
 - Guide la configuration avec Premiers pas et crée le compte de l’application dans Paperless en une seule étape, avec uniquement les permissions dont vos fonctions ont besoin
 - Délègue les paramètres à un groupe, pour la personne qui gère Paperless sans être administratrice de Nextcloud
-- S’exécute par les tâches de fond natives de Nextcloud, avec un état qui peut reprendre, et reflète un document nouveau ou modifié en quelques secondes quand un workflow de Paperless appelle son webhook, protégé par un secret
+- S’exécute par les tâches d’arrière-plan natives de Nextcloud, avec un état qui peut reprendre, et reflète un document nouveau ou modifié en quelques secondes quand un workflow de Paperless appelle son webhook, protégé par un secret
 - Rend compte dans les paramètres de ce que chaque exécution et chaque simulation a changé, les erreurs d’abord, et dans le flux d’Activité de ce que chaque exécution a changé, avec des liens vers les fichiers
 - Prévient les administrateurs quand le miroir échoue à répétition, avec des vérifications de la configuration sous Administration et une API d’état pour des outils de supervision comme Uptime Kuma ou Home Assistant
 - Propose des commandes `occ` pour les scripts et la supervision : une exécution, une simulation, l’état et les copies réécrites, avec une sortie JSON
@@ -199,7 +199,7 @@ Le jeton d’API de Paperless est stocké côté serveur dans le gestionnaire d�
 
 ### Prérequis
 
-- Nextcloud 33 à 35 avec des tâches de fond cron fiables
+- Nextcloud 33 à 35 avec des tâches d’arrière-plan cron fiables
 - Une instance Paperless-ngx joignable, version 2.16 ou plus récente, 3.x comprise, avec accès à l’API
 - Un compte Paperless pour l’application, sans droits de superutilisateur, avec uniquement les permissions nécessaires aux fonctions activées, que les paramètres peuvent créer pour vous
 

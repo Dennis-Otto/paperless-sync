@@ -200,4 +200,26 @@ final class ActivityPublisherTest extends TestCase {
 
 		self::assertSame([], $this->activities);
 	}
+
+	/**
+	 * No later run tells of the same imports, so the entry of the run that fails, such as in a
+	 * database that locks for a moment, leaves those of its imports, and one import those after it.
+	 */
+	public function testEntryThatFailsLeavesTheOthers(): void {
+		$report = new SyncReport(false);
+		$report->exported = 1;
+		$report->importResult(SyncReport::IMPORTED, self::INBOX . '/scan.pdf', 123);
+		$report->importResult(SyncReport::IMPORT_FAILED, 'Dokumente/Paperless/Fehler/broken.pdf', null, 'Damaged');
+		$report->importResult(SyncReport::IMPORT_REJECTED, self::INBOX . '/notes.bin', null, 'File type not supported');
+		$this->activityFailure = new RuntimeException('Deadlock found when trying to get lock.');
+		$this->refusedActivities = [ActivityPublisher::SUBJECT_RUN, ActivityPublisher::SUBJECT_IMPORT_FAILED];
+		$this->logger->expects(self::exactly(2))->method('warning');
+
+		$this->publisher->publish($this->config, $report);
+
+		self::assertSame(
+			[ActivityPublisher::SUBJECT_IMPORTED, ActivityPublisher::SUBJECT_IMPORT_REJECTED],
+			array_map(static fn (TestActivityEvent $event): string => $event->getSubject(), $this->activities),
+		);
+	}
 }

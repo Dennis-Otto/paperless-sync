@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Tests\Unit\Model;
 
 use OCA\PaperlessSync\Model\ConnectionCheck;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -77,6 +78,14 @@ final class ConnectionCheckTest extends TestCase {
 			'Paperless war nicht erreichbar: cURL error 7: Failed to connect to paperless.example.test port 443 for https://paperless.example.test/api/documents/. Prüfe die Paperless-Adresse und ob der Nextcloud-Server sie über sein Netzwerk, seine Firewall und seinen Proxy erreicht.',
 			$line->translatedText($this->germanL10n()),
 		);
+	}
+
+	/** An error of the app within the message speaks the language of the reader too, and one of Nextcloud stays as it came. */
+	public function testAnErrorOfTheAppInALineIsTranslatedAsWell(): void {
+		$line = static fn (RunError $error): ConnectionCheck => ConnectionCheck::failed(ConnectionCheck::FOLDER, 'Nextcloud cannot store the files there: %s', [$error], '', true);
+
+		self::assertSame('Nextcloud kann die Dateien dort nicht speichern: Den Nextcloud-Benutzer bob gibt es nicht.', $line(new RunError('Nextcloud user %s does not exist.', ['bob']))->translatedText($this->germanL10n()));
+		self::assertSame('Nextcloud kann die Dateien dort nicht speichern: The storage is offline.', $line(RunError::plain('The storage is offline.'))->translatedText($this->germanL10n()));
 	}
 
 	public function testALineWithoutAHintIsItsMessage(): void {

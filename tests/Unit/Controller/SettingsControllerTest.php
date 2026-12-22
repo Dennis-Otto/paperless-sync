@@ -732,7 +732,7 @@ final class SettingsControllerTest extends TestCase {
 		$response = $this->controller->account(self::validSettings(), 'superuser-token');
 
 		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
-		self::assertSame(self::TOKEN_REFUSED . ' Das Konto nextcloud-sync ist in Paperless bereit: Sobald das behoben ist, richte es noch einmal ein, was es aktualisiert.', self::answer($response)['message']);
+		self::assertSame(self::TOKEN_REFUSED . ' Das Konto nextcloud-sync ist in Paperless bereit: Sobald das behoben ist, richte es noch einmal ein; dabei wird es aktualisiert.', self::answer($response)['message']);
 		self::assertNull($this->credential);
 	}
 
@@ -1052,7 +1052,7 @@ final class SettingsControllerTest extends TestCase {
 			$this->createStub(IRequest::class),
 			$configService,
 			$this->clients,
-			new ConnectionChecklist($this->clients, $this->storage, $this->ownerMapping(), $this->germanL10n(), new TagShares($this->createStub(IShareManager::class), $this->createStub(IGroupManager::class), $this->createStub(ITeamManager::class))),
+			new ConnectionChecklist($this->clients, $this->storage, $this->ownerMapping(), new TagShares($this->createStub(IShareManager::class), $this->createStub(IGroupManager::class), $this->createStub(ITeamManager::class))),
 			$this->germanL10n(),
 			$sync,
 			$paths,

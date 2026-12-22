@@ -304,7 +304,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 				<button id="paperless-sync-user-tags-remove-shares" type="button" aria-describedby="paperless-sync-user-tags-shares-text"><?php p($l->t('Remove these shares')); ?></button>
 			</div>
 			<p id="paperless-sync-user-tags-shares-status" class="paperless-sync-field-hint" aria-live="polite"></p>
-			<p class="settings-hint" id="paperless-sync-token-hint"><?php p($l->t('Use a dedicated Paperless account. Grant document upload permission only when inbox import is enabled. The token is stored server-side and is never returned to the browser.')); ?> <?php p($l->t('A new Paperless URL needs the token again, and saving, testing or disconnecting may ask for your password.')); ?></p>
+			<p class="settings-hint" id="paperless-sync-token-hint"><?php p($l->t('Use a dedicated Paperless account. Grant it the permission to add documents only when the inbox or "Send to Paperless" is on. The token is stored server-side and is never returned to the browser.')); ?> <?php p($l->t('A new Paperless URL needs the token again, and saving, testing or disconnecting may ask for your password.')); ?></p>
 			<div class="paperless-sync-switches">
 				<label><input data-setting="paperless_local_network" type="checkbox" aria-describedby="paperless-sync-local-network-hint" <?php if ($config->paperlessLocalNetwork) {
 					print_unescaped('checked');

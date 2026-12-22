@@ -1016,7 +1016,7 @@
 			['errors', translate('Errors'), 'error'],
 			['exported', translate('Exported'), 'info'],
 			['moved', translate('Moved'), 'info'],
-			['movedToTrash', translate('Moved to trash'), 'warning'],
+			['movedToTrash', translate('Moved to deleted folder'), 'warning'],
 			['permanentlyDeleted', translate('Deleted'), 'warning'],
 			['removedExcluded', translate('Excluded copies removed'), 'warning'],
 			['removedReassigned', translate('Copies of another user now'), 'warning'],

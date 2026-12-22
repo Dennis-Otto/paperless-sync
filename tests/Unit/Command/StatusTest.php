@@ -104,6 +104,18 @@ final class StatusTest extends TestCase {
 		self::assertStringContainsString("  P3: Paperless timed out\n  … and 50 more\n", $output);
 	}
 
+	/** The error of another server may have line breaks, and a tag of Paperless a bell: each line of the report stays one line. */
+	public function testEachChangeAndEachErrorStaysOnItsLine(): void {
+		$report = new SyncReport(false, 1000, 1060);
+		$report->newTag("Bank\x07");
+		$report->error("P2: Client error: 404 Not Found\r\n{\"detail\":\"Not found.\"}\n");
+		$this->statusService->completed($report);
+
+		$this->execute([]);
+
+		self::assertStringContainsString("Changes:\n  NEW TAG: Bank\n  ERROR: P2: Client error: 404 Not Found {\"detail\":\"Not found.\"}\nErrors:\n  P2: Client error: 404 Not Found {\"detail\":\"Not found.\"}\n", $this->command->getDisplay());
+	}
+
 	public function testFailedRunShowsItsError(): void {
 		$this->statusService->failed(new RuntimeException('Paperless is not reachable.'));
 

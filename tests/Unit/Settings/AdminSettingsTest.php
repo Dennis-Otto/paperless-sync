@@ -180,7 +180,7 @@ final class AdminSettingsTest extends TestCase {
 
 		self::assertSame([
 			['check' => 'runs', 'severity' => 'error', 'description' => 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.'],
-			['check' => 'background-jobs', 'severity' => 'warning', 'description' => 'Nextcloud führt seine Hintergrundjobs mit AJAX aus, das sie nur startet, während jemand Nextcloud benutzt, sodass die geplanten Läufe von Paperless Sync zurückfallen oder mittendrin abbrechen. Stelle die Hintergrundjobs in den Grundeinstellungen auf Cron und richte den Cron-Job des Systems ein.'],
+			['check' => 'background-jobs', 'severity' => 'warning', 'description' => 'Nextcloud führt seine Hintergrundjobs mit AJAX aus, das sie nur startet, während jemand Nextcloud benutzt, sodass die geplanten Läufe von Paperless Sync zurückfallen oder mittendrin abbrechen. Stelle die „Hintergrundaufgaben“ in den „Grundeinstellungen“ auf Cron und richte den Cron-Job des Systems ein.'],
 		], $health);
 	}
 

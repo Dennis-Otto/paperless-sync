@@ -12,6 +12,7 @@ namespace OCA\PaperlessSync\Service;
 use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\DocumentPermissions;
 use OCA\PaperlessSync\Model\Owners;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCP\IGroupManager;
 use OCP\IUserManager;
@@ -177,7 +178,7 @@ final class OwnerMapping {
 			try {
 				$storage->test($user, $config->basePath);
 			} catch (\Throwable $exception) {
-				$checks[] = new ConnectionCheck(ConnectionCheck::FOLDER, ConnectionCheck::WARNING, 'Nextcloud cannot store the files of %1$s there: %2$s', [$user, $exception->getMessage()], 'Until it can, the documents of the user wait; check that the base folder of the user is a folder in which they may create files.');
+				$checks[] = new ConnectionCheck(ConnectionCheck::FOLDER, ConnectionCheck::WARNING, 'Nextcloud cannot store the files of %1$s there: %2$s', [$user, RunError::of($exception)], 'Until it can, the documents of the user wait; check that the base folder of the user is a folder in which they may create files.');
 			}
 		}
 
