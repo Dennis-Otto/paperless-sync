@@ -1,3 +1,0 @@
-### Features
-
-- **Imported documents without an owner:** with the new setting *Owner of imported documents*, in *4 · Nextcloud inbox*, set to *No owner*, the documents that the app sends to Paperless no longer belong to the account of the app, so that everyone in Paperless who may view documents sees them. It covers the inbox, *Send to Paperless* and the rules of Flow, and never touches a document that Paperless had already or that someone else owns. The account of the app needs the permission **Change** for Documents, which *Test connection* checks. Until you choose it, everything stays as it was. The guide also shows how a workflow of Paperless does it for some documents only.
