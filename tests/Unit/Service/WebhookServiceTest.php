@@ -199,4 +199,15 @@ final class WebhookServiceTest extends TestCase {
 
 		self::assertSame($result, WebhookService::result($report));
 	}
+
+	/** A document that the run held waits, unless the run has something else to say of it. */
+	public function testADocumentThatTheRunHeldWaits(): void {
+		$report = new SyncReport(false);
+		$report->documentHeld();
+
+		self::assertSame('waiting', WebhookService::result($report));
+
+		++$report->errors;
+		self::assertSame('failed', WebhookService::result($report));
+	}
 }

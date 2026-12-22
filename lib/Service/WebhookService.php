@@ -102,7 +102,9 @@ final class WebhookService {
 	 * a user, as the document goes to another user now, tagged for a copy whose Nextcloud tags alone
 	 * changed, unchanged for a copy that was current already,
 	 * excluded for a document that the settings leave out, such as one in the inbox of Paperless,
-	 * and missing for one that Paperless doesn't show to the account.
+	 * waiting for one that no archive gets until its owner in Paperless is clear, such as that of an
+	 * upload in per-user ownership, which a scheduled run handles, and missing for one that Paperless
+	 * doesn't show to the account.
 	 */
 	public static function result(SyncReport $report): string {
 		return match (true) {
@@ -114,6 +116,7 @@ final class WebhookService {
 			$report->tagged > 0 => 'tagged',
 			$report->unchanged > 0 => 'unchanged',
 			$report->skipped > 0 => 'excluded',
+			$report->heldDocuments() > 0 => 'waiting',
 			default => 'missing',
 		};
 	}

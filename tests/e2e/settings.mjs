@@ -1123,6 +1123,7 @@ try {
 		['tagged', 'the tags of P7 changed.'],
 		['unchanged', 'the copy of P7 was current already.'],
 		['excluded', 'the settings exclude P7, such as a document in the inbox of Paperless.'],
+		['waiting', 'P7 waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.'],
 		['missing', 'Paperless shows no active document P7. A scheduled run handles a document in the trash or deleted.'],
 		['queued', 'P7 waits for the next background jobs.'],
 		['off', 'nothing changed for P7, as scheduled synchronization or the export is off.'],

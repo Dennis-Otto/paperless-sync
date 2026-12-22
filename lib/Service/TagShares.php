@@ -268,12 +268,12 @@ final class TagShares {
 		return in_array($team, array_map(static fn (Team $of): string => $of->getId(), $this->teamManager->getTeamsForUser($user)), true);
 	}
 
-	/** The name of the Team, the conversation or the board of a share, as Nextcloud shows it, or its ID. */
+	/** The name of the Team, the conversation or the board of a share, as Nextcloud shows it, or its ID without one: Teams gives a blank as the name of a personal Team. */
 	private static function named(IShare $share, string $with): string {
 		// Its docblock says string, but a share of Nextcloud without a name answers null.
 		/** @var string|null $name */
 		$name = $share->getSharedWithDisplayName();
 
-		return $name !== null && $name !== '' ? $name : $with;
+		return $name !== null && trim($name) !== '' ? $name : $with;
 	}
 }

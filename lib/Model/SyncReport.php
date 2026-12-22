@@ -164,6 +164,8 @@ final class SyncReport implements \JsonSerializable {
 	private int $changedFileCount = 0;
 	/** @var list<array{outcome: self::IMPORT*, path: string, document: int|null, reason: string}> */
 	private array $importResults = [];
+	/** The documents that no archive gets in this run of per-user ownership, as their owner isn't clear yet. */
+	private int $heldDocuments = 0;
 
 	public function __construct(
 		public readonly bool $dryRun,
@@ -341,6 +343,15 @@ final class SyncReport implements \JsonSerializable {
 		}
 	}
 
+	/** A document that no archive gets in this run of per-user ownership, as its owner isn't clear yet: its copies stay where they are. */
+	public function documentHeld(): void {
+		++$this->heldDocuments;
+	}
+
+	public function heldDocuments(): int {
+		return $this->heldDocuments;
+	}
+
 	/**
 	 * Takes in the report of the archive of one user of Nextcloud in per-user ownership: its counts,
 	 * also those for the user, its lines of changes and its errors, each with the user, by the
@@ -426,7 +437,7 @@ final class SyncReport implements \JsonSerializable {
 	/** @return array<string, bool|int|list<string>|list<RunError>|list<ReportEntry>|array<string, array<string, int>>> */
 	public function jsonSerialize(): array {
 		$data = get_object_vars($this);
-		unset($data['priorities'], $data['notices'], $data['changedFiles'], $data['changedFileCount'], $data['importResults']);
+		unset($data['priorities'], $data['notices'], $data['changedFiles'], $data['changedFileCount'], $data['importResults'], $data['heldDocuments']);
 		// Only per-user ownership has counts for each user.
 		if ($this->users === []) {
 			unset($data['users']);

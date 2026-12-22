@@ -545,6 +545,7 @@
 		"Last call, {time}: the copy of P{document} was current already.": "Última llamada, {time}: la copia de P{document} ya estaba al día.",
 		"Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.": "Última llamada, {time}: los ajustes excluyen P{document}, como un documento en la bandeja de entrada de Paperless.",
 		"Last call, {time}: the tags of P{document} changed.": "Última llamada, {time}: las etiquetas de P{document} cambiaron.",
+		"Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.": "Última llamada, {time}: P{document} espera hasta que esté claro su propietario en Paperless, como el de una subida. Entonces lo trata una ejecución programada.",
 		"Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.": "Última llamada, {time}: Paperless no muestra ningún documento activo P{document}. Una ejecución programada trata un documento en la papelera o eliminado.",
 		"Last call, {time}: P{document} waits for the next background jobs.": "Última llamada, {time}: P{document} espera a las próximas tareas en segundo plano.",
 		"Last call, {time}: nothing changed for P{document}, as scheduled synchronization or the export is off.": "Última llamada, {time}: nada cambió para P{document}, porque la sincronización programada o la exportación está desactivada.",

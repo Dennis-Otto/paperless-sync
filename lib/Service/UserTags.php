@@ -58,7 +58,8 @@ final class UserTags {
 	 */
 	public static function parse(string $value, bool $strict = true): array {
 		$lines = [];
-		foreach (preg_split('/\R/u', $value) ?: [] as $index => $text) {
+		// Bytes that are not UTF-8 would leave no line at all, and so lift the limit of every user.
+		foreach (preg_split('/\R/u', mb_scrub($value, 'UTF-8')) ?: [] as $index => $text) {
 			$text = trim($text);
 			if ($text === '') {
 				continue;

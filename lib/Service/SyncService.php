@@ -73,9 +73,8 @@ final class SyncService {
 		if ($batchSize !== null && $batchSize < 1) {
 			throw new InvalidArgumentException('The batch size must be at least 1.');
 		}
-		$this->lock();
+		$this->start($dryRun);
 		$report = new SyncReport($dryRun, $this->now(), unsavedSettings: $settings !== null);
-		$this->status->started($dryRun);
 		$config = null;
 		$separate = false;
 		try {
@@ -275,6 +274,22 @@ final class SyncService {
 	}
 
 	/**
+	 * Takes the lock for a run, which the status then follows. A status that can't be saved, as when
+	 * the database fails, frees the lock again, which a worker that keeps running would hold on to.
+	 *
+	 * @throws LockedException while another run is active
+	 */
+	private function start(bool $dryRun): void {
+		$this->lock();
+		try {
+			$this->status->started($dryRun);
+		} catch (\Throwable $exception) {
+			$this->lockingProvider->releaseLock(AppConstants::LOCK_PATH, ILockingProvider::LOCK_EXCLUSIVE);
+			throw $exception;
+		}
+	}
+
+	/**
 	 * The export of a run, from the Paperless of the run: the active documents, then the trash, then
 	 * the documents that Paperless no longer lists. With $document, the run of that document alone
 	 * takes its way through the export, and only that.
@@ -363,6 +378,9 @@ final class SyncService {
 		$states = new ExportStates($this->state, $config->targetUser);
 		$batch = new SyncBatch($config->batchSize);
 		$sidecars = $read['sidecars'] !== null ? ($read['sidecars'])($config, $report, $archiveRoot) : null;
+		// The run of one document gives no sign of life, which would make an interrupted run look active.
+		$heartbeat = $single ? static function (): void {
+		} : $this->status->heartbeat(...);
 		$planner = new ExportPlanner(
 			$config,
 			$states,
@@ -375,11 +393,9 @@ final class SyncService {
 			$this->timeZones,
 			$this->timeFactory,
 			$archiveRoot,
-			// The run of one document gives no sign of life, which would make an interrupted run look active.
-			$single ? static function (): void {
-			} : $this->status->heartbeat(...),
+			$heartbeat,
 		);
-		$archiveTags = $config->nextcloudTags ? $this->systemTags->forRun($config, $report, $read['tagNames']) : null;
+		$archiveTags = $config->nextcloudTags ? $this->systemTags->forRun($config, $report, $read['tagNames'], $heartbeat) : null;
 		$executor = new ExportExecutor($config, $report, $states, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $archiveRoot, $sidecars, $archiveTags);
 		foreach ($planner->plan($documents, $read['trash'], $read['complete'], $others) as $action) {
 			$executor->apply($action);
@@ -470,7 +486,7 @@ final class SyncService {
 			// The scheduled runs settle the records of the uploads before they route the documents,
 			// so that a document that an upload created reaches its user in the same run; the run of
 			// one document leaves that to them.
-			$settlement = $config->perUser() && $document === null ? new UploadSettlement($paperless, $this->state, $owners, $this->logger, $this->now(), $report->dryRun) : null;
+			$settlement = $config->perUser() && $document === null ? new UploadSettlement($paperless, $this->state, $owners, $this->logger, $this->timeFactory, $this->status->heartbeat(...), $report->dryRun) : null;
 			// The documents of the account that a user's upload may have made wait for their owner, in
 			// every run of per-user ownership.
 			$waitingDocuments = $config->perUser() ? new WaitingDocuments($this->state, $owners, $this->now()) : null;
@@ -562,7 +578,9 @@ final class SyncService {
 				is_numeric($document['owner'] ?? null) && (int)$document['owner'] === $held => ['users' => [], 'known' => false],
 				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $config->targetUser, $document, $read['tagNames']),
 			};
-			if ($route['users'] !== [] && !$route['known']) {
+			if ($route['users'] === []) {
+				$report->documentHeld();
+			} elseif (!$route['known']) {
 				++$unknown;
 			}
 			if ($documentId > 0) {
@@ -936,6 +954,9 @@ final class SyncService {
 	 * a dry-run. In per-user ownership, $scope names the user of Nextcloud whose inbox it is, whose
 	 * user of Paperless gets the documents of its uploads, and for whom alone a document that
 	 * Paperless has with the content of a file counts.
+	 *
+	 * An inbox that Nextcloud can't read, such as one with an external storage in it that is off, is
+	 * an error of the run, which goes on with the other inboxes and the archives.
 	 */
 	private function syncInbox(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, ?PerUserScope $scope = null): void {
 		$inboxRoot = Paths::join($config->basePath, $config->inboxFolder);
@@ -953,8 +974,18 @@ final class SyncService {
 			$scope,
 		);
 		$executor = new ImportExecutor($config, $report, $this->state, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $inboxRoot, $scope);
-		foreach ($planner->plan() as $action) {
-			$executor->apply($action);
+		try {
+			foreach ($planner->plan() as $action) {
+				$executor->apply($action);
+			}
+		} catch (\Throwable $exception) {
+			$report->error(new RunError('Import %1$s: %2$s', [$inboxRoot, RunError::of($exception)]), null, $inboxRoot);
+			$this->logger->warning('Paperless Sync could not go through the inbox {path} of {user}, so its files wait for the next run: {error}', [
+				'path' => $inboxRoot,
+				'user' => $config->targetUser,
+				'error' => SyncErrors::message($exception),
+				'exception' => $exception,
+			]);
 		}
 		$executor->finish();
 	}

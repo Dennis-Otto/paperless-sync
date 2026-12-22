@@ -546,6 +546,7 @@ OC.L10N.register(
 		"Last call, {time}: the copy of P{document} was current already.": "Dernier appel, {time} : la copie de P{document} était déjà à jour.",
 		"Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.": "Dernier appel, {time} : les paramètres excluent P{document}, comme un document dans la boîte de réception de Paperless.",
 		"Last call, {time}: the tags of P{document} changed.": "Dernier appel, {time} : les étiquettes de P{document} ont changé.",
+		"Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.": "Dernier appel, {time} : P{document} attend que son propriétaire dans Paperless soit connu, comme celui d’un envoi. Une exécution planifiée le traite ensuite.",
 		"Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.": "Dernier appel, {time} : Paperless ne montre aucun document actif P{document}. Une exécution planifiée traite un document dans la corbeille ou supprimé.",
 		"Last call, {time}: P{document} waits for the next background jobs.": "Dernier appel, {time} : P{document} attend les prochaines tâches de fond.",
 		"Last call, {time}: nothing changed for P{document}, as scheduled synchronization or the export is off.": "Dernier appel, {time} : rien n’a changé pour P{document}, car la synchronisation planifiée ou l’export est désactivé.",

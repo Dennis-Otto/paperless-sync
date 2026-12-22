@@ -1703,6 +1703,8 @@
 				return translate('Last call, {time}: the copy of P{document} was current already.', parameters)
 			case 'excluded':
 				return translate('Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.', parameters)
+			case 'waiting':
+				return translate('Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.', parameters)
 			case 'missing':
 				return translate('Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.', parameters)
 			case 'queued':

@@ -104,6 +104,7 @@
           - tests/Unit/Service/InboxFileTypesTest.php
           - tests/Unit/Service/InboxTagsTest.php
           - tests/Unit/Service/UploadRecordsTest.php
+          - tests/Unit/Service/UploadSettlementTest.php
           - tests/Unit/Service/UploadNotesTest.php
           - tests/Unit/Service/ImportPlannerTest.php
           - tests/Unit/Service/ImportExecutorTest.php

@@ -336,6 +336,16 @@ bob = Taxes');
 		self::assertFalse($tags->allows('Katja', ['tags' => [99]], [(string)self::TAG_KATJA => 'Katja']));
 	}
 
+	/** Bytes that are not UTF-8, as only occ can store them, keep every line, as no line would lift the limit of every user. */
+	public function testBytesThatAreNotUtf8KeepTheLines(): void {
+		$this->settings['user_tags'] = "Katja = Katja\nalice = Taxes, caf\xE9";
+
+		$tags = UserTags::of($this->configService->get());
+
+		self::assertSame(['Katja', 'alice'], $tags->users());
+		self::assertFalse($tags->allows('Katja', $this->document(1, [self::TAG_TAXES]), [(string)self::TAG_TAXES => 'Taxes']));
+	}
+
 	/** A dry-run of other lines than the saved ones would read other archives, so it needs a save first; the same lines in another case do not. */
 	public function testADryRunNeedsTheLinesSaved(): void {
 		try {
