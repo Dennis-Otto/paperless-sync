@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.11.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.16...v1.11.0) (2026-12-22)
+
+
+### Features
+
+* **inbox:** imported documents can go without an owner in Paperless ([#716](https://github.com/Dennis-Otto/paperless-sync/issues/716)) ([13e8f67](https://github.com/Dennis-Otto/paperless-sync/commit/13e8f67085af107d0b80cee361187c88f332c9d9))
+
+
+### Bug fixes
+
+* a tag that is renamed in Paperless goes on doing what it did ([#714](https://github.com/Dennis-Otto/paperless-sync/issues/714)) ([a812506](https://github.com/Dennis-Otto/paperless-sync/commit/a812506231ddf2a073a280da1ac9de2bdf64f502))
+* an inbox or an upload that fails no longer stops or misleads the runs ([#707](https://github.com/Dennis-Otto/paperless-sync/issues/707)) ([cdcbbe9](https://github.com/Dennis-Otto/paperless-sync/commit/cdcbbe9b4aa17e83aa1b134b6433bc22304fd92f))
+* **inbox:** send the files that need no tag while Paperless lists no tags ([#712](https://github.com/Dennis-Otto/paperless-sync/issues/712)) ([dfb2a1b](https://github.com/Dennis-Otto/paperless-sync/commit/dfb2a1b1b87458689682d69e1e0b07ce510bd97b))
+* **setup:** the overview shows an error as it is written ([#708](https://github.com/Dennis-Otto/paperless-sync/issues/708)) ([1527813](https://github.com/Dennis-Otto/paperless-sync/commit/1527813315a3cb8e002da5f92f53aaafd4b8225f))
+* **storage:** keep copies whose path changes its case, and send only whole files to Paperless ([#709](https://github.com/Dennis-Otto/paperless-sync/issues/709)) ([466ca33](https://github.com/Dennis-Otto/paperless-sync/commit/466ca3357b5eda9db2bb7d8b1136c553f5287044))
+
 ## [1.10.16](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.15...v1.10.16) (2026-12-22)
 
 ### Bug fixes
