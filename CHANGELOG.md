@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.16](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.15...v1.10.16) (2026-12-22)
+
+
+### Bug fixes
+
+* **inbox:** keep a file that gets a new content while a run works ([#704](https://github.com/Dennis-Otto/paperless-sync/issues/704)) ([d177de8](https://github.com/Dennis-Otto/paperless-sync/commit/d177de822266d7972f51edcd8938932fe40ea7f7))
+* keep the states of the copies with the target user, whatever the case of the ID ([#705](https://github.com/Dennis-Otto/paperless-sync/issues/705)) ([2fc2ef5](https://github.com/Dennis-Otto/paperless-sync/commit/2fc2ef5ca4c2989d82aece3c3c9c29b68a1d578d))
+* **settings:** keep the rows of the tags while a save runs, and show names as they are ([#706](https://github.com/Dennis-Otto/paperless-sync/issues/706)) ([4176339](https://github.com/Dennis-Otto/paperless-sync/commit/4176339d6df855902b02131d33b327d6cc37c9d9))
+
 ## [1.10.15](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.14...v1.10.15) (2026-12-21)
 
 ### Bug fixes
