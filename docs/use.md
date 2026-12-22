@@ -68,7 +68,7 @@ Every file that you put into `Documents/Paperless/Inbox`, or, as a rule, into a 
 - **When Paperless splits your file by its barcodes,** nobody gets the parts at first. Someone in Paperless has to give each part its owner, and the next run then brings it into your archive. Tell your administrator, whose report of the run names these documents; the guide has [the steps](guide.md#documents-that-wait-for-their-owner).
 - **The owner of the inbox hears of both,** with a notification that gives the reason: you, when the inbox is your own, or else the owner of the archive.
 - **A video, a program or an archive stays where it is:** `mp4`, `exe`, `zip` and the like never go to Paperless, which can't use them as documents, and the report of each run names them as *Set aside* until you move or delete them. How many files you put in the inbox doesn't matter: a large batch of scans goes through as one page does.
-- **A folder below the inbox can name tags:** with *Subfolders become tags*, a file in `Inbox/Taxes/2026` gets the tags *Taxes* and *2026* in Paperless. Your administrator says whether that is on.
+- **A folder below the inbox can name tags:** with *Subfolders become tags*, a file in `Inbox/Taxes/2026` gets the tags *Taxes* and *2026* in Paperless. Such a folder stays once its files are imported, so you can prepare one for each tag. Your administrator says whether that is on.
 
 Two scans in the inbox: Paperless imports the first, and the second, which it couldn't import, waits in `Failed imports` next to its reason:
 
