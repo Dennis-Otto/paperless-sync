@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
+- Amended by [0018](0018-runs-by-hand-in-background-jobs.md): a run by hand is a background job, so the *Files* app shows its files as those of a scheduled run, as changes of a *remote account*
 
 ## Context
 

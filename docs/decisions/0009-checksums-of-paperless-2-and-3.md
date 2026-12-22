@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Amended by [0012](0012-ask-for-version-9-of-the-paperless-api.md): the app needs Paperless-ngx 2.16 instead of 2.10
 - Amended by [0564](0564-a-document-found-by-the-md5-alone-is-confirmed-by-its-original.md): before an upload, a document that the MD5 alone found counts as the file's only with the SHA-256 of its original
 
 ## Context

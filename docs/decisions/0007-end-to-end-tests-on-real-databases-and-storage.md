@@ -15,9 +15,9 @@ On S3 primary storage, Nextcloud reads every file as a stream of no known size. 
 1. Keep SQLite and the disk, and test the other databases and storage only with unit tests and doubles: fast, but the doubles show only what their author knew, as with #73.
 2. Run every supported version on every database and storage: three versions times four combinations, twelve installations in one job, or more jobs and more waiting for runners.
 3. Run every supported version on SQLite with local storage, and the newest version besides on PostgreSQL, and on MariaDB with an S3 object store; in a pull request, those two only when the change can behave differently there.
-   - a. All five installations in the one job of the required check: in the CI, that job took 5 min 19 s and 5 min 31 s instead of about 3 min 15 s, as five installations share the four cores of a runner.
-   - b. The two variants in a second job, on a runner of its own, which is a required check as well: neither job waits for the other, the variants finish before the versions, and a failure of a variant blocks the merge like that of a version.
-   - c. The second job of 3b, but no required check: a failure of a variant shows in the pull request without blocking it. The pull requests of the project merge on their own once their required checks pass, though, and nothing else reports a red job, so a change that breaks the uploads from S3, as #73 did, would merge unseen.
+    - a. All five installations in the one job of the required check: in the CI, that job took 5 min 19 s and 5 min 31 s instead of about 3 min 15 s, as five installations share the four cores of a runner.
+    - b. The two variants in a second job, on a runner of its own, which is a required check as well: neither job waits for the other, the variants finish before the versions, and a failure of a variant blocks the merge like that of a version.
+    - c. The second job of 3b, but no required check: a failure of a variant shows in the pull request without blocking it. The pull requests of the project merge on their own once their required checks pass, though, and nothing else reports a red job, so a change that breaks the uploads from S3, as #73 did, would merge unseen.
 
 ## Decision
 

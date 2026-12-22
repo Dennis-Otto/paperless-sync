@@ -20,9 +20,9 @@ The split of decision 0029 counted a variant as half a version and an upgrade as
 2. Fewer checks in a pull request, such as the browser checks on one version only: quicker, but the check would no longer run what `main` runs, and a version would break unnoticed until the merge.
 3. `npm ci` once per job: half a second per run, so no real gain.
 4. Stop paying for what isn't a test:
-   - a. Health checks that check often only while a service starts, and seldom after that.
-   - b. Traces without the snapshots of the page, as without them the trace still has each action with a picture of the page, its requests and what the page logged, and the failure has its screenshots.
-   - c. As b, but only in the first attempt of a job: the flaky-test bot starts a second attempt of each failed job, which then keeps the snapshots, for a failure that stays.
+    - a. Health checks that check often only while a service starts, and seldom after that.
+    - b. Traces without the snapshots of the page, as without them the trace still has each action with a picture of the page, its requests and what the page logged, and the failure has its screenshots.
+    - c. As b, but only in the first attempt of a job: the flaky-test bot starts a second attempt of each failed job, which then keeps the snapshots, for a failure that stays.
 5. A split by what a run costs: a version with its browser checks counts as five, a variant as three and an upgrade as two.
 6. No more runs at once than the runner has processors, which keeps five stacks from slowing each other down on four, with the lightest run last.
 7. The folder `data` of Nextcloud in memory in the CI, as the databases of the variants have been. SQLite waits for the disk at each commit, and a tmpfs of Compose is empty after each restart of the container, which the suite makes, so it is a folder in `/dev/shm` of the runner.

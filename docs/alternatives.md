@@ -47,7 +47,14 @@ Paperless-ngx keeps your documents, and Nextcloud is where you work with your fi
 
 ### Paperless Sync
 
-Choose it when you want the finished documents of Paperless as a tidy archive in Nextcloud, by correspondent, type and year or any path from their metadata, that keeps itself current, and when files from Nextcloud should go to Paperless too. It runs inside Nextcloud: no container, no access to the media folder of Paperless, no Nextcloud password, and Paperless may run on another server. Every copy stays the same file in Nextcloud, with its shares, comments and versions, when its document gets a new title or a new content. A deletion in Paperless never takes a copy with it at once: the copy moves to a folder of its own and is deleted only when you allow it and complete scans of Paperless confirm it. A dry run shows every change before it happens. With the [webhook](guide.md#changes-within-seconds) of a Paperless workflow, a new or changed document arrives within seconds. The [guide](guide.md) has the details.
+Choose it when you want the finished documents of Paperless as a tidy archive in Nextcloud, by correspondent, type and year or any path from their metadata, that keeps itself current, and when files from Nextcloud should go to Paperless too.
+
+- **It runs inside Nextcloud:** no container, no access to the media folder of Paperless, no Nextcloud password, and Paperless may run on another server.
+- **Every copy stays the same file,** with its shares, comments and versions, when its document gets a new title or a new content.
+- **A deletion in Paperless never takes a copy with it at once:** the copy moves to a folder of its own and is deleted only when you allow it and complete scans of Paperless confirm it.
+- **A dry run shows every change before it happens.** With the [webhook](guide.md#changes-within-seconds) of a Paperless workflow, a new or changed document arrives within seconds.
+
+The [guide](guide.md) has the details.
 
 It is not the right choice when:
 
@@ -76,7 +83,12 @@ Choose it when you want to write and look after the script yourself.
 
 ### An external-storage mount of the media folder
 
-Nextcloud's app External storage support mounts the media folder of Paperless, `documents/archive` or `documents/originals`, as a folder for users and groups: a local folder when both run on one server, or a share over SMB or SFTP. There is no copy, because Nextcloud shows the files of Paperless itself. That is also the catch. Paperless warns that a file moved or renamed by hand in its media folder is reported missing, so mount it read-only. And Nextcloud learns of what Paperless changes only when it scans the folder: when someone opens it, or with `occ files_external:scan` from a cron job. Until then, the desktop clients miss a change deep in the tree, and a file that Paperless renames, for a new title, comes back as a new file, without the shares, tags and comments of the old one. The folders are those of `PAPERLESS_FILENAME_FORMAT`; without it, the files are named by their number, such as `0000123.pdf`.
+Nextcloud's app External storage support mounts the media folder of Paperless, `documents/archive` or `documents/originals`, as a folder for users and groups: a local folder when both run on one server, or a share over SMB or SFTP. There is no copy, because Nextcloud shows the files of Paperless itself. That is also the catch:
+
+- **Mount it read-only.** Paperless warns that a file moved or renamed by hand in its media folder is reported missing.
+- **Nextcloud learns of a change only when it scans the folder:** when someone opens it, or with `occ files_external:scan` from a cron job. Until then, the desktop clients miss a change deep in the tree.
+- **A renamed file is a new file for Nextcloud,** without the shares, tags and comments of the old one, such as after a new title in Paperless.
+- **The folders are those of `PAPERLESS_FILENAME_FORMAT`;** without it, the files are named by their number, such as `0000123.pdf`.
 
 Choose it when both run on one server, a read-only view is enough, and a second copy would take too much disk space.
 

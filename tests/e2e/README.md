@@ -95,7 +95,7 @@ The scenarios share one installation of Nextcloud and build on each other, so a 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/diagrams/what-a-selection-of-scenarios-runs.dark.svg">
-  <img src="../../docs/images/diagrams/what-a-selection-of-scenarios-runs.svg" alt="What a selection of scenarios runs: E2E_ONLY=files sets up Nextcloud and the app, as every run does. It then runs the scenario files with what it needs, connection, dry-run and export, in the order of the list, and the check in the browser of the same name, files.mjs. The other 30 scenarios and the other checks in the browser stay out.">
+  <img src="../../docs/images/diagrams/what-a-selection-of-scenarios-runs.svg" alt="What a selection of scenarios runs: E2E_ONLY=files sets up Nextcloud and the app, as every run does. It then runs the scenario files with what it needs, connection, in the order of the list, and the check in the browser of the same name, files.mjs. The other scenarios and the other checks in the browser stay out.">
 </picture>
 
 `run-all.sh` passes a selection on to every version. It then leaves out the variants, unless `E2E_VARIANTS` names them, and it stops when `E2E_VARIANTS` names an upgrade, which runs none of the scenarios. A selection that leaves nothing to run, such as `E2E_ONLY=browser E2E_ACCESSIBILITY=0`, stops as well. A failed scenario names the command that repeats it, with the version, database and storage that it failed on.

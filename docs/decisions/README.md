@@ -2,7 +2,7 @@
 
 The decisions that shape this project, each with its reasons, so that a later change can see why things are as they are. A decision that changes an earlier one gets a new record, and the earlier one says which record replaces it.
 
-Copy [the template](0000-template.md) to the next free number and describe the decision in the pull request that makes it.
+Copy [the template](0000-template.md) to a file named after the number of your pull request, or of the issue that the pull request fixes, such as `0622-the-parts-of-a-split-upload-wait-for-their-owner.md`, and describe the decision in that pull request. GitHub counts issues and pull requests together, so no other pull request takes the number. Leave the table below alone: the release writes the row of each new record. [CONTRIBUTING.md](https://github.com/Dennis-Otto/paperless-sync/blob/main/CONTRIBUTING.md#records-of-decisions) has the rest.
 
 | Record | Decision | Status |
 | --- | --- | --- |
