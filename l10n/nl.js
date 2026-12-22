@@ -143,6 +143,7 @@ OC.L10N.register(
 		"Last call, {time}: the tags of P{document} changed.": "Laatste aanroep, {time}: de labels van P{document} zijn gewijzigd.",
 		"Last call, {time}: the copy of P{document} was current already.": "Laatste aanroep, {time}: de kopie van P{document} was al actueel.",
 		"Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.": "Laatste aanroep, {time}: de instellingen sluiten P{document} uit, zoals een document in de inbox van Paperless.",
+		"Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.": "Laatste aanroep, {time}: P{document} wacht tot de eigenaar in Paperless duidelijk is, zoals die van een upload. Daarna verwerkt een geplande run het.",
 		"Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.": "Laatste aanroep, {time}: Paperless toont geen actief document P{document}. Een geplande run verwerkt een document in de prullenbak of een verwijderd document.",
 		"Last call, {time}: P{document} waits for the next background jobs.": "Laatste aanroep, {time}: P{document} wacht op de volgende achtergrondtaken.",
 		"Last call, {time}: nothing changed for P{document}, as scheduled synchronization or the export is off.": "Laatste aanroep, {time}: er is niets veranderd voor P{document}, omdat geplande synchronisatie of de export uit staat.",

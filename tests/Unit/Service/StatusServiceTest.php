@@ -730,6 +730,33 @@ final class StatusServiceTest extends TestCase {
 	}
 
 	/**
+	 * A run that takes longer than three intervals, such as the import of a large archive in one go,
+	 * is no mirror that has stopped: it counts by its start, while it gives signs of life. One that
+	 * began too late, a dry-run and a run that PHP stopped don't.
+	 */
+	public function testALongRunIsNotStaleWhileItWorks(): void {
+		$config = $this->config(true);
+		$this->service->completed(new SyncReport(false, TestClock::START - 60, TestClock::START));
+		$this->clock->advance(900);
+		$this->service->started(false);
+		$this->clock->advance(6 * 3600);
+		$this->service->heartbeat();
+
+		self::assertSame('ok', $this->service->health($config));
+
+		$this->clock->advance(StatusService::HEARTBEAT_GRACE + 1);
+		self::assertSame('stale', $this->service->health($config), 'A run without a sign of life has stopped.');
+
+		$this->service->started(false);
+		self::assertSame('stale', $this->service->health($config), 'A run that began too late is no success yet.');
+
+		$this->settings['status_last_success'] = $this->clock->time - StatusService::STALE_MINIMUM;
+		$this->service->started(true);
+		$this->clock->advance(1);
+		self::assertSame('stale', $this->service->health($config), 'A dry-run changes nothing in the mirror.');
+	}
+
+	/**
 	 * Settings that no run can use, without the URL of Paperless, its token or the target user, are
 	 * not set up, whatever the runs before them did: those of a new installation, and those after
 	 * Disconnect, which deletes the token.

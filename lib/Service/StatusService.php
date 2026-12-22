@@ -372,7 +372,9 @@ final class StatusService {
 	 *   hand while scheduled runs are off: the mirror is incomplete until a run succeeds.
 	 * - off: scheduled runs are off.
 	 * - waiting: no run has succeeded yet.
-	 * - stale: the last successful run is older than staleAfter(), so runs have stopped.
+	 * - stale: the last successful run is older than staleAfter(), so runs have stopped. A run that
+	 *   is still active counts by its start: one that imports a large archive in one go may take
+	 *   hours, and the mirror works meanwhile.
 	 * - ok: the last run succeeded in time.
 	 *
 	 * @return Health
@@ -393,7 +395,11 @@ final class StatusService {
 			return 'waiting';
 		}
 
-		return $this->timeFactory->getTime() - $lastSuccess > self::staleAfter($config) ? 'stale' : 'ok';
+		$until = $this->alive() && $this->appConfig->getValueString(AppConstants::APP_ID, self::LAST_STATE, 'never-run', lazy: true) === 'running'
+			? $this->appConfig->getValueInt(AppConstants::APP_ID, self::LAST_STARTED, 0, lazy: true)
+			: $this->timeFactory->getTime();
+
+		return $until - $lastSuccess > self::staleAfter($config) ? 'stale' : 'ok';
 	}
 
 	/**

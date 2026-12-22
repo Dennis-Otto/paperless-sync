@@ -26,6 +26,7 @@ use OCA\PaperlessSync\Service\SyncService;
 use OCA\PaperlessSync\Service\UploadNotes;
 use OCA\PaperlessSync\Service\UploadSettlement;
 use OCA\PaperlessSync\Service\UserTimeZones;
+use OCA\PaperlessSync\Service\WebhookService;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\RecordedActivities;
 use OCA\PaperlessSync\Tests\Doubles\RecordedNotifications;
@@ -267,6 +268,23 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertArrayHasKey(self::INBOX . '/scan.pdf', $this->filesOf('alice'));
 		self::assertSame(['[paperless] EXPORT P1: ' . $this->path(1), '[alice] REMOVE REASSIGNED P1: ' . $this->path(1)], $report->actions);
 		self::assertSame(['paperless', 'bob', 'alice'], array_column(array_values(array_filter($this->storage->calls, static fn (array $call): bool => $call[0] === 'test')), 1));
+	}
+
+	/**
+	 * An inbox that Nextcloud can't read, such as one with an external storage in it that is off, is
+	 * an error of the run: the files of the other inboxes go to Paperless, and every archive gets its
+	 * documents, also that of the user of the inbox.
+	 */
+	public function testAnInboxThatNextcloudCannotListLeavesTheOtherUsersAlone(): void {
+		$this->storage->listFailures['alice'] = new RuntimeException('The scanner is off.');
+		$this->storage->filesOfOthers['bob'][self::INBOX . '/scan.pdf'] = '%PDF-bob';
+
+		$report = $this->sync([$this->document(1, self::ALICE), $this->document(2, self::BOB)]);
+
+		self::assertSame(['[alice] Import ' . self::INBOX . ': The scanner is off.'], $report->errorMessages);
+		self::assertSame(['scan.pdf' => '%PDF-bob'], $this->paperless->uploads);
+		self::assertSame([[$this->path(1)], [self::INBOX . '/scan.pdf', $this->path(2)]], [array_keys($this->filesOf('alice')), array_keys($this->filesOf('bob'))]);
+		self::assertSame('completed-with-errors', $this->status->get()['state']);
 	}
 
 	/** The states of a user whom Nextcloud no longer has stay as they are: the files went with the user. */
@@ -2220,6 +2238,7 @@ final class PerUserOwnershipTest extends TestCase {
 		$report = $this->service->syncDocument(77);
 
 		self::assertSame([[], [], []], [$report->actions, $report->errorMessages, $this->heldDocuments()]);
+		self::assertSame('waiting', WebhookService::result($report), 'Paperless shows the document, so it is not missing.');
 
 		$scheduled = $this->sync($this->documentsOfTheAccount([77]));
 
