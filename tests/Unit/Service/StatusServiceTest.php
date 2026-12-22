@@ -634,6 +634,22 @@ final class StatusServiceTest extends TestCase {
 		self::assertNull($this->service->overview($this->config(false))['nextRun']);
 	}
 
+	/** The error of the last run that did not succeed comes with its text and parameters for a reader whose language is known, as the English one is for the log. */
+	public function testTheLastFailureKeepsItsRecordForItsTranslation(): void {
+		self::assertNull($this->service->lastFailure());
+
+		$this->service->failed(new InvalidSettingException('Nextcloud user %s does not exist.', ['paperless'], 'target_user'));
+		self::assertEquals(new RunError('Nextcloud user %s does not exist.', ['paperless'], 'target_user'), $this->service->lastFailure());
+
+		$withErrors = new SyncReport(false, $this->clock->time, $this->clock->time + 60);
+		$withErrors->error(new RunError('Tags: %s', [RunError::plain('locked')]));
+		$this->service->completed($withErrors);
+		self::assertEquals(new RunError('Tags: %s', [RunError::plain('locked')]), $this->service->lastFailure());
+
+		$this->settings['status_failures'] = '{"runs":3,"since":1000,"failed":true,"errors":0,"error":"Paperless is down."}';
+		self::assertNull($this->service->lastFailure(), 'An earlier version kept the English error alone.');
+	}
+
 	public function testNoRunFailedBeforeTheFirstRun(): void {
 		self::assertSame(['runs' => 0, 'since' => 0, 'failed' => false, 'errors' => 0, 'error' => ''], $this->service->failures());
 	}
@@ -727,6 +743,33 @@ final class StatusServiceTest extends TestCase {
 		$this->service->failed(new RuntimeException('Paperless is down.'), new SyncReport(false, $this->clock->time));
 		self::assertSame('failed', $this->service->health($config));
 		self::assertSame('failed', $this->service->health($this->config(false)), 'Turning scheduled runs off does not complete the mirror.');
+	}
+
+	/**
+	 * A run that takes longer than three intervals, such as the import of a large archive in one go,
+	 * is no mirror that has stopped: it counts by its start, while it gives signs of life. One that
+	 * began too late, a dry-run and a run that PHP stopped don't.
+	 */
+	public function testALongRunIsNotStaleWhileItWorks(): void {
+		$config = $this->config(true);
+		$this->service->completed(new SyncReport(false, TestClock::START - 60, TestClock::START));
+		$this->clock->advance(900);
+		$this->service->started(false);
+		$this->clock->advance(6 * 3600);
+		$this->service->heartbeat();
+
+		self::assertSame('ok', $this->service->health($config));
+
+		$this->clock->advance(StatusService::HEARTBEAT_GRACE + 1);
+		self::assertSame('stale', $this->service->health($config), 'A run without a sign of life has stopped.');
+
+		$this->service->started(false);
+		self::assertSame('stale', $this->service->health($config), 'A run that began too late is no success yet.');
+
+		$this->settings['status_last_success'] = $this->clock->time - StatusService::STALE_MINIMUM;
+		$this->service->started(true);
+		$this->clock->advance(1);
+		self::assertSame('stale', $this->service->health($config), 'A dry-run changes nothing in the mirror.');
 	}
 
 	/**

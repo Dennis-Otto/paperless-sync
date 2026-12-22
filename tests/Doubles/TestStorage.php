@@ -51,6 +51,8 @@ final class TestStorage implements NextcloudStorageInterface {
 	public ?\Throwable $deleteException = null;
 	/** @var array<string, \Throwable> the failure of the question whether a file is at a path, such as of a storage that is not available */
 	public array $existsFailures = [];
+	/** @var array<string, \Throwable> the failure of the list of a user's files, such as of an external storage in their inbox that is not available */
+	public array $listFailures = [];
 	/** The failure of every read of a file, such as of a storage that is not available. */
 	public ?\Throwable $readException = null;
 	/** @var list<string> the paths that openRead was asked for */
@@ -119,6 +121,14 @@ final class TestStorage implements NextcloudStorageInterface {
 		return null;
 	}
 
+	/** The SHA-256 of the content of the file, as listFiles() gives it. */
+	public function etag(string $userId, string $path): ?string {
+		$this->requirePath($path);
+		$content = $this->filesOfUser($userId)[$path] ?? null;
+
+		return $content !== null ? hash('sha256', $content) : null;
+	}
+
 	public function isWritableFolder(string $userId, string $path): bool {
 		$this->record('isWritableFolder', $userId, $path);
 		$this->writableChecks[] = $path;
@@ -169,6 +179,9 @@ final class TestStorage implements NextcloudStorageInterface {
 
 	public function listFiles(string $userId, string $path, bool $recursive): array {
 		$files = &$this->filesOf('listFiles', $userId, $path);
+		if (isset($this->listFailures[$userId])) {
+			throw $this->listFailures[$userId];
+		}
 		$result = [];
 		foreach ($files as $filePath => $content) {
 			if (!str_starts_with($filePath, rtrim($path, '/') . '/')) {

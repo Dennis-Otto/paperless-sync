@@ -32,6 +32,7 @@
           - lib/Migration/KeepNamesStep.php
           - lib/Migration/Version000160Date20261101000000.php
           - lib/Migration/Version000180Date20261112120000.php
+          - lib/Migration/Version000260Date20261222000000.php
           - js/settings.js
           - css/settings.css
           - templates/settings.php
@@ -55,6 +56,7 @@
           - tests/Unit/Migration/Version000130*
           - tests/Unit/Migration/Version000160*
           - tests/Unit/Migration/Version000180*
+          - tests/Unit/Migration/Version000260*
 "area: archive":
   - changed-files:
       - any-glob-to-any-file:
@@ -102,6 +104,7 @@
           - tests/Unit/Service/InboxFileTypesTest.php
           - tests/Unit/Service/InboxTagsTest.php
           - tests/Unit/Service/UploadRecordsTest.php
+          - tests/Unit/Service/UploadSettlementTest.php
           - tests/Unit/Service/UploadNotesTest.php
           - tests/Unit/Service/ImportPlannerTest.php
           - tests/Unit/Service/ImportExecutorTest.php

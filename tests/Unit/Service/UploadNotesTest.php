@@ -93,8 +93,8 @@ final class UploadNotesTest extends TestCase {
 	#[DataProvider('namesThatPaperlessGivesFiles')]
 	public function testANoteMayClaimEveryNameThatPaperlessGivesItsFile(string $name, string $two, string $three): void {
 		foreach ([null, true, false] as $decompose) {
-			self::assertTrue(UploadNotes::mayName(UploadNotes::cleaned($name), $two, $decompose), "Paperless-ngx 2.x names {$name} {$two}.");
-			self::assertTrue(UploadNotes::mayName(UploadNotes::cleaned($name), $three, $decompose), "Paperless-ngx 3.x names {$name} {$three}.");
+			self::assertTrue(self::mayName(UploadNotes::cleaned($name), $two, $decompose), "Paperless-ngx 2.x names {$name} {$two}.");
+			self::assertTrue(self::mayName(UploadNotes::cleaned($name), $three, $decompose), "Paperless-ngx 3.x names {$name} {$three}.");
 		}
 	}
 
@@ -147,7 +147,7 @@ final class UploadNotesTest extends TestCase {
 
 	#[DataProvider('namesThatPaperlessNeverGivesFiles')]
 	public function testANoteClaimsNoNameThatPaperlessNeverGivesItsFile(string $name, string $other, ?bool $decompose): void {
-		self::assertFalse(UploadNotes::mayName(UploadNotes::cleaned($name), $other, $decompose));
+		self::assertFalse(self::mayName(UploadNotes::cleaned($name), $other, $decompose));
 	}
 
 	/**
@@ -156,7 +156,22 @@ final class UploadNotesTest extends TestCase {
 	 * part to the user of the note.
 	 */
 	public function testANoteClaimsTheNamesThatDifferOnlyInCharactersThatAreNoLettersOrDigits(): void {
-		self::assertTrue(UploadNotes::mayName('scan-document-2.pdf', 'scan_document_2.pdf'));
-		self::assertTrue(UploadNotes::mayName('Scan (2).pdf', 'Scan2.pdf'));
+		self::assertTrue(self::mayName('scan-document-2.pdf', 'scan_document_2.pdf'));
+		self::assertTrue(self::mayName('Scan (2).pdf', 'Scan2.pdf'));
+	}
+
+	/** One pattern of several is enough, and notes of one name share theirs, so that a run compares a name with each once. */
+	public function testANameIsComparedWithEveryNoteAndWithEachNameOnce(): void {
+		$patterns = UploadNotes::patterns(['scan.pdf', 'letter.pdf', 'scan.pdf']);
+
+		self::assertCount(2, $patterns);
+		self::assertTrue(UploadNotes::mayName($patterns, 'letter.pdf'));
+		self::assertFalse(UploadNotes::mayName($patterns, 'invoice.pdf'));
+		self::assertFalse(UploadNotes::mayName([], 'letter.pdf'));
+	}
+
+	/** Whether Paperless may have named the file of a note of the name $noted as $name. */
+	private static function mayName(string $noted, string $name, ?bool $decompose = null): bool {
+		return UploadNotes::mayName(UploadNotes::patterns([$noted], $decompose), $name, $decompose);
 	}
 }

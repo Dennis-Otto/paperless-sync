@@ -5,6 +5,7 @@
 // the operation, and the form of the rule that run.sh saved through the API of Flow shows its
 // tags, Private and insurance. A tag typed after them gets the tags of Paperless as suggestions,
 // and saving the rule keeps the three tags as its operation, as the API of Flow then reads it.
+// While the app doesn't answer, the form says so, and it asks again once its field gets the focus.
 // run.sh starts it in the image of Playwright after files.mjs.
 
 import { launch } from './browser.mjs'
@@ -14,6 +15,7 @@ const ADMIN = process.env.E2E_USER ?? 'e2e-admin'
 const PASSWORD = process.env.E2E_PASSWORD ?? 'e2e-only-password'
 const OPERATION = 'OCA\\PaperlessSync\\Operation\\SendToPaperless'
 const FORM = 'oca-paperless_sync-send-to-paperless'
+const TAGS = '**/apps/paperless_sync/settings/paperless/tags'
 
 function expect(condition, message) {
 	if (!condition) {
@@ -42,6 +44,7 @@ try {
 	await page.locator('input[name="password"]').fill(PASSWORD)
 	await page.locator('input[name="password"]').press('Enter')
 	await page.waitForURL((url) => !url.pathname.includes('/login'))
+	await page.route(TAGS, (route) => route.abort())
 	await page.goto(`${BASE_URL}/index.php/settings/admin/workflow`)
 
 	await page.getByText('Sends the files to Paperless with the tags for every import of the inbox', { exact: false }).first().waitFor({ timeout: 60_000 })
@@ -50,7 +53,13 @@ try {
 	expect(await field.inputValue() === 'Private, insurance', `The form shows the tags of the rule: ${await field.inputValue()}`)
 	console.log('Flow: the settings offer Send to Paperless, and the form of a rule shows its tags.')
 
+	const status = page.locator(`${FORM} p[aria-live="polite"]`)
+	await status.filter({ hasText: 'Nextcloud could not be reached. Check the connection and try again.' }).waitFor()
+	await page.unroute(TAGS)
 	await field.press('End')
+	await page.waitForFunction((form) => document.querySelector(`${form} p[aria-live="polite"]`).textContent === '', FORM)
+	console.log('Flow: a form that could not list the tags of Paperless says why, and asks again once its field gets the focus.')
+
 	await field.pressSequentially(', Dr')
 	await page.waitForFunction((form) => [...document.querySelectorAll(`${form} datalist option`)].some((option) => option.value === 'Private, insurance, Draft'), FORM)
 	await field.pressSequentially('aft')

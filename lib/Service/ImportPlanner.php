@@ -46,12 +46,28 @@ final class ImportPlanner {
 	public const TASK_FAILED = ['FAILURE', 'FAILED', 'ERROR', 'REVOKED'];
 	/** How long after its upload a task that Paperless has not finished, or doesn't list, may take, in seconds. */
 	public const TASK_TIMEOUT = 86400;
+	/**
+	 * The seconds after which a failed question for a task means that Paperless hangs: the client
+	 * waits for up to a minute, while an answer with an error comes at once.
+	 */
+	private const PATIENCE = 30;
+	/**
+	 * The longest name of a file of the error folder, in bytes: its .error.txt is 10 bytes longer,
+	 * and the temporary file of the write of that text another 33 (NextcloudStorageService::write()),
+	 * while a file system takes names of 255 bytes, and Nextcloud of 250 characters. A Chinese
+	 * character has three bytes, so that 70 of them are longer than 207.
+	 */
+	private const MAX_ERROR_NAME_BYTES = 207;
+	/** The longest extension that a name keeps when it is cut, in bytes, with its dot. */
+	private const MAX_EXTENSION_BYTES = 20;
 
 	/** @var array<string, true> the places in the error folder that this plan gave out: a dry-run moves nothing, so that storage doesn't know them */
 	private array $errorPaths = [];
+	/** Whether Paperless left the question for a task without an answer, which leaves the other tasks for a later run. */
+	private bool $hangs = false;
 
 	/**
-	 * @param \Closure(): void $heartbeat the sign of life of the run, for each file that the plan may upload
+	 * @param \Closure(): void $heartbeat the sign of life of the run, for each upload that the plan looks at and each file that it may upload
 	 * @param PerUserScope|null $scope whose inbox it is in per-user ownership, or null in single ownership
 	 */
 	public function __construct(
@@ -127,6 +143,7 @@ final class ImportPlanner {
 				continue;
 			}
 			unset($byPath[$path]);
+			($this->heartbeat)();
 			yield from $this->checkTask(new ImportContext($path, $pending), $file['etag'], $unchangedFile, $now);
 		}
 
@@ -172,12 +189,19 @@ final class ImportPlanner {
 
 	/**
 	 * How the upload of a file of an earlier run ended, by the task of Paperless; a task that has
-	 * not ended within its time stays pending.
+	 * not ended within its time stays pending. A Paperless that hangs would keep the run for a
+	 * minute with each upload, so after the first question that it leaves without an answer the
+	 * others stay pending for the next run, without an error of their own. One that answers with an
+	 * error fails that upload alone, so that a task with a lasting error holds up no other.
 	 *
 	 * @return list<ImportAction>
 	 */
 	private function checkTask(ImportContext $context, string $etag, bool $unchangedFile, int $now): array {
+		if ($this->hangs) {
+			return [];
+		}
 		$pending = $context->pending;
+		$asked = $this->clock->getTime();
 		try {
 			$taskId = (string)($pending['task_id'] ?? '');
 			$task = $this->paperless->taskStatus($taskId);
@@ -197,6 +221,8 @@ final class ImportPlanner {
 
 			return [];
 		} catch (\Throwable $exception) {
+			$this->hangs = $this->clock->getTime() - $asked >= self::PATIENCE;
+
 			return [new ImportCheckFailed($context, $exception)];
 		}
 	}
@@ -309,22 +335,37 @@ final class ImportPlanner {
 	 * their markers, so it takes the next free number, where neither it nor its .error.txt exists, as Nextcloud does, instead of replacing the
 	 * other one or failing on a conflict. The conflict policy is for the copies of the archive, which
 	 * Paperless can write again; a file of the error folder is the only original of a document that
-	 * Paperless never created.
+	 * Paperless never created. A long name is cut, so that Nextcloud can write its .error.txt.
 	 */
 	private function errorPath(string $path): string {
 		$clean = Paths::withoutMarkers(self::nameOf($path), $this->config->untitled);
 		$folder = Paths::join($this->errorRoot, $this->folderBelow($path));
-		$destination = Paths::join($folder, $clean);
-		$dot = strrpos($clean, '.');
-		$stem = $dot === false ? $clean : substr($clean, 0, $dot);
-		$extension = $dot === false ? '' : substr($clean, $dot);
-		for ($number = 2; $this->errorPathTaken($destination); ++$number) {
-			$destination = Paths::join($folder, "{$stem} ({$number}){$extension}");
-		}
+		$number = 1;
+		do {
+			$destination = Paths::join($folder, self::errorName($clean, $number++));
+		} while ($this->errorPathTaken($destination));
 		$this->errorPaths[$destination] = true;
 		$this->errorPaths[$destination . '.error.txt'] = true;
 
 		return $destination;
+	}
+
+	/**
+	 * The name of a file of the error folder with its number, from 2 on, before its extension, in at
+	 * most MAX_ERROR_NAME_BYTES bytes: a longer name loses the end of what stands before the number.
+	 * What follows the last dot of such a name counts as its extension only when it is short, as it
+	 * may as well be the rest of a sentence.
+	 */
+	private static function errorName(string $name, int $number): string {
+		$count = $number > 1 ? " ({$number})" : '';
+		$extension = (string)strrchr($name, '.');
+		if (strlen($name . $count) <= self::MAX_ERROR_NAME_BYTES) {
+			return substr($name, 0, strlen($name) - strlen($extension)) . $count . $extension;
+		}
+		$end = $count . (strlen($extension) <= self::MAX_EXTENSION_BYTES ? $extension : '');
+		$stem = mb_strcut($name, 0, self::MAX_ERROR_NAME_BYTES - strlen($end), 'UTF-8');
+
+		return rtrim($stem, ' .') . $end;
 	}
 
 	/**
@@ -342,11 +383,11 @@ final class ImportPlanner {
 		return false;
 	}
 
-	/** The line of the .error.txt that names a file that lost a marker on its way to the error folder, or nothing for any other. */
+	/** The line of the .error.txt that names a file that lost a marker or its end on its way to the error folder, or nothing for any other. */
 	private function formerName(string $path): string {
 		$name = self::nameOf($path);
 
-		return Paths::withoutMarkers($name, $this->config->untitled) === $name ? '' : "Name in the inbox: {$name}\n";
+		return self::errorName(Paths::withoutMarkers($name, $this->config->untitled), 1) === $name ? '' : "Name in the inbox: {$name}\n";
 	}
 
 	/** The name of a file of the inbox; every such path has a folder, which is never empty, in front of it. */

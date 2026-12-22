@@ -30,6 +30,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\NotPermittedException;
 use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 /**
  * Applies the plan of an export, action by action: it writes, moves and deletes the copies and
@@ -167,13 +168,20 @@ final class ExportExecutor {
 			$writeMode = $ownTarget ? 'replace' : $this->config->conflictMode;
 			$target = $action->target;
 			$recorded = $action->fingerprint;
+			// When conflicts are skipped, the plan has just made sure that nobody edited the copy.
+			$etag = $ownTarget && $this->config->conflictMode === 'skip' ? $this->storage->etag($user, $target) : null;
 			// The download goes to Nextcloud in chunks, so that a document of any size fits into the
 			// memory of PHP.
 			$fingerprint = $this->paperless->downloadDocument(
 				$documentId,
 				$action->useOriginal,
 				/** @param resource $download */
-				function ($download) use ($user, $documentId, $target, $writeMode, $ownTarget, $recorded): void {
+				function ($download) use ($user, $documentId, $target, $writeMode, $ownTarget, $recorded, $etag): void {
+					// The download of a large document takes minutes, in which someone may have saved an
+					// edit of the copy: it stays, as one from before the run does.
+					if ($etag !== null && !in_array($this->storage->etag($user, $target), [$etag, null], true)) {
+						throw new RuntimeException("Nextcloud file conflict at {$target}.");
+					}
 					// While the new content replaces the content of the app's own copy, the state says
 					// so: a write in place that fails halfway leaves the copy incomplete, and the next
 					// run still takes it as its own and writes it again, also when conflicts are skipped.

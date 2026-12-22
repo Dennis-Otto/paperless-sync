@@ -537,10 +537,11 @@ final class ConfigService {
 	}
 
 	/**
-	 * Stores the target user with the ID as Nextcloud spells it, which a save does since this
-	 * version, for a target user that an earlier version stored as it was typed, such as Dennis for
-	 * the user dennis. A target user that Nextcloud doesn't have stays as it is, for the connection
-	 * checklist to name.
+	 * Stores the target user with the ID as Nextcloud spells it, as a save does, for one that an
+	 * earlier version or occ stored as it was typed, such as Dennis for the user dennis. Each run
+	 * does it before it reads its settings, as it keeps the states of the copies under that ID:
+	 * under another spelling it would know no copy. A target user that Nextcloud doesn't have stays
+	 * as it is, for the connection checklist to name.
 	 *
 	 * @return string|null the ID as Nextcloud spells it, when the stored one differed, or else null
 	 */
@@ -636,10 +637,13 @@ final class ConfigService {
 	 * @return array<string, mixed>
 	 */
 	private function normalize(array $values, string $savedTargetUser): array {
+		// Only a clear yes turns a switch on: true, as the settings page sends it, or 1, "1", "true",
+		// "on" or "yes", as a form or a script sends it. "false" is a no, which PHP would take for
+		// true: one switch deletes copies for good, and another lifts a protection of Nextcloud.
+		foreach (array_keys(array_filter(self::DEFAULTS, 'is_bool')) as $key) {
+			$values[$key] = filter_var($values[$key], FILTER_VALIDATE_BOOLEAN);
+		}
 		$values['paperless_url'] = $this->normalizeUrl((string)$values['paperless_url']);
-		// It lifts a protection of Nextcloud, so only a clear yes turns it on: true, as the settings
-		// page sends it, or 1, "1", "true", "on" or "yes", as a form sends it; "false" too is a no.
-		$values['paperless_local_network'] = filter_var($values['paperless_local_network'], FILTER_VALIDATE_BOOLEAN);
 		$values['paperless_public_url'] = $this->normalizePublicUrl((string)$values['paperless_public_url']);
 		$values['target_user'] = trim((string)$values['target_user']);
 		if ($values['target_user'] === '') {
@@ -665,8 +669,8 @@ final class ConfigService {
 			throw new InvalidSettingException('Archive, inbox, and error folders must have different names.');
 		}
 		$values['path_template'] = $this->pathTemplate->validateTemplate((string)$values['path_template']);
-		$values['excluded_tags'] = implode(', ', array_values(array_unique(array_filter(array_map('trim', preg_split('/[,\r\n]+/', (string)$values['excluded_tags']) ?: [])))));
-		// Each tag to mirror once, whatever its case: ExportFilter compares the names without it.
+		// Each tag once, whatever its case: ExportFilter compares the names without it.
+		$values['excluded_tags'] = implode(', ', InboxTags::names((string)$values['excluded_tags']));
 		$values['included_tags'] = implode(', ', InboxTags::names((string)$values['included_tags']));
 		$values['inbox_tags'] = implode(', ', InboxTags::names((string)$values['inbox_tags']));
 		// Its members send files with the token of the app, so a typo must not leave the action to a

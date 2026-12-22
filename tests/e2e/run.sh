@@ -7,9 +7,9 @@ set -euo pipefail
 
 # Git Bash on Windows would turn a path inside the container into a path of Windows before
 # docker or curl sees it: the setting of PHP opcache.file_cache=/tmp of PHP_CLI below, a folder
-# below /var/www/html/ that docker exec gets, and the path=/ of a share that curl sends to
-# Nextcloud.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache=;/var/www/html/;path=/"
+# below /var/www/html/ that docker exec gets, a script below /mock/ that upgrade.sh runs in the
+# container of the mock, and the path=/ of a share that curl sends to Nextcloud.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache=;/var/www/html/;/mock/;path=/"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
@@ -1930,8 +1930,10 @@ scenario_delegation() {
 	occ admin-delegation:add 'OCA\PaperlessSync\Settings\AdminSettings' e2e-delegates >/dev/null
 	for route in 'GET /settings/users' 'GET /settings/users/sync-target' 'GET /settings/groups' \
 		'GET /settings/paperless/tags' 'GET /settings/webhook' 'POST /settings/webhook' 'DELETE /settings/webhook' \
+		'GET /settings/health-token' 'POST /settings/health-token' 'DELETE /settings/health-token' \
+		'GET /settings/user-tags/shares' 'DELETE /settings/user-tags/shares' \
 		'POST /settings' 'DELETE /settings' 'POST /settings/test' 'POST /settings/preview' 'POST /settings/account' \
-		'POST /sync/run' 'GET /sync/status'; do
+		'POST /sync/run' 'GET /sync/status' 'POST /sync/forget'; do
 		expect_route 403 e2e-other "${route% *}" "${route#* }"
 	done
 	expect_route 200 e2e-delegate GET '/settings/users?search=sync'

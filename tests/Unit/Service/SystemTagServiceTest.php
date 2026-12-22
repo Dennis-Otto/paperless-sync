@@ -36,6 +36,7 @@ final class SystemTagServiceTest extends TestCase {
 	private TestSystemTags $tags;
 	private TestStorage $storage;
 	private SystemTagService $service;
+	private int $signsOfLife = 0;
 
 	protected function setUp(): void {
 		$this->tags = new TestSystemTags();
@@ -230,6 +231,13 @@ final class SystemTagServiceTest extends TestCase {
 		self::assertSame(63, strlen(ArchiveTags::normalize(str_repeat('a', 63) . 'ä')), 'A character is never cut in half.');
 	}
 
+	/** The tags of a large archive take a while, so the run gives a sign of life for each copy that it looks for and tags. */
+	public function testTheTagsOfEachCopyGiveSignsOfLife(): void {
+		$this->runTags([[1, self::FIRST, [1]], [2, self::SECOND, [1]]]);
+
+		self::assertSame(4, $this->signsOfLife);
+	}
+
 	/** A copy that a run finds no file of, such as one that someone deleted meanwhile, keeps nothing to tag. */
 	public function testACopyWithoutAFileHasNoTags(): void {
 		$report = $this->runTags([[3, TestConfig::ARCHIVE . '/Weg [P3].pdf', [1]]]);
@@ -295,7 +303,9 @@ final class SystemTagServiceTest extends TestCase {
 	 */
 	private function runTags(array $copies, array $settings = [], bool $dryRun = false, array $names = self::NAMES, bool $complete = true): SyncReport {
 		$report = new SyncReport($dryRun);
-		$tags = $this->service->forRun(TestConfig::of(['nextcloudTags' => true] + $settings), $report, $names);
+		$tags = $this->service->forRun(TestConfig::of(['nextcloudTags' => true] + $settings), $report, $names, function (): void {
+			++$this->signsOfLife;
+		});
 		foreach ($copies as [$documentId, $path, $tagIds]) {
 			$tags->copy($documentId, ['id' => $documentId, 'tags' => $tagIds], $path, $path);
 		}

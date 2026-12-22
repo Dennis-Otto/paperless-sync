@@ -174,6 +174,10 @@ try {
 		const states = await page.locator('[data-per-user]').evaluateAll((fields) => fields.map((field) => field.hidden))
 		expect(states.length > 0 && states.every((state) => state === hidden), `With "${option}", the fields of per-user ownership must have hidden=${hidden}: ${JSON.stringify(states)}`)
 	}
+	// The CSS of Nextcloud makes a text area as narrow as a short field, which breaks each line of the table.
+	await ownership.selectOption('per-user')
+	const [tableWidth, fieldWidth] = await page.locator('[data-setting="user_map"]').evaluate((area) => [area.offsetWidth, area.closest('.paperless-sync-field').offsetWidth])
+	expect(tableWidth === fieldWidth, `The users with another ID must have the width of their field, ${fieldWidth} px, not ${tableWidth} px.`)
 	await ownership.selectOption(stored)
 	console.log('Settings: each option of who gets the documents shows the fields that it needs.')
 
@@ -317,6 +321,13 @@ try {
 	await page.locator('#paperless-sync-user-tags-add').click()
 	const rowUser = tagRows.first().locator('[data-row-user]')
 	expect(await tagRows.count() === 1 && await userTagsTable.isVisible() && await focused(rowUser), 'Add a user must add a row and move the focus to its user.')
+	// A user who is disabled stays in the list, with a note, as for the target user.
+	await page.route(`**${SETTINGS}/users?*`, (route) => route.fulfill({ json: { users: [{ id: 'e2e-former', displayname: 'Former', enabled: false }] } }))
+	await rowUser.fill('former')
+	const formerUser = tagRows.first().locator('[data-row-user-options] [role="option"]', { hasText: 'Former' })
+	await formerUser.waitFor()
+	expect((await formerUser.textContent()) === 'Former e2e-former · disabled', `A disabled user must be marked in the row: ${await formerUser.textContent()}`)
+	await page.unroute(`**${SETTINGS}/users?*`)
 	await rowUser.fill('e2e-del')
 	await tagRows.first().locator('[data-row-user-options] [role="option"]', { hasText: DELEGATE }).click()
 	const rowTags = tagRows.first().locator('[data-row-tags] [role="combobox"]')
@@ -336,24 +347,90 @@ try {
 	})
 	expect(shared.ok(), `The share of the archive failed: ${shared.status()} ${await shared.text()}`)
 	const shareId = (await shared.json()).ocs.data.id
+	// A tag that is being typed in the row while the server answers stays there, as an unsaved
+	// change. Drawing the rows anew took the field away, which wrote an empty table into the form,
+	// and the next save would have taken every limit away.
+	let answerRow = () => {}
+	const rowAnswered = new Promise((resolve) => {
+		answerRow = resolve
+	})
+	await page.route(`**${SETTINGS}`, async (route) => {
+		if (route.request().method() === 'POST') {
+			await rowAnswered
+		}
+		await route.continue()
+	})
 	await save.click()
+	await rowTags.click()
+	await rowTags.pressSequentially('Dra')
+	answerRow()
 	await settle()
-	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === `${DELEGATE} = insurance`, `The save of the row failed: ${await message.textContent()}`)
+	await page.unroute(`**${SETTINGS}`)
+	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === `${DELEGATE} = insurance`, `The save of the row failed: ${await message.textContent()} ${await userTags()}`)
+	expect((await rowTags.inputValue()) === 'Dra' && await focused(rowTags) && await unsaved.isVisible(), 'What is typed in a row during the save must stay, with the focus, as an unsaved change.')
+	await rowTags.fill('')
+	expect(await unsaved.isHidden() && (await userTags()) === `${DELEGATE} = insurance`, 'Without the typed text, the row is as the server stored it.')
+	await rowTags.press('Escape')
 	await sharesPanel.waitFor()
 	const listedShares = await page.locator('#paperless-sync-user-tags-share-list li').allTextContents()
 	expect(JSON.stringify(listedShares) === JSON.stringify([`/Documents/Paperless, shared with ${DELEGATE}`]), `The page must list the share that shows the user every document: ${JSON.stringify(listedShares)}`)
-	await page.locator('#paperless-sync-user-tags-remove-shares').click()
+	// Removing them asks first, as everyone in a share loses it.
+	let shareQuestion = ''
+	page.once('dialog', (dialog) => {
+		shareQuestion = dialog.message()
+		return dialog.dismiss()
+	})
+	const removeShares = page.locator('#paperless-sync-user-tags-remove-shares')
+	await removeShares.click()
+	expect(shareQuestion === 'Remove 1 share? Everyone whom it reaches loses it, not only the users with tags. The files stay.', `Removing the shares must ask first: ${shareQuestion}`)
+	const kept = await owner.get(`/ocs/v2.php/apps/files_sharing/api/v1/shares/${shareId}`, { headers: { 'OCS-APIRequest': 'true', Accept: 'application/json' } })
+	expect(kept.ok() && await sharesPanel.isVisible(), `A dismissed question must keep the share: ${kept.status()}`)
+	page.once('dialog', (dialog) => dialog.accept())
+	await removeShares.click()
 	await sharesPanel.waitFor({ state: 'hidden' })
+	expect(await focused(page.locator('#paperless-sync-user-tags-add')), 'Once the list of the shares is gone, the focus goes to Add a user.')
 	expect((await page.locator('#paperless-sync-user-tags-shares-status').textContent()) === 'Removed 1 share.', `The page must say what it removed: ${await page.locator('#paperless-sync-user-tags-shares-status').textContent()}`)
 	const gone = await owner.get(`/ocs/v2.php/apps/files_sharing/api/v1/shares/${shareId}`, { headers: { 'OCS-APIRequest': 'true', Accept: 'application/json' } })
 	expect(gone.status() === 404, `The share must be gone: ${gone.status()}`)
 	await owner.dispose()
+	// A user whom Nextcloud doesn't know is marked in the row at once, and a refused save leads to
+	// that row, not to the first one; so does tags without a user, which only the save refuses.
+	await page.locator('#paperless-sync-user-tags-add').click()
+	const secondRow = tagRows.nth(1)
+	const secondUser = secondRow.locator('[data-row-user]')
+	await secondUser.fill('nobody-here')
+	await secondUser.press('Tab')
+	await secondRow.locator('[data-row-user-problem]:not(:empty)').waitFor()
+	expect(
+		(await secondRow.locator('[data-row-user-problem]').textContent()) === 'Nextcloud has no user with the ID nobody-here. Pick one from the list.'
+			&& (await secondUser.getAttribute('aria-invalid')) === 'true' && (await rowUser.getAttribute('aria-invalid')) === null,
+		`An unknown user must be marked in its row alone: ${await secondRow.locator('[data-row-user-problem]').textContent()}`,
+	)
+	await save.click()
+	await settle()
+	expect((await message.textContent()).endsWith('line 2: Nextcloud has no user with the ID nobody-here.') && await focused(secondUser), `The refusal must lead to the row that it names: ${await message.textContent()}`)
+	await secondUser.fill('')
+	await secondUser.press('Tab')
+	expect((await secondUser.getAttribute('aria-invalid')) === null, 'Without a user, the row is no longer marked.')
+	await secondRow.locator('[data-row-tags] [role="combobox"]').fill('Draft')
+	await secondRow.locator('[data-row-tags] [role="combobox"]').press('Enter')
+	await save.click()
+	await settle()
+	expect((await message.textContent()).includes('line 2: write the user ID of Nextcloud') && await focused(secondUser), `Tags without a user must lead to their row: ${await message.textContent()}`)
+	await secondUser.fill(DELEGATE)
+	await save.click()
+	await settle()
+	expect((await message.textContent()).endsWith(`line 2: the user ${DELEGATE} has a line already.`) && await focused(secondUser), `A second row of a user must be the one that gets the focus: ${await message.textContent()}`)
+	await secondRow.getByRole('button', { name: 'Remove this user' }).click()
+	expect((await userTags()) === `${DELEGATE} = insurance` && await unsaved.isHidden(), 'Without the second row, nothing is unsaved.')
 	// Removing the row is a change, and its save leaves the setting empty, as run.sh expects it.
 	await tagRows.first().getByRole('button', { name: 'Remove this user' }).click()
 	expect((await userTags()) === '' && await userTagsTable.isHidden() && await unsaved.isVisible() && await focused(page.locator('#paperless-sync-user-tags-add')), 'Remove this user must remove the row and leave the focus on Add a user.')
-	await save.click()
+	await save.press('Enter')
 	await settle()
 	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === '' && await unsaved.isHidden(), `Removing the row again failed: ${await message.textContent()}`)
+	expect(await focused(save), 'A button that the keyboard pressed must have the focus again after its action.')
+	expect((await page.locator('#paperless-sync-user-tags-shares-status').textContent()) === '', 'The next look at the shares clears what the page said about the last.')
 	console.log('Settings: the tags that a user may see are a row for each user, picked from the users of Nextcloud and the tags of Paperless, and a share of the archive with that user is listed and removed with one click.')
 
 	// The tags for every import come from the same tags of Paperless, picked with the keyboard.
@@ -371,6 +448,11 @@ try {
 	expect((await page.locator('#paperless-sync-inbox-tags-announcement').textContent()) === `Added: ${offeredTags[0]}`, 'A screen reader must hear which tag was added.')
 	await inboxTagInput.press('Backspace')
 	expect((await inboxTags()) === '' && await unsaved.isHidden(), 'Backspace must remove the tag again.')
+	// Enter that takes a word of an input method, as for Chinese, is not the Enter that adds the tag.
+	await inboxTagInput.fill('Dra')
+	await inboxTagInput.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+	expect((await inboxTags()) === '' && (await inboxTagInput.inputValue()) === 'Dra', `A key of an input method must add no tag: ${await inboxTags()}`)
+	await inboxTagInput.fill('')
 	console.log('Settings: the tags for every import are picked from the tags of Paperless as well, also with the keyboard.')
 
 	// The tags to mirror come from the same tags of Paperless, and a change shows the paths of the
@@ -446,6 +528,19 @@ try {
 	expect(await run.isDisabled(), '"Synchronize now" must wait for the save of a change.')
 	expect(await dryRun.isEnabled(), 'A dry-run of the unsaved settings stays possible.')
 	expect(await asksBeforeLeaving(), 'Leaving the page with a change must ask first.')
+	// 1e2 is a valid number to the browser, so the page sends 100 and not its first digit. A
+	// refusal that names the setting moves the focus there, also from the button of the save.
+	const numbers = []
+	await page.route(`**${SETTINGS}`, (route) => {
+		numbers.push(route.request().postDataJSON().settings.batch_size)
+		return route.fulfill({ status: 400, json: { message: 'Synthetic refusal.', setting: 'batch_size' } })
+	})
+	await batchSize.fill('1e2')
+	await save.click()
+	await page.waitForFunction(() => document.querySelector('#paperless-sync-message').textContent === 'Synthetic refusal.')
+	await settle()
+	await page.unroute(`**${SETTINGS}`)
+	expect(JSON.stringify(numbers) === '[100]' && await focused(batchSize), `1e2 is 100, and the refusal moves the focus to it: ${JSON.stringify(numbers)}`)
 	await batchSize.fill(savedBatchSize)
 	expect(await unsaved.isHidden(), 'Undoing the change leaves nothing unsaved.')
 	expect(await run.isEnabled(), '"Synchronize now" is possible again.')
@@ -742,6 +837,17 @@ try {
 	)
 	expect(!timeout.includes('<'), 'The page must never show the HTML of an answer.')
 	await page.unroute(`**${STATUS}`)
+	// The same for "Synchronize now", whose run waits for the background jobs by then.
+	await page.route(`**${STATUS}`, async (route) => {
+		const response = await route.fetch({ maxRetries: 3 })
+		await route.fulfill({ response, json: { ...(await response.json()), state: 'queued' } })
+	})
+	page.once('dialog', (dialog) => dialog.accept())
+	await run.click()
+	const queuedTimeout = await messageAfter('Queuing the synchronization…')
+	await settle()
+	expect(queuedTimeout === timeout, `A gateway timeout of a queued run must say that it continues: ${queuedTimeout}`)
+	await page.unroute(`**${STATUS}`)
 	// A bad gateway after which the status shows no running run: PHP ended without an answer.
 	await page.route(`**${RUN}`, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body><h1>502 Bad Gateway</h1></body></html>' }))
 	await dryRun.click()
@@ -942,6 +1048,19 @@ try {
 	)
 	console.log('Settings: the report shows the errors first, only the counts that are not 0, a filter for each kind, links to the files and copies itself.')
 
+	// The buttons Copy take the same way, and leave the text selected when the browser refuses.
+	const webhookAddress = page.locator('#paperless-sync-webhook-address')
+	await page.locator('#paperless-sync-webhook-copy-address').click()
+	await page.waitForFunction(() => document.querySelector('#paperless-sync-message').textContent === 'Copied.')
+	expect((await page.evaluate(() => window.copiedReport)) === await webhookAddress.inputValue(), 'Copy must copy the webhook URL, also on plain HTTP.')
+	await page.evaluate(() => {
+		document.execCommand = () => false
+	})
+	await page.locator('#paperless-sync-webhook-copy-address').click()
+	await page.waitForFunction(() => document.querySelector('#paperless-sync-message').textContent.startsWith('Selected: copy it with Ctrl+C'))
+	expect(await focused(webhookAddress) && await webhookAddress.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length), 'A refused copy must leave the text selected.')
+	console.log('Settings: the buttons Copy copy also on plain HTTP, and leave the text selected when the browser refuses.')
+
 	// Errors without an answer of the app: no connection, and a session that ended.
 	await page.unroute(`**${STATUS}`)
 	await page.route(`**${STATUS}`, (route) => route.abort('failed'))
@@ -1004,6 +1123,7 @@ try {
 		['tagged', 'the tags of P7 changed.'],
 		['unchanged', 'the copy of P7 was current already.'],
 		['excluded', 'the settings exclude P7, such as a document in the inbox of Paperless.'],
+		['waiting', 'P7 waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.'],
 		['missing', 'Paperless shows no active document P7. A scheduled run handles a document in the trash or deleted.'],
 		['queued', 'P7 waits for the next background jobs.'],
 		['off', 'nothing changed for P7, as scheduled synchronization or the export is off.'],
@@ -1045,6 +1165,9 @@ try {
 		[{ type: 'documents-waiting', values: { user: DELEGATE, documents: 'P77', count: 1 } }, 'DOCUMENTS WAITING: no archive gets the documents of the account of the app that may come from uploads of ' + DELEGATE + ' until someone in Paperless gives them their owner: P77.'],
 		[{ type: 'import-error', path: 'Documents/Paperless/Inbox/Broken.pdf', target: 'Documents/Paperless/Inbox/Error/Broken.pdf' }, 'IMPORT ERROR: Documents/Paperless/Inbox/Broken.pdf'],
 		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Twice.pdf' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Twice.pdf'],
+		// Names and reasons with the characters of HTML, which Nextcloud would clean out of a text.
+		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Costs <2026> & more.pdf', detail: 'Costs <2026> & more [P412].pdf is a duplicate.' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Costs <2026> & more.pdf: Costs <2026> & more [P412].pdf is a duplicate.'],
+		[{ type: 'tags-unknown', values: { names: '"R&D <new>"', count: 1 } }, 'TAGS UNKNOWN: "R&D <new>"'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
 		[{ type: 'tags', document: 9, path: 'Documents/Paperless/Archive/P9.pdf', values: { added: 'Taxes', removed: 'Rent' } }, 'TAGS P9: +Taxes -Rent'],
 	]
@@ -1072,6 +1195,8 @@ try {
 		`No archive gets the document P77 of the account of the app, which may come from an upload of ${DELEGATE}, until someone in Paperless gives it its owner.`,
 		'Paperless could not import it, so it moves to the error folder: ',
 		'Paperless refused it, so it stays in the inbox until it changes: ',
+		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
+		'Paperless shows the account no tag named "R&D <new>", so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
 		'Tags: Invoices, Taxes',
 		'Tags in Nextcloud added: Taxes · Tags in Nextcloud removed: Rent',
 	]

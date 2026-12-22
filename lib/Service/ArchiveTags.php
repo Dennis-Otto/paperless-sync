@@ -55,7 +55,10 @@ final class ArchiveTags {
 	private array $failed = [];
 	private bool $changed = false;
 
-	/** @param array<string, string> $tagNames the names of the tags of Paperless by their IDs */
+	/**
+	 * @param array<string, string> $tagNames the names of the tags of Paperless by their IDs
+	 * @param \Closure(): void $heartbeat the sign of life of the run, for each copy, as those of a large archive take a while
+	 */
 	public function __construct(
 		private ISystemTagManager $tagManager,
 		private ISystemTagObjectMapper $objectMapper,
@@ -64,6 +67,7 @@ final class ArchiveTags {
 		private SyncConfig $config,
 		private SyncReport $report,
 		private array $tagNames,
+		private \Closure $heartbeat,
 	) {
 	}
 
@@ -120,6 +124,7 @@ final class ArchiveTags {
 		$fileIds = [];
 		$broken = [];
 		foreach ($this->copies as $index => $copy) {
+			($this->heartbeat)();
 			try {
 				$fileId = $this->storage->findFileId($this->config->targetUser, $copy['current']);
 			} catch (\Throwable $exception) {
@@ -134,6 +139,7 @@ final class ArchiveTags {
 		$assigned = $fileIds === [] ? [] : $this->objectMapper->getTagIdsForObjects(array_values(array_unique($fileIds)), SystemTagService::OBJECT_TYPE);
 		$changes = 0;
 		foreach ($this->copies as $index => $copy) {
+			($this->heartbeat)();
 			$fileId = $fileIds[$index] ?? null;
 			// A copy that a run wrote is there; a dry-run finds no file for a copy that it would create.
 			if (isset($broken[$index]) || ($fileId === null && !$this->report->dryRun)) {
