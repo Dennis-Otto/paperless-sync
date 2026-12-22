@@ -46,6 +46,7 @@ use OCP\Files\StorageNotAvailableException;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
+use OCP\IAppConfig;
 use OCP\ITempManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -292,6 +293,35 @@ final class SyncServiceTest extends TestCase {
 		$signOfLife();
 
 		self::assertSame($this->clock->time, $this->settings['status_last_heartbeat']);
+	}
+
+	/** A database that fails as the run starts leaves the lock free for the next run, also in a worker that keeps running. */
+	public function testARunWhoseStatusCannotBeSavedReleasesItsLock(): void {
+		$appConfig = $this->createStub(IAppConfig::class);
+		$appConfig->method('getValueString')->willReturnArgument(2);
+		$appConfig->method('setValueInt')->willThrowException(new RuntimeException('The database went away'));
+		$status = new StatusService($appConfig, $this->clock, $this->locking);
+		$service = new SyncService(
+			$this->configService,
+			$this->paperless,
+			$this->storage,
+			$this->state,
+			new PathTemplateService(),
+			$status,
+			$this->locking,
+			$this->logger,
+			$this->clock,
+			$this->activityPublisher($this->storage, $this->logger),
+			new UserTimeZones($this->userConfig(), $this->timeZones),
+			$this->notificationPublisher($status, $this->storage, $this->clock, $this->logger),
+			$this->systemTagService($this->storage),
+			$this->ownerMapping(),
+		);
+		$this->locking->expects(self::once())->method('acquireLock');
+		$this->locking->expects(self::once())->method('releaseLock')->with('paperless_sync::synchronization', ILockingProvider::LOCK_EXCLUSIVE);
+
+		$this->expectExceptionMessage('The database went away');
+		$service->run();
 	}
 
 	/** A run whose signs of life stopped a while ago was interrupted, and the next run starts. */
@@ -781,6 +811,32 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(self::EXPORTED_PATH, $this->state->exportsOfOthers['archivist'][123]['path']);
 		self::assertSame($files, $this->storage->files);
 		self::assertSame($exports, $this->state->exports);
+	}
+
+	/**
+	 * occ stores the target user as it was typed, while the states of the copies are under the ID as
+	 * Nextcloud spells it: a run stores that ID before it reads them, so that it knows its copies.
+	 * A dry-run saves no setting, this one neither.
+	 */
+	public function testARunKnowsItsCopiesWhenOccStoredTheTargetUserInAnotherCase(): void {
+		$this->exportDocument();
+		$this->configService->save(['enabled' => true]);
+		$this->settings['target_user'] = 'PaperLess';
+		$this->service->run(true);
+		self::assertSame('PaperLess', $this->settings['target_user']);
+
+		$report = $this->service->run();
+
+		self::assertSame([0, 1], [$report->exported, $report->unchanged]);
+		self::assertSame('paperless', $this->settings['target_user']);
+
+		$this->settings['target_user'] = 'PaperLess';
+		$report = $this->service->syncDocument(123);
+
+		self::assertSame([0, 1], [$report->exported, $report->unchanged]);
+		self::assertSame('paperless', $this->settings['target_user']);
+		self::assertSame(1, $this->paperless->downloads);
+		self::assertSame(['paperless'], $this->state->exportOwners());
 	}
 
 	public function testRunRecordsWhenItStartedAndEnded(): void {
@@ -2428,6 +2484,26 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame([['type' => 'import-success', 'path' => $path]], $completed->entries, 'Paperless named no document.');
 		self::assertArrayNotHasKey($path, $this->storage->files);
 		self::assertSame([], $this->state->imports);
+	}
+
+	/**
+	 * An inbox that Nextcloud can't read, such as one with an external storage in it that is off, is
+	 * an error of the run, which exports its documents all the same.
+	 */
+	public function testAnInboxThatNextcloudCannotListLeavesTheExportAlone(): void {
+		$inbox = 'Dokumente/Paperless/Eingang';
+		$failure = new RuntimeException('The scanner is off.');
+		$this->storage->listFailures[TestStorage::USER] = $failure;
+		$this->logger->expects(self::once())->method('warning')->with(
+			'Paperless Sync could not go through the inbox {path} of {user}, so its files wait for the next run: {error}',
+			['path' => $inbox, 'user' => 'paperless', 'error' => 'The scanner is off.', 'exception' => $failure],
+		);
+
+		$report = $this->exportDocument();
+
+		self::assertSame(["ERROR: Import {$inbox}: The scanner is off.", 'EXPORT P123: ' . self::EXPORTED_PATH], $report->actions);
+		self::assertSame([1, 1], [$report->errors, $report->exported]);
+		self::assertSame('completed-with-errors', $this->settings['status_last_state']);
 	}
 
 	public function testFailedImportMovesFileAndWritesDiagnostic(): void {

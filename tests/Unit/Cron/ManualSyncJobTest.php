@@ -23,7 +23,6 @@ use OCA\PaperlessSync\Tests\Doubles\TestServer;
 use OCA\PaperlessSync\Tests\Doubles\TestStateRepository;
 use OCA\PaperlessSync\Tests\Doubles\TestStorage;
 use OCA\PaperlessSync\Tests\Doubles\TestTimeZones;
-use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\Config\IUserConfig;
 use OCP\Lock\ILockingProvider;
@@ -77,7 +76,7 @@ final class ManualSyncJobTest extends TestCase {
 			$this->ownerMapping(),
 		);
 		$this->jobList = $this->createMock(IJobList::class);
-		$this->job = new ManualSyncJob($this->createStub(ITimeFactory::class), $this->savedSettings(), $sync, $this->jobList, $this->logger);
+		$this->job = new ManualSyncJob($clock, $this->savedSettings(), $sync, $this->jobList, $this->logger);
 		$this->job->setId('42');
 		OC::$server = new TestServer([LoggerInterface::class => new NullLogger()]);
 	}
@@ -123,12 +122,14 @@ final class ManualSyncJobTest extends TestCase {
 
 	/**
 	 * Another run holds the lock, which may be a dry-run or forgetting copies that don't make the
-	 * changes of this run: the run waits for the next background jobs, with the same administrator.
+	 * changes of this run: the run tries again a minute later, with the same administrator. A job for
+	 * now is one that the same cron run takes again at once, over and over, while the other run works.
 	 */
-	public function testRunWhileAnotherIsActiveWaitsForTheNextBackgroundJobs(): void {
+	public function testRunWhileAnotherIsActiveTriesAgainAMinuteLater(): void {
 		$this->locking->method('acquireLock')->willThrowException(new LockedException('paperless_sync::synchronization'));
 		$this->job->setArgument(['author' => 'admin']);
-		$this->jobList->expects(self::once())->method('add')->with(ManualSyncJob::class, ['author' => 'admin']);
+		$this->jobList->expects(self::never())->method('add');
+		$this->jobList->expects(self::once())->method('scheduleAfter')->with(ManualSyncJob::class, TestClock::START + 60, ['author' => 'admin']);
 		$this->logger->expects(self::never())->method('error');
 		$this->logger->expects(self::once())->method('info')->with('Paperless synchronization by hand postponed: another run is active.');
 
@@ -158,6 +159,7 @@ final class ManualSyncJobTest extends TestCase {
 
 	public function testCompletedRunIsNotQueuedAgain(): void {
 		$this->jobList->expects(self::never())->method('add');
+		$this->jobList->expects(self::never())->method('scheduleAfter');
 
 		$this->job->start($this->createStub(IJobList::class));
 	}

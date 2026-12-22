@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.16](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.15...v1.10.16) (2026-12-22)
+
+### Bug fixes
+
+- A file of the inbox that someone replaces while a run works, such as a scanner that saves every scan as `scan.pdf`, stays in the inbox and goes to Paperless in the next run. Until now, a run that finished the import of the former content deleted the file with its new content, or moved it to the error folder.
+- Several files of the inbox with the same content become one document: a run sends the first, and the others wait for the next run, which finds the document. Until now, Paperless-ngx 3.x imported each of them, and 2.x refused the others as duplicates.
+- A failed import with a very long name, such as one of more than 70 Chinese characters, reaches the error folder with its `.error.txt`, and its user gets the notification. The name is cut where needed, and the `.error.txt` gives the whole name.
+- With *Skip and report conflict*, an edit that someone saves in a copy while the run downloads the new content of its document stays, as one from before the run does.
+- A Paperless that no longer answers holds a run up for one timeout of the inbox, not for one with each pending upload, and the status doesn't call such a run interrupted.
+- The notification about runs that keep failing gives an error that the app explains in the language of the administrator.
+- A switch of the settings that a script sends as the text `false` turns off, also the one that deletes copies for good. A tag named `0` can be an excluded tag.
+- **The app knows its copies again after an update from before 1.10:** when the target user had been typed in another case, such as `Dennis` for the user `dennis`, the update to 1.10 corrected the setting but not the states of the copies. The next run then wrote the whole archive again, with *Skip and report conflict* it reported every document as a conflict, and with an archive for each user it could remove copies that it had just written. This update brings the setting and the states together, also on an installation that has run since. Nothing needs to be done.
+- ***Synchronize now* during a long run** no longer keeps a process of the background jobs busy, with a line in the log for each try: it tries again once a minute until the other run has ended.
+- **`occ paperless_sync:status`** says how the last run ended also when Nextcloud fails to list the shares of the target user, and names that failure, in `tagSharesError` of the JSON output.
+- **Tags that a user may see** keeps its rows when you type in one while a save runs. In browsers such as Chrome and Edge, a tag that you were typing as the answer came emptied the whole table without a word, and the next save lifted every limit, so that those users could get other documents again. Look at the table once: a row that you entered and that is missing needs to be entered again.
+- A row of **Tags that a user may see** whose user Nextcloud doesn't know is marked as soon as you leave its field, as the target user is, and a save that the table refuses leads to the row that it names instead of always to the first one. The list of its users says who is disabled.
+- **Remove these shares** asks first, as everyone whom a share reaches loses it, not only the users with tags.
+- The settings page works better with the keyboard: after an action such as **Save**, the focus is on its button again instead of nowhere, and Enter that takes a word of an input method, as for Chinese, no longer adds a half-typed tag.
+- The field *Paperless users with another Nextcloud ID* is as wide as the page, so that a line such as `jdoe = john.doe` fits.
+- The buttons **Copy** of the webhook and of the health check copy also when Nextcloud runs on plain HTTP, as **Copy report** did already.
+- The report, the settings and the messages in Files show names and reasons as they are: a file such as `Costs <2026> & more.pdf`, or a tag with such characters, no longer shows signs such as `&lt;` in its name or loses a part of it.
+- The report no longer says that a run deletes a copy for good: the copy goes to the trash bin of its user in Nextcloud.
+- The rule *Send to Paperless* in Flow asks for the tags of Paperless again after a failure, once you click into its field, and says in your language that Nextcloud could not be reached.
+
+### Performance
+
+- Runs no longer write to the database for every document that Paperless ever deleted, or that waits in its trash without a copy in Nextcloud.
+
 ## [1.10.15](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.14...v1.10.15) (2026-12-21)
 
 ### Bug fixes

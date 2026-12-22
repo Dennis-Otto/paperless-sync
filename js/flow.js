@@ -20,9 +20,11 @@
 	// The tags of Paperless at most that the field suggests for the name being typed.
 	const MAX_SUGGESTIONS = 50
 
+	// The texts go into textContent and an attribute, never into HTML, so their parameters stay as
+	// they are, neither escaped for HTML nor cleaned as HTML.
 	function translate(text, parameters) {
 		if (window.t) {
-			return window.t('paperless_sync', text, parameters, undefined, { escape: false })
+			return window.t('paperless_sync', text, parameters, undefined, { escape: false, sanitize: false })
 		}
 		return text.replace(/{(\w+)}/g, function(placeholder, name) {
 			return parameters && name in parameters ? String(parameters[name]) : placeholder
@@ -59,25 +61,38 @@
 		})
 	}
 
-	// The names of the tags of Paperless, which the settings of the app read with its token, once
-	// for every form of the page. An administrator may ask; a failure says why.
+	// Asks the app for the names of the tags of Paperless, which it reads with its token. An
+	// administrator may ask; a failure says why.
+	async function fetchTags() {
+		let response
+		try {
+			response = await window.fetch(window.OC.generateUrl('/apps/paperless_sync/settings/paperless/tags'), {
+				credentials: 'same-origin',
+				headers: { Accept: 'application/json', requesttoken: window.OC.requestToken },
+			})
+		} catch {
+			// fetch() fails only when no answer arrives: the network or Nextcloud is down.
+			throw new Error(translate('Nextcloud could not be reached. Check the connection and try again.'))
+		}
+		const answer = await response.json().catch(function() {
+			return {}
+		})
+		if (!response.ok) {
+			throw new Error(typeof answer.message === 'string' ? answer.message : translate('Paperless Sync could not list the tags of Paperless.'))
+		}
+		return Array.isArray(answer.tags) ? answer.tags.filter(function(tag) {
+			return typeof tag === 'string'
+		}) : []
+	}
+
+	// The names once for every form of the page. A failure, such as while Paperless was down, is
+	// not kept: the next form asks again, and so does a field that gets the focus.
 	let paperlessTags = null
 	function loadTags() {
 		if (paperlessTags === null) {
-			const url = window.OC.generateUrl('/apps/paperless_sync/settings/paperless/tags')
-			paperlessTags = window.fetch(url, {
-				credentials: 'same-origin',
-				headers: { Accept: 'application/json', requesttoken: window.OC.requestToken },
-			}).then(async function(response) {
-				const answer = await response.json().catch(function() {
-					return {}
-				})
-				if (!response.ok) {
-					throw new Error(typeof answer.message === 'string' ? answer.message : translate('Paperless Sync could not list the tags of Paperless.'))
-				}
-				return Array.isArray(answer.tags) ? answer.tags.filter(function(tag) {
-					return typeof tag === 'string'
-				}) : []
+			paperlessTags = fetchTags()
+			paperlessTags.catch(function() {
+				paperlessTags = null
 			})
 		}
 		return paperlessTags
@@ -97,7 +112,9 @@
 			// The operation that the form last gave Flow, which Flow gives back as its attribute.
 			this.operation = null
 			this.tags = []
+			// The names of the tags of Paperless, and whether the last request for them failed.
 			this.known = []
+			this.failed = false
 		}
 
 		connectedCallback() {
@@ -133,14 +150,26 @@
 				this.suggest()
 				this.emit()
 			})
-			this.show()
-			loadTags().then((tags) => {
-				this.known = tags
-				this.status.textContent = tags.length === 0 ? translate('Paperless has no tags yet.') : ''
-				this.suggest()
-			}, (error) => {
-				this.status.textContent = error.message
+			this.input.addEventListener('focus', () => {
+				if (this.failed) {
+					this.load()
+				}
 			})
+			this.show()
+			this.load()
+		}
+
+		// Shows the suggestions once the tags of Paperless are there, or why they are not.
+		async load() {
+			this.failed = false
+			try {
+				this.known = await loadTags()
+				this.status.textContent = this.known.length === 0 ? translate('Paperless has no tags yet.') : ''
+				this.suggest()
+			} catch (error) {
+				this.failed = true
+				this.status.textContent = error.message
+			}
 		}
 
 		attributeChangedCallback(name, previous, value) {

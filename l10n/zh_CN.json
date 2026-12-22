@@ -90,7 +90,7 @@
 		"Tags changed": "已更改的标签",
 		"In the trash of Paperless: the copy moves to the deleted folder.": "位于 Paperless 的回收站中：副本将移至已删除文件夹。",
 		"Gone from Paperless: the copy moves to the deleted folder.": "已从 Paperless 中消失：副本将移至已删除文件夹。",
-		"The copy is deleted for good.": "副本将被永久删除。",
+		"Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.": "已从 Paperless 中消失：副本将进入其用户在 Nextcloud 中的回收站。",
 		"The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.": "设置排除了该文档（它带有被排除的标签，或没有要镜像的标签）：其副本将被移除。",
 		"This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.": "由于该文档在 Paperless 中的所有者、权限或者设置发生了变化，此用户不再获得该文档：此副本将被移除。",
 		"Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.": "在连续 {limit} 次扫描中已有 {scans} 次未在 Paperless 中找到：在此之前副本会保留。",
@@ -142,6 +142,7 @@
 		"Last call, {time}: the tags of P{document} changed.": "最近一次调用（{time}）：P{document} 的标签已更改。",
 		"Last call, {time}: the copy of P{document} was current already.": "最近一次调用（{time}）：P{document} 的副本已是最新。",
 		"Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.": "最近一次调用（{time}）：设置排除了 P{document}，例如位于 Paperless 收件箱中的文档。",
+		"Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.": "最近一次调用（{time}）：P{document} 正在等待其在 Paperless 中的所有者得到确定，例如上传文件的所有者。之后由定时运行处理。",
 		"Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.": "最近一次调用（{time}）：Paperless 中没有有效的文档 P{document}。位于回收站中或已删除的文档由定时运行处理。",
 		"Last call, {time}: P{document} waits for the next background jobs.": "最近一次调用（{time}）：P{document} 正在等待下一批后台任务。",
 		"Last call, {time}: nothing changed for P{document}, as scheduled synchronization or the export is off.": "最近一次调用（{time}）：P{document} 没有任何更改，因为定时同步或导出已关闭。",
@@ -726,6 +727,9 @@
 		"A user in this table gets every document with at least one of their tags in an archive of their own, whoever owns it, which counts against their quota, and no other document; Paperless Unified Search shows them the same. A user without tags, or not in the table, sees what they see today, and the target user always gets every document.": "此表中的用户会在自己的归档中获得至少带有其一个标签的每个文档，无论文档归谁所有，这些副本计入其配额，且不会获得其他文档；Paperless Unified Search 向其显示的内容相同。没有标签或不在表中的用户看到的内容与现在相同，目标用户始终获得每个文档。",
 		"These shares of the target user show, or may show, a user with tags every document in them, whatever their tags:": "目标用户的这些共享会（或可能会）向带标签的用户显示其中的每个文档，无论其标签如何：",
 		"Remove these shares": "移除这些共享",
+		"_Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay._::_Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay._": [
+			"要移除 %n 个共享吗？通过它们获得访问权限的所有人都会失去访问权限，不仅限于带标签的用户。文件会保留。"
+		],
 		"Nextcloud did not list the shares of %1$s: %2$s": "Nextcloud 未列出 %1$s 的共享：%2$s",
 		"Nextcloud did not remove the shares: %s": "Nextcloud 未移除这些共享：%s",
 		"Shares of the archive": "归档的共享",

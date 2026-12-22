@@ -388,7 +388,7 @@ OC.L10N.register(
 		"Imported": "Importé",
 		"In the trash of Paperless: the copy moves to the deleted folder.": "Dans la corbeille de Paperless : la copie passe dans le dossier des supprimés.",
 		"Gone from Paperless: the copy moves to the deleted folder.": "Disparu de Paperless : la copie passe dans le dossier des supprimés.",
-		"The copy is deleted for good.": "La copie est supprimée définitivement.",
+		"Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.": "Disparu de Paperless : la copie va dans la corbeille de son utilisateur dans Nextcloud.",
 		"The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.": "Les paramètres écartent le document, avec une étiquette exclue ou sans étiquette à refléter : sa copie est retirée.",
 		"Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.": "Absent de Paperless lors de {scans} analyses sur {limit} d’affilée : la copie reste jusque-là.",
 		"Paperless imported it as document {document}.": "Paperless l’a importé comme document {document}.",
@@ -546,6 +546,7 @@ OC.L10N.register(
 		"Last call, {time}: the copy of P{document} was current already.": "Dernier appel, {time} : la copie de P{document} était déjà à jour.",
 		"Last call, {time}: the settings exclude P{document}, such as a document in the inbox of Paperless.": "Dernier appel, {time} : les paramètres excluent P{document}, comme un document dans la boîte de réception de Paperless.",
 		"Last call, {time}: the tags of P{document} changed.": "Dernier appel, {time} : les étiquettes de P{document} ont changé.",
+		"Last call, {time}: P{document} waits until its owner in Paperless is clear, such as that of an upload. A scheduled run handles it then.": "Dernier appel, {time} : P{document} attend que son propriétaire dans Paperless soit connu, comme celui d’un envoi. Une exécution planifiée le traite ensuite.",
 		"Last call, {time}: Paperless shows no active document P{document}. A scheduled run handles a document in the trash or deleted.": "Dernier appel, {time} : Paperless ne montre aucun document actif P{document}. Une exécution planifiée traite un document dans la corbeille ou supprimé.",
 		"Last call, {time}: P{document} waits for the next background jobs.": "Dernier appel, {time} : P{document} attend les prochaines tâches de fond.",
 		"Last call, {time}: nothing changed for P{document}, as scheduled synchronization or the export is off.": "Dernier appel, {time} : rien n’a changé pour P{document}, car la synchronisation planifiée ou l’export est désactivé.",
@@ -797,6 +798,11 @@ OC.L10N.register(
 		"A user in this table gets every document with at least one of their tags in an archive of their own, whoever owns it, which counts against their quota, and no other document; Paperless Unified Search shows them the same. A user without tags, or not in the table, sees what they see today, and the target user always gets every document.": "Un utilisateur de ce tableau reçoit chaque document portant au moins une de ses étiquettes dans une archive à lui, quel qu’en soit le propriétaire, qui compte dans son quota, et aucun autre document ; Paperless Unified Search lui montre la même chose. Un utilisateur sans étiquettes, ou absent du tableau, voit ce qu’il voit aujourd’hui, et l’utilisateur cible reçoit toujours chaque document.",
 		"These shares of the target user show, or may show, a user with tags every document in them, whatever their tags:": "Ces partages de l’utilisateur cible montrent, ou peuvent montrer, à un utilisateur avec des étiquettes chaque document qu’ils contiennent, quelles que soient ses étiquettes :",
 		"Remove these shares": "Retirer ces partages",
+		"_Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay._::_Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay._": [
+			"Retirer %n partage ? Tous ceux qu’il atteint le perdent, pas seulement les utilisateurs avec des étiquettes. Les fichiers restent.",
+			"Retirer %n partages ? Tous ceux qu’ils atteignent les perdent, pas seulement les utilisateurs avec des étiquettes. Les fichiers restent.",
+			"Retirer %n partages ? Tous ceux qu’ils atteignent les perdent, pas seulement les utilisateurs avec des étiquettes. Les fichiers restent."
+		],
 		"Nextcloud did not list the shares of %1$s: %2$s": "Nextcloud n’a pas listé les partages de %1$s : %2$s",
 		"Nextcloud did not remove the shares: %s": "Nextcloud n’a pas retiré les partages : %s",
 		"Shares of the archive": "Partages de l’archive",

@@ -12,6 +12,7 @@ namespace OCA\PaperlessSync\Service;
 use OCA\PaperlessSync\Model\Owners;
 use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncReport;
+use OCP\AppFramework\Utility\ITimeFactory;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -50,8 +51,11 @@ use Psr\Log\LoggerInterface;
  *   report names when no document appeared.
  *
  * Nothing is deleted, and a file in the error folder stays there. A search or a task that
- * Paperless can't answer keeps the record, and the run holds every document of the account. A
- * dry-run reads the same and changes nothing in Paperless or in the records; it routes the
+ * Paperless can't answer keeps the record, and the run holds every document of the account. So
+ * does a record whose document may be that of another user's record of its content, which Paperless
+ * didn't answer for. A Paperless that hangs would keep the run for a minute with each record, so
+ * after the first question that it leaves without an answer the other records wait for the next
+ * run. A dry-run reads the same and changes nothing in Paperless or in the records; it routes the
  * documents as the run would.
  */
 final class UploadSettlement {
@@ -60,15 +64,25 @@ final class UploadSettlement {
 	 * its barcodes, in src/documents/barcodes.py, which names no document.
 	 */
 	public const SPLIT = 'Barcode splitting complete!';
+	/**
+	 * The seconds after which a failed request means that Paperless hangs: the client waits for up
+	 * to a minute, while an answer with an error comes at once.
+	 */
+	private const PATIENCE = 30;
 
+	private int $now;
+
+	/** @param \Closure(): void $heartbeat the sign of life of the run, for each record */
 	public function __construct(
 		private PaperlessClientInterface $paperless,
 		private SyncStateRepositoryInterface $state,
 		private Owners $owners,
 		private LoggerInterface $logger,
-		private int $now,
+		private ITimeFactory $clock,
+		private \Closure $heartbeat,
 		private bool $dryRun,
 	) {
+		$this->now = $clock->getTime();
 	}
 
 	/**
@@ -105,7 +119,11 @@ final class UploadSettlement {
 		$finders = [];
 		/** @var array<int, string> $named the documents that a task names, with the user of that task */
 		$named = [];
+		/** @var array<string, array<array-key, true>> $unanswered the users of the records that Paperless didn't answer for, by the SHA-256 of their contents */
+		$unanswered = [];
+		$hangs = false;
 		foreach ($records as $record) {
+			($this->heartbeat)();
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
 			$owner = $this->owners->paperlessUserOf($user);
@@ -123,6 +141,11 @@ final class UploadSettlement {
 				$this->end($record);
 				continue;
 			}
+			if ($hangs) {
+				$unanswered[(string)($record['sha256'] ?? '')][$user] = true;
+				continue;
+			}
+			$asked = $this->clock->getTime();
 			try {
 				$found = $this->documentOf($record, $knownContent, $withoutTask);
 				if ($found === false) {
@@ -135,6 +158,8 @@ final class UploadSettlement {
 				}
 			} catch (\Throwable $exception) {
 				$hold = true;
+				$hangs = $this->hung($asked);
+				$unanswered[(string)($record['sha256'] ?? '')][$user] = true;
 				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
 				continue;
 			}
@@ -149,7 +174,10 @@ final class UploadSettlement {
 				$finders[$document] = ($finders[$document] ?? 0) + 1;
 			}
 		}
+		// Paperless answered for each of these records, so they have a patience of their own.
+		$hangs = false;
 		foreach ($candidates as [$record, $owner, $document, $byTask]) {
+			($this->heartbeat)();
 			$user = (string)($record['user_id'] ?? '');
 			$path = (string)($record['path'] ?? '');
 			// The document of a task is never the upload of the user's record of that content without a
@@ -157,6 +185,12 @@ final class UploadSettlement {
 			if ($byTask && isset($withoutTask[self::contentOf($record)])) {
 				$this->lookOnBeyond($record, $document);
 			}
+			// A document that only its content names may be that of another user's upload that Paperless didn't answer for.
+			if ($hangs || (!$byTask && array_diff_key($unanswered[(string)($record['sha256'] ?? '')] ?? [], [$user => true]) !== [])) {
+				$hold = true;
+				continue;
+			}
+			$asked = $this->clock->getTime();
 			// A document that a task of the same user names is that task's, which gives it its owner. The
 			// record without a task looks on for a newer document of its content, as its own upload may
 			// still create one: Paperless-ngx 3.x imports a duplicate as a second document.
@@ -172,6 +206,7 @@ final class UploadSettlement {
 					$current = $this->ownerOf($document, $documents);
 				} catch (\Throwable $exception) {
 					$hold = true;
+					$hangs = $this->hung($asked);
 					($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), $document, $path);
 					continue;
 				}
@@ -192,12 +227,18 @@ final class UploadSettlement {
 				$this->giveOwner($record, $owner, $account, $document, $byTask, $reports[$user] ?? $report, $documents);
 			} catch (\Throwable $exception) {
 				$hold = true;
+				$hangs = $this->hung($asked);
 				($reports[$user] ?? $report)->error(new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), $document, $path);
 			}
 		}
 		$this->noticeOfWaitingUploads($report, $account);
 
 		return $hold;
+	}
+
+	/** Whether a request that failed, asked at $asked, waited so long that Paperless hangs. */
+	private function hung(int $asked): bool {
+		return $this->clock->getTime() - $asked >= self::PATIENCE;
 	}
 
 	/**

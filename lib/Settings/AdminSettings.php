@@ -22,6 +22,7 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IL10N;
 use OCP\IURLGenerator;
+use OCP\RichObjectStrings\IRichTextFormatter;
 use OCP\Settings\IDelegatedSettings;
 use OCP\SetupCheck\SetupResult;
 
@@ -43,6 +44,7 @@ final class AdminSettings implements IDelegatedSettings {
 		private IL10N $l10n,
 		private GettingStarted $gettingStarted,
 		private HealthToken $healthToken,
+		private IRichTextFormatter $richTextFormatter,
 	) {
 	}
 
@@ -99,7 +101,8 @@ final class AdminSettings implements IDelegatedSettings {
 
 	/**
 	 * What the setup checks of the app say under Administration → Overview, also on top of this
-	 * page: their warnings and errors, that of the runs before that of the background jobs.
+	 * page: their warnings and errors, that of the runs before that of the background jobs, each as
+	 * plain text, with the values of its description in their places.
 	 *
 	 * @return list<array{severity: string, description: string}>
 	 */
@@ -108,7 +111,12 @@ final class AdminSettings implements IDelegatedSettings {
 		foreach ([$this->syncHealth, $this->backgroundJobMode] as $check) {
 			$result = $check->run();
 			if (in_array($result->getSeverity(), [SetupResult::WARNING, SetupResult::ERROR], true)) {
-				$results[] = ['severity' => $result->getSeverity(), 'description' => (string)$result->getDescription()];
+				/** @var array<string, array<string, string>> $values */
+				$values = $result->getDescriptionParameters() ?? [];
+				$results[] = [
+					'severity' => $result->getSeverity(),
+					'description' => $this->richTextFormatter->richToParsed((string)$result->getDescription(), $values),
+				];
 			}
 		}
 
