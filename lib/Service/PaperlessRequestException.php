@@ -30,12 +30,14 @@ class PaperlessRequestException extends RuntimeException implements Translatable
 	/**
 	 * @param string $message the message of the failure, without the token and the queries of its URLs
 	 * @param ?RunError $error what happened and what to do, in the words of the app, or null for a failure that it can't explain
+	 * @param int $status the status of the answer of Paperless, or 0 without one, which getCode() gives
 	 */
 	public function __construct(
 		string $message,
 		private readonly ?RunError $error = null,
+		int $status = 0,
 	) {
-		parent::__construct($message);
+		parent::__construct($message, $status);
 	}
 
 	public function runError(): RunError {

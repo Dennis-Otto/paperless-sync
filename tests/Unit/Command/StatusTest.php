@@ -54,6 +54,7 @@ final class StatusTest extends TestCase {
 
 		self::assertSame(
 			"State:               Never run\n"
+			. "Health:              off, scheduled runs are off\n"
 			. "Last started:        —\n"
 			. "Last finished:       —\n"
 			. "Last successful run: —\n"
@@ -141,7 +142,7 @@ final class StatusTest extends TestCase {
 		self::assertSame(Status::OK, $this->execute(['--output' => 'json']));
 
 		$status = json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
-		self::assertSame($this->statusService->overview($this->configService->get()) + ['tagShares' => [], 'tagSharesError' => '', 'tokenUnreadable' => false], $status, 'With the shares that show a user with tags more than their tags, none here.');
+		self::assertSame($this->statusService->overview($this->configService->get()) + ['healthy' => true, 'health' => 'off', 'failedRuns' => 0, 'failingSince' => 0, 'tagShares' => [], 'tagSharesError' => '', 'tokenUnreadable' => false], $status, 'With the shares that show a user with tags more than their tags, none here.');
 	}
 
 	/**
@@ -201,6 +202,37 @@ final class StatusTest extends TestCase {
 	}
 
 	/** A run by hand that the background jobs have not started says since when it waits, and when they last ran (#438). */
+	/**
+	 * The health of the mirror by the exit code of --health: a mirror whose runs stopped is not
+	 * healthy, although its last run succeeded, and a dry-run says nothing about it.
+	 */
+	public function testHealthTellsWhetherTheMirrorWorks(): void {
+		$this->configService->save(['enabled' => true]);
+		self::assertSame(Status::OK, $this->execute(['--health' => true]), 'No run has succeeded yet.');
+		$this->statusService->started(false);
+		$this->statusService->completed(new SyncReport(false, $this->clock->time, $this->clock->time));
+		self::assertSame(Status::OK, $this->execute(['--health' => true]));
+		self::assertStringContainsString("Health:              ok, the last run succeeded in time\n", $this->command->getDisplay());
+
+		$this->clock->advance(3 * 86400);
+		self::assertSame([Status::FAILED, Status::OK], [$this->execute(['--health' => true]), $this->execute(['--exit-code' => true])], 'The last run ended well, three days ago.');
+		self::assertStringContainsString("Health:              stale, the runs have stopped, check the background jobs of Nextcloud\n", $this->command->getDisplay());
+
+		$report = new SyncReport(false, $this->clock->time, $this->clock->time);
+		$report->error('P2: Paperless timed out');
+		$this->statusService->completed($report);
+		self::assertSame(Status::ERRORS, $this->execute(['--health' => true]));
+		$this->statusService->failed(new RuntimeException('Paperless is not reachable.'));
+		$this->statusService->started(true);
+		$this->statusService->completed(new SyncReport(true, $this->clock->time, $this->clock->time));
+		self::assertSame([Status::FAILED, Status::OK], [$this->execute(['--health' => true]), $this->execute(['--exit-code' => true])]);
+		self::assertStringContainsString('Health:              failed, the last run failed, 2 in a row since ' . date(DATE_ATOM, $this->clock->time) . "\n", $this->command->getDisplay());
+		self::assertSame(Status::FAILED, $this->execute(['--health' => true, '--output' => 'json']));
+		/** @var array<string, mixed> $status */
+		$status = json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame([false, 'failed', 2, $this->clock->time], [$status['healthy'], $status['health'], $status['failedRuns'], $status['failingSince']]);
+	}
+
 	public function testARunThatWaitsTooLongForTheBackgroundJobsSaysSo(): void {
 		$this->settings['status_last_state'] = 'queued';
 		$this->settings['status_last_queued'] = $this->clock->time - 3600;

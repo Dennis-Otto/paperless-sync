@@ -115,7 +115,7 @@ final class FileActions {
 				}
 				continue;
 			}
-			foreach ($this->storage->listFiles($userId, $node['path'], true) as $file) {
+			foreach ($this->storage->walkFiles($userId, $node['path'], true) as $file) {
 				if (isset($files[$file['id']])) {
 					continue;
 				}
@@ -126,7 +126,7 @@ final class FileActions {
 					continue;
 				}
 				$files[$file['id']] = ['path' => $file['path'], 'folder' => self::folderBelow($node['path'], $file['path'])];
-				// More than a batch is refused anyway, so the files beyond it need no lookups.
+				// More than a batch is refused anyway, so the rest of a huge folder isn't even listed.
 				if (count($files) > $config->batchSize) {
 					return self::refused(self::REFUSED_TOO_MANY, $node['name'], $config);
 				}
@@ -136,6 +136,8 @@ final class FileActions {
 			return self::refused(self::REFUSED_TOO_MANY, '', $config);
 		}
 
+		// The folders come as Nextcloud lists them, and the files go to Paperless in the order of their paths.
+		uasort($files, static fn (array $left, array $right): int => strcmp($left['path'], $right['path']));
 		$queued = 0;
 		$waiting = 0;
 		foreach ($files as $fileId => $file) {

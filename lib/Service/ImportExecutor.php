@@ -61,8 +61,8 @@ final class ImportExecutor {
 	private ?int $owner;
 	/** What takes the owner from the documents of the uploads, or null to leave it as Paperless or $scope gives it. */
 	private ?OwnerlessUploads $ownerless;
-	/** @var array<string, true> the SHA-256 of the content of each file that the run sent to Paperless */
-	private array $sent = [];
+	/** @var array<string, true>|null the SHA-256 of the content of each file that is on its way into Paperless, of this run and of earlier uploads, once the run has a file to upload */
+	private ?array $onTheirWay = null;
 	/** @var list<string> the names of the first files that the run set aside */
 	private array $setAsideNames = [];
 
@@ -184,8 +184,8 @@ final class ImportExecutor {
 	 * becoming a second document. A document that the MD5 alone found counts only once the
 	 * SHA-256 of its original is the file's; in per-user ownership only a document of the inbox's
 	 * user counts, whose owner is read before, so that any other document costs no download. A
-	 * second file with the content of one that this run sent waits for the next run, which finds
-	 * the document of the first.
+	 * second file with the content of one that Paperless still imports, which this run, an earlier
+	 * one or Send to Paperless sent, waits, and a later run finds the document of the first.
 	 */
 	private function upload(Upload $action): void {
 		if ($this->tags->unavailableFor($action->folder)) {
@@ -208,7 +208,8 @@ final class ImportExecutor {
 			$this->imported($action, $known);
 			return;
 		}
-		if (isset($this->sent[$content->sha256])) {
+		$this->onTheirWay ??= array_fill_keys($this->state->contentsOnTheirWay($this->now() - ImportPlanner::TASK_TIMEOUT, $this->scope !== null ? $this->config->targetUser : null), true);
+		if (isset($this->onTheirWay[$content->sha256])) {
 			++$this->report->skipped;
 			return;
 		}
@@ -223,7 +224,7 @@ final class ImportExecutor {
 			}
 		}
 		if ($this->dryRun) {
-			$this->sent[$content->sha256] = true;
+			$this->onTheirWay[$content->sha256] = true;
 			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
 			++$this->report->importsSubmitted;
 			return;
@@ -243,7 +244,7 @@ final class ImportExecutor {
 			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
 			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids'], $content);
-			$this->sent[$content->sha256] = true;
+			$this->onTheirWay[$content->sha256] = true;
 			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
 			if ($recorded && !$lost) {
 				UploadRecords::started($this->state, $this->config->targetUser, $content, $taskId);
@@ -257,6 +258,7 @@ final class ImportExecutor {
 				'attempts' => 0,
 				'retry_at' => 0,
 				'last_error' => null,
+				'sha256' => $content->sha256,
 			]);
 			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
 			++$this->report->importsSubmitted;

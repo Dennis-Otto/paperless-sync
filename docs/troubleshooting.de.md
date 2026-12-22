@@ -7,7 +7,7 @@ Wenn etwas nicht funktioniert, sagt Paperless Sync, warum, und diese Seite führ
 - **Das Speichern der Einstellungen scheitert:** Die Meldung neben den Knöpfen, in der Leiste unten in *Administrationseinstellungen → Paperless Sync*, nennt die Ursache.
 - **Ein Lauf scheitert oder endet mit Fehlern:** Der Status oben in den Einstellungen zeigt den Zustand des letzten Laufs, auch eines geplanten, mit einem Kasten seiner Fehler, und das [Nextcloud-Protokoll](#das-protokoll-lesen) hat für jeden von ihnen einen Eintrag der App `paperless_sync`. Auf dem Server zeigt `occ paperless_sync:status` dasselbe.
 - **Gar kein Lauf startet:** Die [Hintergrundjobs](#kein-lauf-startet) von Nextcloud laufen nicht.
-- **Eine Datei fehlt oder liegt an einer unerwarteten Stelle:** Der Bericht des letzten Laufs, oder eines Testlaufs, hat eine Zeile für jede Datei, die der Lauf schreibt, verschiebt oder löscht.
+- **Eine Datei fehlt oder liegt an einer unerwarteten Stelle:** [Ein Dokument nachschlagen](guide.de.md#look-up-a-document) auf der Einstellungsseite sagt, wo die Kopien eines Dokuments sind und warum es keine gibt. Für alle zusammen: Der Bericht des letzten Laufs, oder eines Testlaufs, hat eine Zeile für jede Datei, die der Lauf schreibt, verschiebt oder löscht.
 
 ## Der Weg einer Anfrage zu Paperless
 

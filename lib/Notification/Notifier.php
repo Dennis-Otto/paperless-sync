@@ -86,6 +86,10 @@ final class Notifier implements INotifier {
 				$file = isset($parameters['file']) && is_array($parameters['file']) ? $parameters['file'] : [];
 				$this->import($notification, ['file' => ['id' => 0] + $file] + $parameters, $l->t('Paperless Sync could not send {file}: it was deleted, or you may no longer read it'));
 				break;
+			case NotificationPublisher::SUBJECT_SEND_UNFOLLOWED:
+				$parameters['reason'] = $l->t('A day after the upload, Paperless has no document with its content, and it does not show Paperless Sync what became of the upload. Look for the document in Paperless, and send the file again if it is not there. An administrator can give the account of Paperless Sync the permission View for Paperless Tasks; Paperless Sync then tells you how each import ends.');
+				$this->import($notification, $parameters, $l->t('It is not known whether {file} is in Paperless'));
+				break;
 			case NotificationPublisher::SUBJECT_SENT_WITHOUT_TAGS:
 				$this->sentWithoutTags($l, $notification, $parameters);
 				break;

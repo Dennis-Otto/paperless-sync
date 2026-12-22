@@ -150,7 +150,7 @@ Ja, mit einem Arbeitsablauf von Paperless, der bei *Dokument hinzugefügt* und *
 
 ### Gibt es eine Kommandozeile?
 
-Ja: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:forget` und `paperless_sync:create-account`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
+Ja: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:explain`, `paperless_sync:forget` und `paperless_sync:create-account`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
 
 ### Kann ich mehrere Paperless-Instanzen verbinden?
 

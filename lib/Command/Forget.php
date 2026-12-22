@@ -42,9 +42,14 @@ final class Forget extends Base {
 				HELP)
 			->addArgument('documents', InputArgument::OPTIONAL | InputArgument::IS_ARRAY, 'The IDs of the documents in Paperless, such as 123 or P123')
 			->addOption('all', null, InputOption::VALUE_NONE, 'Forget the content of every copy');
+		$this->addOutputOption();
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
+		$format = $this->outputFormat($input, $output);
+		if ($format === null) {
+			return self::FAILED;
+		}
 		/** @var list<string> $arguments */
 		$arguments = $input->getArgument('documents');
 		$all = $input->getOption('all') === true;
@@ -73,6 +78,12 @@ final class Forget extends Base {
 			return self::FAILED;
 		}
 
+		$unknown = array_values(array_diff($documentIds, $forgotten));
+		if ($format !== 'plain') {
+			$this->writeJson($output, ['forgotten' => $forgotten, 'withoutCopy' => $unknown], $format);
+
+			return $unknown === [] ? self::OK : self::ERRORS;
+		}
 		$names = static fn (array $ids): string => implode(', ', array_map(static fn (int $id): string => "P{$id}", $ids));
 		$this->line($output, match (true) {
 			$forgotten === [] => 'No copy to forget.',
@@ -80,7 +91,6 @@ final class Forget extends Base {
 			$all => sprintf('The next runs export %d document(s) again.', count($forgotten)),
 			default => sprintf('The next runs export %d document(s) again: %s.', count($forgotten), $names($forgotten)),
 		});
-		$unknown = array_values(array_diff($documentIds, $forgotten));
 		if ($unknown !== []) {
 			$this->error($output, 'Paperless Sync has no copy of ' . $names($unknown) . '.');
 			return self::ERRORS;

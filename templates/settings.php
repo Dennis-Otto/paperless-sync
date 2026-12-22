@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{config: \OCA\PaperlessSync\Model\SyncConfig, status: array<string, mixed>, saveUrl: string, testUrl: string, accountUrl: string, resetUrl: string, runUrl: string, statusUrl: string, forgetUrl: string, previewUrl: string, filesUrl: string, tagsUrl: string, usersUrl: string, groupsUrl: string, tagSharesUrl: string, webhookStateUrl: string, webhook: array{configured: bool, created: int, url: string, lastCall: array{at: int, document: int, result: string, message: string}|null}, healthTokenUrl: string, healthToken: array{configured: bool, created: int, url: string}, health: list<array{check: 'runs'|'background-jobs', severity: string, description: string}>, setup: array{complete: bool, steps: list<array{id: string, state: 'done'|'next'|'todo'}>, estimate: string}} $_
+ * @var array{config: \OCA\PaperlessSync\Model\SyncConfig, status: array<string, mixed>, saveUrl: string, testUrl: string, accountUrl: string, resetUrl: string, runUrl: string, statusUrl: string, forgetUrl: string, documentUrl: string, previewUrl: string, filesUrl: string, tagsUrl: string, usersUrl: string, groupsUrl: string, tagSharesUrl: string, webhookStateUrl: string, webhook: array{configured: bool, created: int, url: string, lastCall: array{at: int, document: int, result: string, message: string}|null}, healthTokenUrl: string, healthToken: array{configured: bool, created: int, url: string}, health: list<array{check: 'runs'|'background-jobs', severity: string, description: string}>, setup: array{complete: bool, steps: list<array{id: string, state: 'done'|'next'|'todo'}>, estimate: string}} $_
  */
 
 use OCA\PaperlessSync\AppInfo\AppConstants;
@@ -102,6 +102,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 	data-run-url="<?php p($_['runUrl']); ?>"
 	data-status-url="<?php p($_['statusUrl']); ?>"
 	data-forget-url="<?php p($_['forgetUrl']); ?>"
+	data-document-url="<?php p($_['documentUrl']); ?>"
 	data-preview-url="<?php p($_['previewUrl']); ?>"
 	data-files-url="<?php p($_['filesUrl']); ?>"
 	data-tags-url="<?php p($_['tagsUrl']); ?>"
@@ -196,6 +197,18 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 			<p class="paperless-sync-errors-help"><a href="<?php p(AppConstants::troubleshooting($l->getLanguageCode(), 'messages-and-their-fixes')); ?>" target="_blank" rel="noreferrer noopener"><?php p($l->t('Messages and their fixes')); ?></a></p>
 		</div>
 	</div>
+
+	<details id="paperless-sync-lookup" class="paperless-sync-card paperless-sync-advanced">
+		<summary><?php p($l->t('Look up a document')); ?></summary>
+		<form id="paperless-sync-lookup-form">
+			<p class="settings-hint" id="paperless-sync-lookup-hint"><?php p($l->t('Does someone miss a document in Nextcloud? See where its copies are, what the next run does with it, or which setting keeps it out. The ID stands in the address of the document in Paperless and in the name of each copy, such as [P123].')); ?> <?php $help('look-up-a-document', $l->t('Look up a document')); ?></p>
+			<div class="paperless-sync-lookup-row">
+				<label class="paperless-sync-field"><span><?php p($l->t('ID of the document in Paperless, or its address there')); ?></span><input id="paperless-sync-lookup-id" type="text" inputmode="text" placeholder="123" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="paperless-sync-lookup-hint" required></label>
+				<button id="paperless-sync-lookup-start" type="submit"><?php p($l->t('Look up')); ?></button>
+			</div>
+		</form>
+		<div id="paperless-sync-lookup-result" class="paperless-sync-checks" role="status" hidden></div>
+	</details>
 
 	<form id="paperless-sync-form">
 		<section class="paperless-sync-card">

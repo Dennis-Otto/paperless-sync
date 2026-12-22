@@ -248,6 +248,16 @@ final class FileActionsTest extends TestCase {
 		self::assertSame([], $this->state->sends);
 	}
 
+	/** A folder with more files than a batch is refused as soon as they are found, not after Nextcloud listed the whole tree. */
+	public function testAHugeFolderIsRefusedBeforeItIsListed(): void {
+		foreach (range(1, 50) as $number) {
+			$this->file("Scans/{$number}.pdf");
+		}
+
+		self::assertSame(FileActions::REFUSED_TOO_MANY, $this->send([$this->storage->folderId('Scans', self::SENDER)])['refused']);
+		self::assertSame(4, $this->storage->walked);
+	}
+
 	public function testAFolderWithAsManyFilesAsABatchIsQueued(): void {
 		foreach (['a', 'b', 'c'] as $name) {
 			$this->file("Scans/{$name}.pdf");

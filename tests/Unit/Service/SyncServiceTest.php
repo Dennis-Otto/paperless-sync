@@ -3274,6 +3274,29 @@ final class SyncServiceTest extends TestCase {
 	}
 
 	/**
+	 * A second file with the content of one that an earlier run sent waits while Paperless still
+	 * imports the first, also one from another folder, and then ends with its document: Paperless
+	 * gets no content twice.
+	 */
+	public function testAFileWithTheContentOfAnEarlierUploadWaitsForItsDocument(): void {
+		$inbox = 'Dokumente/Paperless/Eingang/';
+		$this->storage->files[$inbox . 'scan.pdf'] = '%PDF-scan';
+		$this->service->run();
+		$this->storage->files[$inbox . 'again/scan.pdf'] = '%PDF-scan';
+
+		$report = $this->service->run();
+
+		self::assertSame([['scan.pdf'], 0, 1], [$this->paperless->uploadAttempts, $report->importsSubmitted, $report->skipped]);
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$this->paperless->originals = [hash('sha256', '%PDF-scan') => 77];
+
+		$report = $this->service->run();
+
+		self::assertSame([['scan.pdf'], 2], [$this->paperless->uploadAttempts, $report->importsSucceeded]);
+		self::assertSame([], $this->storage->files);
+	}
+
+	/**
 	 * A folder that names a tag keeps its name when someone renames the tag in Paperless, and goes on
 	 * giving it, which the first run says; so does a folder that no file used before, by a tag that
 	 * a setting names. "Create missing tags" makes no second tag of the former name.

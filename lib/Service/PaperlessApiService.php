@@ -1586,7 +1586,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			}
 			$message = $this->failureMessage($exception->getMessage(), $token);
 			$error = self::explained($exception->getCode(), $path, $message);
-			throw (int)$exception->getCode() === Http::STATUS_NOT_FOUND ? new PaperlessNotFoundException($message, $error) : new PaperlessRequestException($message, $error);
+			throw (int)$exception->getCode() === Http::STATUS_NOT_FOUND ? new PaperlessNotFoundException($message, $error) : new PaperlessRequestException($message, $error, (int)$exception->getCode());
 		}
 		if ($response->getStatusCode() === Http::STATUS_NOT_ACCEPTABLE) {
 			throw new PaperlessVersionException();
