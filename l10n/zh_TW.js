@@ -91,7 +91,7 @@ OC.L10N.register(
 		"Tags changed": "已變更的標籤",
 		"In the trash of Paperless: the copy moves to the deleted folder.": "位於 Paperless 的垃圾桶中：副本將移至已刪除資料夾。",
 		"Gone from Paperless: the copy moves to the deleted folder.": "已從 Paperless 中消失：副本將移至已刪除資料夾。",
-		"The copy is deleted for good.": "副本將被永久刪除。",
+		"Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.": "已從 Paperless 中消失：副本將進入其使用者在 Nextcloud 中的垃圾桶。",
 		"The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.": "設定排除了該文件（它帶有被排除的標籤，或沒有要鏡像的標籤）：其副本將被移除。",
 		"This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.": "由於該文件在 Paperless 中的擁有者、權限或者設定發生了變化，此使用者不再取得該文件：此副本將被移除。",
 		"Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.": "在連續 {limit} 次掃描中已有 {scans} 次未在 Paperless 中找到：在此之前副本會保留。",
@@ -727,6 +727,9 @@ OC.L10N.register(
 		"A user in this table gets every document with at least one of their tags in an archive of their own, whoever owns it, which counts against their quota, and no other document; Paperless Unified Search shows them the same. A user without tags, or not in the table, sees what they see today, and the target user always gets every document.": "此表中的使用者會在自己的封存中取得至少帶有其一個標籤的每個文件，無論文件歸誰所有，這些副本計入其配額，且不會取得其他文件；Paperless Unified Search 向其顯示的內容相同。沒有標籤或不在表中的使用者看到的內容與現在相同，目標使用者始終取得每個文件。",
 		"These shares of the target user show, or may show, a user with tags every document in them, whatever their tags:": "目標使用者的這些分享會（或可能會）向帶標籤的使用者顯示其中的每個文件，無論其標籤為何：",
 		"Remove these shares": "移除這些分享",
+		"_Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay._::_Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay._": [
+			"要移除 %n 個分享嗎？透過它們取得存取權限的所有人都會失去存取權限，不僅限於帶標籤的使用者。檔案會保留。"
+		],
 		"Nextcloud did not list the shares of %1$s: %2$s": "Nextcloud 未列出 %1$s 的分享：%2$s",
 		"Nextcloud did not remove the shares: %s": "Nextcloud 未移除這些分享：%s",
 		"Shares of the archive": "封存的分享",

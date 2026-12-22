@@ -388,7 +388,7 @@ OC.L10N.register(
 		"Imported": "Importado",
 		"In the trash of Paperless: the copy moves to the deleted folder.": "En la papelera de Paperless: la copia pasa a la carpeta de eliminados.",
 		"Gone from Paperless: the copy moves to the deleted folder.": "Ya no está en Paperless: la copia pasa a la carpeta de eliminados.",
-		"The copy is deleted for good.": "La copia se elimina definitivamente.",
+		"Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.": "Ya no está en Paperless: la copia va a la papelera de su usuario en Nextcloud.",
 		"The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.": "Los ajustes dejan fuera el documento, con una etiqueta excluida o sin una etiqueta que reflejar: su copia se quita.",
 		"Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.": "Ausente de Paperless en {scans} de {limit} análisis seguidos: la copia se queda hasta entonces.",
 		"Paperless imported it as document {document}.": "Paperless lo importó como documento {document}.",
@@ -797,6 +797,11 @@ OC.L10N.register(
 		"A user in this table gets every document with at least one of their tags in an archive of their own, whoever owns it, which counts against their quota, and no other document; Paperless Unified Search shows them the same. A user without tags, or not in the table, sees what they see today, and the target user always gets every document.": "Un usuario de esta tabla recibe cada documento con al menos una de sus etiquetas en un archivo propio, sea quien sea su propietario, que cuenta para su cuota, y ningún otro documento; Paperless Unified Search le muestra lo mismo. Un usuario sin etiquetas, o que no está en la tabla, ve lo que ve hoy, y el usuario de destino siempre recibe todos los documentos.",
 		"These shares of the target user show, or may show, a user with tags every document in them, whatever their tags:": "Estos recursos compartidos del usuario de destino muestran, o pueden mostrar, a un usuario con etiquetas cada documento que contienen, tenga las etiquetas que tenga:",
 		"Remove these shares": "Quitar estos recursos compartidos",
+		"_Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay._::_Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay._": [
+			"¿Quitar %n recurso compartido? Todos a los que llega lo pierden, no solo los usuarios con etiquetas. Los ficheros se quedan.",
+			"¿Quitar %n recursos compartidos? Todos a los que llegan los pierden, no solo los usuarios con etiquetas. Los ficheros se quedan.",
+			"¿Quitar %n recursos compartidos? Todos a los que llegan los pierden, no solo los usuarios con etiquetas. Los ficheros se quedan."
+		],
 		"Nextcloud did not list the shares of %1$s: %2$s": "Nextcloud no listó los recursos compartidos de %1$s: %2$s",
 		"Nextcloud did not remove the shares: %s": "Nextcloud no quitó los recursos compartidos: %s",
 		"Shares of the archive": "Recursos compartidos del archivo",

@@ -235,6 +235,10 @@
 		}
 
 		input.addEventListener('keydown', function(event) {
+			// The keys of an input method, such as Enter that takes a word of Chinese, are its own.
+			if (event.isComposing) {
+				return
+			}
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault()
 				if (!isOpen()) {
@@ -334,7 +338,6 @@
 		const previewList = element('path-preview-list')
 		const previewStoragePaths = element('path-preview-storage-paths')
 		const targetUser = element('target-user')
-		const targetUserHint = element('target-user-hint')
 		const webhookCreate = element('webhook-create')
 		const webhookRemove = element('webhook-remove')
 		const webhookState = element('webhook-state')
@@ -443,7 +446,9 @@
 				if (input.type === 'checkbox') {
 					values[input.dataset.setting] = input.checked
 				} else if (input.type === 'number') {
-					values[input.dataset.setting] = Number.parseInt(input.value, 10)
+					// NaN for an empty field, which goes out as null, and 100 for 1e2, which is a valid
+					// number to the browser.
+					values[input.dataset.setting] = input.valueAsNumber
 				} else {
 					values[input.dataset.setting] = input.value
 				}
@@ -487,9 +492,13 @@
 		// Shows the configuration that the server stored, normalized, as on load and in its answer
 		// to a save or a disconnect, and takes it as the saved state of the form. A change made
 		// while the server answered, since the snapshot that the request started with, stays in
-		// the form as an unsaved change: a copy of the form shows the configuration instead.
+		// the form as an unsaved change: a copy of the form shows the configuration instead. A tag
+		// that is typed in a row of the tags that a user may see is such a change as well, as the
+		// configuration draws the rows anew.
 		function applyConfig(config, sent) {
-			const changed = sent !== undefined && JSON.stringify(settings()) !== JSON.stringify(sent.settings)
+			const changed = sent !== undefined && (JSON.stringify(settings()) !== JSON.stringify(sent.settings) || userTagRows.some(function(row) {
+				return row.picker.typed()
+			}))
 			const tokenChanged = sent !== undefined && token.value !== sent.token
 			if (changed) {
 				const copy = form.cloneNode(true)
@@ -515,7 +524,7 @@
 			tagPickers.forEach(function(picker) {
 				picker.show()
 			})
-			checkTargetUser()
+			targetUserField.check()
 			refreshShares()
 			updateForm()
 		}
@@ -571,9 +580,24 @@
 			setText(save, willTest() ? translate('Test connection and save') : translate('Save'))
 		}
 
+		// The button that had the focus as an action turned the buttons off, or null. The browser takes
+		// the focus from a button that is off, so it goes back there after the action, unless the
+		// action moved it, such as to the setting of an error; from a button that the action hid, such
+		// as "Turn the webhook off", it goes to the one before it.
+		let busyButton = null
+
 		function setBusy(value) {
+			if (value) {
+				busyButton = buttons.includes(document.activeElement) ? document.activeElement : null
+			}
 			busy = value
 			updateButtons()
+			if (!value && busyButton !== null) {
+				if (document.activeElement === document.body || document.activeElement === busyButton) {
+					(busyButton.hidden ? busyButton.previousElementSibling : busyButton).focus({ preventScroll: true })
+				}
+				busyButton = null
+			}
 		}
 
 		// The tone is "progress" while an action runs, "success", or "error", which a screen reader
@@ -600,9 +624,9 @@
 			focusSetting(setting)
 		}
 
-		// Moves the focus to a setting, in view. The bar of the buttons sticks to the bottom of the
-		// window and may cover the setting, where focus() would leave it: it scrolls only to an
-		// element outside the window.
+		// Moves the focus to a setting or another control, in view. The bar of the buttons sticks to
+		// the bottom of the window and may cover it, where focus() would leave it: it scrolls only to
+		// an element outside the window.
 		function focusSetting(setting) {
 			const target = control(setting)
 			target.scrollIntoView({ block: 'center' })
@@ -613,7 +637,7 @@
 		// picker for its hidden setting.
 		function control(setting) {
 			if (setting === userTagsSetting) {
-				return userTagRows.length > 0 ? userTagRows[0].user : addUserTags
+				return userTagRows.length > 0 ? refusedRowUser() : addUserTags
 			}
 			const picker = setting.type === 'hidden' ? setting.closest('[data-tag-picker]') : null
 			return picker === null ? setting : picker.querySelector('[role="combobox"]')
@@ -998,7 +1022,7 @@
 			case 'missing':
 				return translate('Gone from Paperless: the copy moves to the deleted folder.')
 			case 'delete':
-				return translate('The copy is deleted for good.')
+				return translate('Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.')
 			case 'remove-excluded':
 				return translate('The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.')
 			case 'remove-reassigned':
@@ -1390,11 +1414,16 @@
 		}
 
 		// Copies a text to the clipboard: through the Clipboard API on HTTPS, and through a
-		// selected text area where the browser has no Clipboard API, such as on plain HTTP.
+		// selected text area where the browser has no Clipboard API, such as on plain HTTP, or
+		// refuses it, such as in a frame.
 		async function copyText(text) {
 			if (navigator.clipboard && window.isSecureContext) {
-				await navigator.clipboard.writeText(text)
-				return
+				try {
+					await navigator.clipboard.writeText(text)
+					return
+				} catch {
+					// The text area below.
+				}
 			}
 			const area = document.createElement('textarea')
 			area.value = text
@@ -1498,7 +1527,7 @@
 				showError(requestError(translate('The web server answered with status {status}, and the state of the run could not be read. Choose "Refresh" to see how the run ended.', { status }), status), '')
 				return
 			}
-			if (state.endsWith('running')) {
+			if (active(state)) {
 				showMessage(translate('The run takes longer than the web server waits for an answer. It continues in the background, and the status above shows when it ends.'), 'progress')
 			} else {
 				showError(requestError(translate('The web server answered with status {status}. The status above shows how the run ended.', { status }), status), '')
@@ -1790,100 +1819,113 @@
 			}
 		})
 
-		// Copies the webhook URL, the secret, the address of the health check or its token; without
-		// the clipboard of the browser, which needs HTTPS, the text stays selected for copying by hand.
+		// Copies the webhook URL, the secret, the address of the health check or its token, and
+		// leaves it selected: when the browser refuses, it can be copied by hand.
 		root.querySelectorAll('[data-copy]').forEach(function(button) {
 			button.addEventListener('click', async function() {
 				const input = document.getElementById(button.dataset.copy)
+				const copied = await copyText(input.value).then(function() {
+					return true
+				}, function() {
+					return false
+				})
 				input.focus()
 				input.select()
-				try {
-					await window.navigator.clipboard.writeText(input.value)
+				if (copied) {
 					showMessage(translate('Copied.'), 'success')
-				} catch {
+				} else {
 					showMessage(translate('Selected: copy it with Ctrl+C, or ⌘+C on a Mac.'), 'progress')
 				}
 			})
 		})
 
-		// The target user: the users of Nextcloud whose ID, name or e-mail address holds what is typed,
-		// from a route of the app, which answers whoever may open this page, also a member of a group
-		// that it is delegated to. A user ID that Nextcloud doesn't know is marked at once, so that a
-		// typo doesn't wait for the save or the next run.
-		// The user ID that the hint of the field speaks of, null before the first check.
-		let checkedUser = null
-		// Whether the hint of the field says that the last search failed, which says nothing about
-		// the user of the field and so doesn't mark it as invalid.
-		let searchFailed = false
+		// A field for a user of Nextcloud, with its list and its hint: the target user, and the user
+		// of each row of the tags that a user may see. The list offers the users whose ID, name or
+		// e-mail address holds what is typed, from a route of the app, which answers whoever may open
+		// this page, also a member of a group that it is delegated to. A user ID that Nextcloud
+		// doesn't know is marked at once, so that a typo doesn't wait for the save or the next run.
+		// check() asks Nextcloud for the user of the field; pick() runs once one was picked.
+		function userField(input, listbox, hint, pick) {
+			// The user ID that the hint of the field speaks of, null before the first check.
+			let checked = null
+			// Whether the hint says that the last search failed, which says nothing about the user of
+			// the field and so doesn't mark it as invalid.
+			let searchFailed = false
 
-		async function searchUsers(text) {
-			try {
-				const query = new URLSearchParams({ search: text })
-				const answer = await request(root.dataset.usersUrl + '?' + query, 'GET')
-				if (searchFailed) {
-					searchFailed = false
-					setText(targetUserHint, '')
+			function showProblem(text) {
+				searchFailed = false
+				setText(hint, text)
+				if (text === '') {
+					input.removeAttribute('aria-invalid')
+				} else {
+					input.setAttribute('aria-invalid', 'true')
 				}
-				return answer.users.map(function(user) {
-					const name = user.displayname.trim() !== '' ? user.displayname : user.id
-					const notes = name === user.id ? [] : [user.id]
-					// A disabled user can't own the archive: a run fails until the account is enabled.
-					if (user.enabled === false) {
-						notes.push(translate('disabled'))
+			}
+
+			async function search(text) {
+				try {
+					const query = new URLSearchParams({ search: text })
+					const answer = await request(root.dataset.usersUrl + '?' + query, 'GET')
+					if (searchFailed) {
+						searchFailed = false
+						setText(hint, '')
 					}
-					return { value: user.id, label: name, note: notes.join(' · ') }
-				})
-			} catch (error) {
-				if (targetUser.getAttribute('aria-invalid') !== 'true') {
-					searchFailed = true
-					setText(targetUserHint, translate('Could not search the users of Nextcloud: {error}', { error: error.message }))
+					return answer.users.map(function(user) {
+						const name = user.displayname.trim() !== '' ? user.displayname : user.id
+						const notes = name === user.id ? [] : [user.id]
+						// A disabled user can't own an archive: a run fails until the account is enabled.
+						if (user.enabled === false) {
+							notes.push(translate('disabled'))
+						}
+						return { value: user.id, label: name, note: notes.join(' · ') }
+					})
+				} catch (error) {
+					if (input.getAttribute('aria-invalid') !== 'true') {
+						searchFailed = true
+						setText(hint, translate('Could not search the users of Nextcloud: {error}', { error: error.message }))
+					}
+					return []
 				}
-				return []
 			}
+
+			// Asks Nextcloud for the user of the field, unless that was the last one it asked for.
+			// Only an answer that the user doesn't exist marks the field; when Nextcloud can't answer,
+			// the save still tests the user.
+			async function check() {
+				const id = input.value.trim()
+				if (id === checked) {
+					return
+				}
+				checked = id
+				showProblem('')
+				if (id === '') {
+					return
+				}
+				let known = true
+				try {
+					await request(root.dataset.usersUrl + '/' + encodeURIComponent(id), 'GET')
+				} catch (error) {
+					known = error.status !== 404
+				}
+				if (checked === id && !known) {
+					showProblem(translate('Nextcloud has no user with the ID {user}. Pick one from the list.', { user: id }))
+				}
+			}
+
+			combobox(input, listbox, search, function(option) {
+				input.value = option.value
+				checked = option.value
+				showProblem('')
+				pick()
+			})
+			input.addEventListener('change', check)
+			return { check }
 		}
 
-		function showUserProblem(text) {
-			searchFailed = false
-			setText(targetUserHint, text)
-			if (text === '') {
-				targetUser.removeAttribute('aria-invalid')
-			} else {
-				targetUser.setAttribute('aria-invalid', 'true')
-			}
-		}
-
-		// Asks Nextcloud for the user of the field, unless that was the last one it asked for. Only
-		// an answer that the user doesn't exist marks the field; when Nextcloud can't answer, the save
-		// still tests the user.
-		async function checkTargetUser() {
-			const id = targetUser.value.trim()
-			if (id === checkedUser) {
-				return
-			}
-			checkedUser = id
-			showUserProblem('')
-			if (id === '') {
-				return
-			}
-			let known = true
-			try {
-				await request(root.dataset.usersUrl + '/' + encodeURIComponent(id), 'GET')
-			} catch (error) {
-				known = error.status !== 404
-			}
-			if (checkedUser === id && !known) {
-				showUserProblem(translate('Nextcloud has no user with the ID {user}. Pick one from the list.', { user: id }))
-			}
-		}
-
-		combobox(targetUser, element('target-user-options'), searchUsers, function(option) {
-			targetUser.value = option.value
-			checkedUser = option.value
-			showUserProblem('')
+		const targetUserField = userField(targetUser, element('target-user-options'), element('target-user-hint'), function() {
 			// A change, as when the field loses the focus: an input event would open the list again.
 			targetUser.dispatchEvent(new Event('change', { bubbles: true }))
 		})
-		targetUser.addEventListener('change', checkTargetUser)
 
 		// The group that may send files from Files, and the one whose members alone get their documents
 		// in per-user ownership: the groups of Nextcloud whose ID or name holds what is typed, from
@@ -2132,8 +2174,8 @@
 				add([option.value])
 			})
 			input.addEventListener('keydown', function(event) {
-				if (event.defaultPrevented) {
-					// The list took the key, to pick an option.
+				if (event.defaultPrevented || event.isComposing) {
+					// The list took the key, to pick an option, or an input method.
 					return
 				}
 				if (event.key === 'Enter' && input.value.trim() !== '') {
@@ -2199,31 +2241,36 @@
 		let userTagRows = []
 		let userTagRowCount = 0
 
-		function writeUserTags() {
-			userTagsSetting.value = userTagRows.map(function(row) {
+		// The rows as the lines of the setting, without those that are still empty.
+		function userTagLines() {
+			return userTagRows.map(function(row) {
 				return { user: row.user.value.trim(), tags: splitTags(row.tags.value) }
 			}).filter(function(line) {
 				return line.user !== '' || line.tags.length > 0
 			}).map(function(line) {
 				return line.user + ' = ' + line.tags.join(', ')
 			}).join('\n')
+		}
+
+		function writeUserTags() {
+			userTagsSetting.value = userTagLines()
 			userTagsSetting.dispatchEvent(new Event('input', { bubbles: true }))
 		}
 
-		// The users of Nextcloud for the field of a row, with the problem of a search below it.
-		async function searchRowUsers(text, problem) {
-			try {
-				const query = new URLSearchParams({ search: text })
-				const answer = await request(root.dataset.usersUrl + '?' + query, 'GET')
-				setText(problem, '')
-				return answer.users.map(function(user) {
-					const name = user.displayname.trim() !== '' ? user.displayname : user.id
-					return { value: user.id, label: name, note: name === user.id ? '' : user.id }
-				})
-			} catch (error) {
-				setText(problem, translate('Could not search the users of Nextcloud: {error}', { error: error.message }))
-				return []
-			}
+		// The user of the first row that the server refuses, or of the first row: a user whom Nextcloud
+		// doesn't know, tags without a user, a second row of a user, or the target user, who gets every
+		// document.
+		function refusedRowUser() {
+			const taken = [targetUser.value.trim().toLowerCase()]
+			const refused = userTagRows.find(function(row) {
+				const user = row.user.value.trim().toLowerCase()
+				if (row.user.getAttribute('aria-invalid') === 'true' || (user === '' ? row.tags.value !== '' : taken.includes(user))) {
+					return true
+				}
+				taken.push(user)
+				return false
+			})
+			return (refused || userTagRows[0]).user
 		}
 
 		function addUserTagsRow(user, tags) {
@@ -2252,12 +2299,7 @@
 			const picker = tagPicker(tagsContainer)
 			tagPickers.push(picker)
 			picker.show()
-			combobox(userInput, userOptions, function(text) {
-				return searchRowUsers(text, problem)
-			}, function(option) {
-				userInput.value = option.value
-				writeUserTags()
-			})
+			userField(userInput, userOptions, problem, writeUserTags).check()
 			const entry = { user: userInput, tags: tagsSetting, picker }
 			row.querySelector('[data-row-remove]').addEventListener('click', function() {
 				tagPickers.splice(tagPickers.indexOf(picker), 1)
@@ -2281,14 +2323,23 @@
 			return entry
 		}
 
-		// Draws the rows of the setting anew, as after a save.
+		// Draws the rows of the setting anew, as after a save, unless they show it already: the field
+		// with the focus, such as after Enter in it, then keeps it.
 		function showUserTags() {
+			const lines = userTagsSetting.value
+			if (lines === userTagLines()) {
+				return
+			}
 			userTagRows.forEach(function(row) {
 				tagPickers.splice(tagPickers.indexOf(row.picker), 1)
 			})
 			userTagRows = []
+			// Chromium takes the focus from a field that leaves the page, which adds what is typed in
+			// it and writes the setting from the rows, of which there are none now: so the lines are
+			// those from before.
 			userTagsBody.replaceChildren()
-			userTagsSetting.value.split(/\r?\n/).forEach(function(text) {
+			userTagsSetting.value = lines
+			lines.split(/\r?\n/).forEach(function(text) {
 				const at = text.indexOf('=')
 				if (text.trim() !== '') {
 					addUserTagsRow(at < 0 ? text.trim() : text.slice(0, at).trim(), at < 0 ? '' : splitTags(text.slice(at + 1)).join(', '))
@@ -2342,12 +2393,22 @@
 		async function refreshShares() {
 			try {
 				showShares((await request(root.dataset.tagSharesUrl, 'GET')).shares)
+				setText(sharesStatus, '')
 			} catch (error) {
 				setText(sharesStatus, error.message)
 			}
 		}
 
+		// A share that is removed is gone for everyone whom it reaches, such as the rest of a group,
+		// so the page asks first.
 		removeShares.addEventListener('click', async function() {
+			if (!window.confirm(translatePlural(
+				'Remove %n share? Everyone whom it reaches loses it, not only the users with tags. The files stay.',
+				'Remove %n shares? Everyone whom they reach loses them, not only the users with tags. The files stay.',
+				shownShares.length,
+			))) {
+				return
+			}
 			removeShares.disabled = true
 			try {
 				const answer = await request(root.dataset.tagSharesUrl, 'DELETE', {
@@ -2362,6 +2423,8 @@
 			} finally {
 				removeShares.disabled = false
 			}
+			// The focus stays with the button, or goes to the one before it, once it is gone with its list.
+			(sharesPanel.hidden ? addUserTags : removeShares).focus()
 		})
 
 		// Adds the names that are typed in a tag picker but not yet added, before the settings of the
@@ -2591,9 +2654,7 @@
 		})
 		gettingStarted.querySelectorAll('[data-step-target]').forEach(function(button) {
 			button.addEventListener('click', function() {
-				const target = stepTarget(button.dataset.stepTarget)
-				target.scrollIntoView({ block: 'center' })
-				target.focus({ preventScroll: true })
+				focusSetting(stepTarget(button.dataset.stepTarget))
 			})
 		})
 
@@ -2625,7 +2686,7 @@
 			tagPickers.forEach(function(picker) {
 				picker.show()
 			})
-			checkTargetUser()
+			targetUserField.check()
 			updateForm()
 		}
 		const status = initialState('status')
