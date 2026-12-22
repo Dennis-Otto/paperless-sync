@@ -44,8 +44,8 @@ use OCA\PaperlessSync\Model\SyncReport;
  * of the users. A dry-run writes and ends no row. Single ownership holds nothing here.
  */
 final class WaitingDocuments {
-	/** @var array<array-key, list<string>> the names of the open notes, by the user of Nextcloud, of the users who have a user of Paperless, which PHP turns into a number when it is digits */
-	private array $notes = [];
+	/** @var array<array-key, list<non-empty-string>> the patterns of the names of the open notes (UploadNotes::patterns()), by the user of Nextcloud, of the users who have a user of Paperless, which PHP turns into a number when it is digits */
+	private array $notes;
 	/** @var array<array-key, int> the users of Paperless of the users of the notes */
 	private array $owners = [];
 	/** @var array<int, array<array-key, true>> the users of the rows, by the document, which PHP turns into numbers when they are digits */
@@ -61,14 +61,17 @@ final class WaitingDocuments {
 		Owners $owners,
 		private int $now,
 	) {
+		/** @var array<array-key, list<string>> $names */
+		$names = [];
 		foreach ($state->allUploadNotes() as $note) {
 			$user = (string)($note['user_id'] ?? '');
 			$owner = $owners->paperlessUserOf($user);
 			if ($owner !== null) {
-				$this->notes[$user][] = (string)($note['name'] ?? '');
+				$names[$user][] = (string)($note['name'] ?? '');
 				$this->owners[$user] = $owner;
 			}
 		}
+		$this->notes = array_map(static fn (array $noted): array => UploadNotes::patterns($noted), $names);
 		foreach ($state->allHeldDocuments() as $row) {
 			$this->rows[(int)($row['document_id'] ?? 0)][(string)($row['user_id'] ?? '')] = true;
 		}
@@ -197,15 +200,9 @@ final class WaitingDocuments {
 		// pathvalidate doesn't change otherwise.
 		$original = is_string($original) && $original !== '' ? $original : null;
 		$users = [];
-		foreach ($this->notes as $user => $names) {
-			if ($this->owners[$user] === $account) {
-				continue;
-			}
-			foreach ($names as $name) {
-				if ($original === null || UploadNotes::mayName($name, $original)) {
-					$users[] = (string)$user;
-					break;
-				}
+		foreach ($this->notes as $user => $patterns) {
+			if ($this->owners[$user] !== $account && ($original === null || UploadNotes::mayName($patterns, $original))) {
+				$users[] = (string)$user;
 			}
 		}
 

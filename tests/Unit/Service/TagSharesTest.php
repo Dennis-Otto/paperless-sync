@@ -143,6 +143,13 @@ final class TagSharesTest extends TestCase {
 		], array_map(TagShares::describe(...), $shares));
 	}
 
+	/** Teams gives a blank as the name of a personal Team, so the ID names it. */
+	public function testAShareWithATeamWithoutAReadableNameShowsItsId(): void {
+		$this->share(1, IShare::TYPE_CIRCLE, 'Documents/Paperless', 'team-family', ' ');
+
+		self::assertSame(['team-family'], array_column($this->tagShares->find($this->configService->get()), 'with'));
+	}
+
 	/** When Nextcloud fails to list the Teams of a user, a share with a Team may reach her, and the check goes on. */
 	public function testAShareWithATeamThatNextcloudDoesNotResolve(): void {
 		$this->share(1, IShare::TYPE_CIRCLE, 'Documents/Paperless', 'team-family', 'Family');

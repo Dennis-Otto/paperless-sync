@@ -29,18 +29,14 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	) {
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function findExport(string $ownerUid, int $documentId): ?array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::EXPORT_TABLE)
 			->where($query->expr()->eq('owner_uid', $query->createNamedParameter($ownerUid)))
 			->andWhere($query->expr()->eq('document_id', $query->createNamedParameter($documentId)));
-		$result = $query->executeQuery();
-		$row = $result->fetchAssociative();
-		$result->closeCursor();
 
-		return is_array($row) ? $this->normalizeRow($row) : null;
+		return $this->rows($query)[0] ?? null;
 	}
 
 	public function allExports(string $ownerUid): array {
@@ -92,21 +88,15 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		return $owners;
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function findImport(string $ownerUid, string $path): ?array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::IMPORT_TABLE)
 			->where($query->expr()->eq('owner_uid', $query->createNamedParameter($ownerUid)))
 			->andWhere($query->expr()->eq('path_hash', $query->createNamedParameter(hash('sha256', $path))));
-		$result = $query->executeQuery();
-		$row = $result->fetchAssociative();
-		$result->closeCursor();
-		if (!is_array($row) || ($row['path'] ?? null) !== $path) {
-			return null;
-		}
+		$row = $this->rows($query)[0] ?? null;
 
-		return $this->normalizeRow($row);
+		return ($row['path'] ?? null) === $path ? $row : null;
 	}
 
 	public function allImports(string $ownerUid): array {
@@ -158,34 +148,23 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		);
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function allSends(): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::SEND_TABLE)
 			->orderBy('id');
-		$result = $query->executeQuery();
-		$rows = [];
-		while (($row = $result->fetchAssociative()) !== false) {
-			$rows[] = $this->normalizeRow($row);
-		}
-		$result->closeCursor();
 
-		return $rows;
+		return $this->rows($query);
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function findSend(string $userId, int $fileId): ?array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::SEND_TABLE)
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
 			->andWhere($query->expr()->eq('file_id', $query->createNamedParameter($fileId)));
-		$result = $query->executeQuery();
-		$row = $result->fetchAssociative();
-		$result->closeCursor();
 
-		return is_array($row) ? $this->normalizeRow($row) : null;
+		return $this->rows($query)[0] ?? null;
 	}
 
 	public function saveSend(string $userId, int $fileId, array $values): void {
@@ -230,23 +209,15 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		$this->delete(self::SEND_TABLE, ['user_id' => $userId, 'file_id' => $fileId]);
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function allUploads(): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::UPLOAD_TABLE)
 			->orderBy('id');
-		$result = $query->executeQuery();
-		$rows = [];
-		while (($row = $result->fetchAssociative()) !== false) {
-			$rows[] = $this->normalizeRow($row);
-		}
-		$result->closeCursor();
 
-		return $rows;
+		return $this->rows($query);
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function findUploads(string $userId, string $sha256): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
@@ -254,14 +225,8 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
 			->andWhere($query->expr()->eq('sha256', $query->createNamedParameter($sha256)))
 			->orderBy('id');
-		$result = $query->executeQuery();
-		$rows = [];
-		while (($row = $result->fetchAssociative()) !== false) {
-			$rows[] = $this->normalizeRow($row);
-		}
-		$result->closeCursor();
 
-		return $rows;
+		return $this->rows($query);
 	}
 
 	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
@@ -299,20 +264,13 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		}
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function allUploadNotes(): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::NOTE_TABLE)
 			->orderBy('id');
-		$result = $query->executeQuery();
-		$rows = [];
-		while (($row = $result->fetchAssociative()) !== false) {
-			$rows[] = $this->normalizeRow($row);
-		}
-		$result->closeCursor();
 
-		return $rows;
+		return $this->rows($query);
 	}
 
 	public function addUploadNote(string $userId, string $name, int $createdAt): void {
@@ -340,27 +298,23 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 		$query->executeStatement();
 	}
 
-	/** @psalm-suppress MixedReturnTypeCoercion */
 	public function allHeldDocuments(): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from(self::HELD_TABLE)
 			->orderBy('id');
-		$result = $query->executeQuery();
-		$rows = [];
-		while (($row = $result->fetchAssociative()) !== false) {
-			$rows[] = $this->normalizeRow($row);
-		}
-		$result->closeCursor();
 
-		return $rows;
+		return $this->rows($query);
 	}
 
 	public function holdDocument(int $documentId, string $userId, int $createdAt): void {
-		foreach ($this->allHeldDocuments() as $row) {
-			if ($row['document_id'] === $documentId && $row['user_id'] === $userId) {
-				return;
-			}
+		$query = $this->connection->getQueryBuilder();
+		$query->select('*')
+			->from(self::HELD_TABLE)
+			->where($query->expr()->eq('document_id', $query->createNamedParameter($documentId)))
+			->andWhere($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
+		if ($this->rows($query) !== []) {
+			return;
 		}
 		$this->insert(self::HELD_TABLE, ['document_id' => $documentId, 'user_id' => $userId, 'created_at' => $createdAt]);
 	}
@@ -377,15 +331,23 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 			+ $this->delete(self::NOTE_TABLE, ['user_id' => $userId]);
 	}
 
-	/**
-	 * @return list<array<string, int|string|null>>
-	 * @psalm-suppress MixedReturnTypeCoercion
-	 */
+	/** @return list<array<string, int|string|null>> */
 	private function allByOwner(string $table, string $ownerUid): array {
 		$query = $this->connection->getQueryBuilder();
 		$query->select('*')
 			->from($table)
 			->where($query->expr()->eq('owner_uid', $query->createNamedParameter($ownerUid)));
+
+		return $this->rows($query);
+	}
+
+	/**
+	 * The rows of a query, each with its values as the columns of the app hold them.
+	 *
+	 * @return list<array<string, int|string|null>>
+	 * @psalm-suppress MixedReturnTypeCoercion
+	 */
+	private function rows(IQueryBuilder $query): array {
 		$result = $query->executeQuery();
 		$rows = [];
 		while (($row = $result->fetchAssociative()) !== false) {
@@ -478,15 +440,12 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
 			->andWhere($query->expr()->eq('name', $query->createNamedParameter($name)))
 			->orderBy('id');
-		$result = $query->executeQuery();
 		$id = null;
-		while (($row = $result->fetchAssociative()) !== false) {
-			$note = $this->normalizeRow($row);
+		foreach ($this->rows($query) as $note) {
 			if ((string)($note['task_id'] ?? '') === '') {
 				$id = (int)($note['id'] ?? 0);
 			}
 		}
-		$result->closeCursor();
 
 		return $id;
 	}

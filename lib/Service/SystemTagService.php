@@ -40,12 +40,14 @@ final class SystemTagService {
 	}
 
 	/**
-	 * The tags of the copies of a run, with the names of the tags of Paperless by their IDs.
+	 * The tags of the copies of a run, with the names of the tags of Paperless by their IDs and the
+	 * sign of life of the run.
 	 *
 	 * @param array<string, string> $tagNames
+	 * @param \Closure(): void $heartbeat
 	 */
-	public function forRun(SyncConfig $config, SyncReport $report, array $tagNames): ArchiveTags {
-		return new ArchiveTags($this->tagManager, $this->objectMapper, $this->storage, $this, $config, $report, $tagNames);
+	public function forRun(SyncConfig $config, SyncReport $report, array $tagNames, \Closure $heartbeat): ArchiveTags {
+		return new ArchiveTags($this->tagManager, $this->objectMapper, $this->storage, $this, $config, $report, $tagNames, $heartbeat);
 	}
 
 	/**

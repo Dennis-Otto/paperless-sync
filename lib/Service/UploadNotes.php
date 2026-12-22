@@ -88,9 +88,10 @@ final class UploadNotes {
 	}
 
 	/**
-	 * Whether Paperless may have named the file of a note as $name, where $noted is the name that
-	 * the note keeps: on the safe side, as the note can't read the name that Paperless gave the
-	 * file, and a document that it may name waits for its owner (WaitingDocuments). Paperless-ngx 2.x and 3.x clean a name in these steps: Django's
+	 * Whether Paperless may have named the file of one of the notes as $name, where $patterns are the
+	 * patterns() of the names that the notes keep: on the safe side, as a note can't read the name
+	 * that Paperless gave the file, and a document that it may name waits for its owner
+	 * (WaitingDocuments). Paperless-ngx 2.x and 3.x clean a name in these steps: Django's
 	 * MultiPartParser.sanitize_file_name() replaces HTML entities, also those without their
 	 * semicolon, such as "&not" in "&notes", keeps what follows the last slash or backslash, and
 	 * drops every character that Python doesn't count as printable, such as a no-break space, a
@@ -116,12 +117,33 @@ final class UploadNotes {
 	 * compares the original name of a document, which Paperless keeps whole, so no cut hides a
 	 * document from its note.
 	 *
-	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there
+	 * @param list<non-empty-string> $patterns
+	 * @param bool|null $decompose whether to take the marks off the letters, by default when the extension intl is there, as for patterns()
 	 */
-	public static function mayName(string $noted, string $name, ?bool $decompose = null): bool {
+	public static function mayName(array $patterns, string $name, ?bool $decompose = null): bool {
+		$key = self::key($name, $decompose ?? class_exists(\Normalizer::class, false));
+		foreach ($patterns as $pattern) {
+			if (preg_match($pattern, $key) === 1) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The patterns of the names that notes keep, each once, which mayName() compares with the names of
+	 * documents: a run compares every document of the account with every note, and most of the work
+	 * is in the pattern of a note, which doesn't change.
+	 *
+	 * @param list<string> $notedNames
+	 * @param bool|null $decompose as for mayName()
+	 * @return list<non-empty-string>
+	 */
+	public static function patterns(array $notedNames, ?bool $decompose = null): array {
 		$decompose ??= class_exists(\Normalizer::class, false);
 
-		return preg_match(self::pattern($noted, $decompose), self::key($name, $decompose)) === 1;
+		return array_map(static fn (string $noted): string => self::pattern($noted, $decompose), array_values(array_unique($notedNames)));
 	}
 
 	/**
