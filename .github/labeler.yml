@@ -82,6 +82,7 @@
   - changed-files:
       - any-glob-to-any-file:
           - lib/Service/PaperlessUploadException.php
+          - lib/Service/ChangedFileException.php
           - lib/Service/PaperlessOwnerException.php
           - lib/Service/InboxFileTypes.php
           - lib/Service/InboxTags.php

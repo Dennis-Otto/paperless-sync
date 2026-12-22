@@ -38,8 +38,12 @@ use Psr\Log\LogLevel;
  * - An upload that fails for a reason that may pass, such as Paperless being down, follows after
  *   a wait that doubles each time, up to MAX_ATTEMPTS uploads, and the other files wait for the
  *   next round.
+ * - A file that changes while the round reads it, or that its storage gives only in part, follows
+ *   after such a wait as well, and the other files go on.
  * - A task that Paperless has not finished a day after the upload ends the import, as Paperless
  *   may still create the document; the file is not uploaded again.
+ * - After a question for a task that Paperless leaves without an answer, the rest waits for the
+ *   next round, as each file would hold the job for up to a minute.
  * - In per-user ownership, a document whose owner Paperless refuses to change waits for it while
  *   the refusal may pass, up to a day after the upload; then, or at once for a refusal that
  *   repeats, such as 403, the import ends as imported, and the document keeps its owner.
@@ -57,6 +61,11 @@ final class SendService {
 	public const PENDING = 'pending';
 	/** The uploads of a file at most, of which all but the last failed for a reason that may pass. */
 	public const MAX_ATTEMPTS = 6;
+	/**
+	 * The seconds after which a failed question for a task means that Paperless hangs: the client
+	 * waits for up to a minute, while an answer with an error comes at once.
+	 */
+	private const PATIENCE = 30;
 	/** The ends of an import that the owner of a file of a rule of Flow doesn't hear of. */
 	private const QUIET_FOR_RULES = [NotificationPublisher::SUBJECT_SEND_IMPORTED, NotificationPublisher::SUBJECT_SEND_KNOWN, NotificationPublisher::SUBJECT_SEND_GONE];
 
@@ -112,7 +121,10 @@ final class SendService {
 		foreach ($sends as $send) {
 			$status = (string)($send['status'] ?? '');
 			if ($status === self::PENDING) {
-				$this->followTask($paperless, $config, $send, $now, $owners);
+				$asked = $this->timeFactory->getTime();
+				if (!$this->followTask($paperless, $config, $send, $now, $owners) && $this->timeFactory->getTime() - $asked >= self::PATIENCE) {
+					break;
+				}
 				continue;
 			}
 			if (($status === self::RETRY && (int)($send['retry_at'] ?? 0) > $now) || $paperlessFailed || $uploads >= $config->batchSize) {
@@ -182,11 +194,20 @@ final class SendService {
 			if ($known !== null) {
 				if ($known->lostUpload) {
 					// The sender's own upload whose answer never came: it gets its owner, as the
-					// document of the task of an upload does.
-					if ($own !== null) {
-						$paperless->setOwner($known->id, $own);
+					// document of the task of an upload does, and ends as that one when Paperless
+					// refuses the owner for good.
+					$reason = '';
+					try {
+						if ($own !== null) {
+							$paperless->setOwner($known->id, $own);
+						}
+					} catch (PaperlessOwnerException $refusal) {
+						if (!$refusal->permanent()) {
+							throw $refusal;
+						}
+						$reason = $this->keepsItsOwner($send, $known->id, $refusal);
 					}
-					$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $known->id);
+					$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $known->id, $reason);
 					return true;
 				}
 				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_KNOWN, $known->id);
@@ -205,7 +226,7 @@ final class SendService {
 				// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 				UploadNotes::begin($this->state, $userId, $node['name'], $now);
 				$noted = $node['name'];
-				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids']);
+				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids'], $content);
 				UploadNotes::started($this->state, $userId, $node['name'], $taskId);
 				if ($recorded && !$lost) {
 					UploadRecords::started($this->state, $userId, $content, $taskId);
@@ -237,21 +258,23 @@ final class SendService {
 			}
 
 			return true;
-		} catch (PaperlessUploadException $exception) {
-			if ($exception->permanent) {
-				// Paperless refused the file, so this upload created nothing.
+		} catch (PaperlessUploadException|ChangedFileException $exception) {
+			if ($exception instanceof ChangedFileException || $exception->createdNothing()) {
+				// No answer is missing, so the next attempt needn't wait for a document of this one.
 				if ($newRecord !== null) {
 					$this->state->deleteUpload($userId, $newRecord, '');
 				}
 				if ($noted !== null) {
 					UploadNotes::refused($this->state, $userId, $noted);
 				}
+			}
+			if ($exception instanceof PaperlessUploadException && $exception->permanent) {
 				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_REFUSED, null, $exception->getMessage());
 				return true;
 			}
 			$this->retryLater($config, $send, $path, $exception, $now);
 
-			return false;
+			return $exception instanceof ChangedFileException;
 		} catch (HeldDocumentException|LostAnswerException $exception) {
 			$this->waitForHold($send, $path, $exception, $now);
 
@@ -352,8 +375,9 @@ final class SendService {
 	 * after the upload. While Paperless can't answer, the task waits, and the log says so once.
 	 *
 	 * @param array<string, int|string|null> $send
+	 * @return bool whether Paperless answered the question for the task
 	 */
-	private function followTask(PaperlessClientInterface $paperless, SyncConfig $config, array $send, int $now, ?Owners &$owners): void {
+	private function followTask(PaperlessClientInterface $paperless, SyncConfig $config, array $send, int $now, ?Owners &$owners): bool {
 		$path = (string)$send['path'];
 		$taskId = (string)$send['task_id'];
 		try {
@@ -368,7 +392,7 @@ final class SendService {
 				]);
 				$this->state->saveSend((string)$send['user_id'], (int)$send['file_id'], ['last_error' => mb_substr($error, 0, 4000)]);
 			}
-			return;
+			return false;
 		}
 		if (in_array($task['status'], ImportPlanner::TASK_SUCCEEDED, true)) {
 			$reason = '';
@@ -377,7 +401,7 @@ final class SendService {
 				if ($refusal !== null) {
 					if (!PaperlessOwnerException::endsTheWait($refusal, (int)($send['submitted_at'] ?? 0), $now)) {
 						$this->waitForOwner($send, $task['documentId'], $refusal);
-						return;
+						return true;
 					}
 					$reason = $this->keepsItsOwner($send, $task['documentId'], $refusal);
 				}
@@ -389,6 +413,8 @@ final class SendService {
 			$state = $task['status'] . ($task['message'] !== '' ? ": {$task['message']}" : '');
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_FAILED, null, "Paperless has not finished the import a day after the upload ({$state}), so it may still create the document.");
 		}
+
+		return true;
 	}
 
 	/**

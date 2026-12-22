@@ -15,6 +15,7 @@ use OCA\PaperlessSync\Service\PathTemplateService;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\StorageStreams;
 use OCA\PaperlessSync\Tests\Doubles\TestUserFilesystem;
+use OCP\Files\Cache\ICache;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\Folder;
@@ -29,6 +30,7 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Share\IAttributes;
 use OCP\Share\IShare;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -74,6 +76,22 @@ final class NextcloudStorageServiceTest extends TestCase {
 	/** @var array<string, int|float> the free space of a folder, by absolute path; unlimited for the others */
 	private array $freeSpace = [];
 	private bool $filesCannotBeOpened = false;
+	/** Whether the storage takes a name in any case of its letters for the one that it has, as an SMB share does, and lists it in the spelling that it has. */
+	private bool $ignoresCase = false;
+	/** Whether Nextcloud asks that storage for the exact name of a file, as an SMB share whose option "Case sensitive file system" is off. */
+	private bool $asksForTheExactName = false;
+	/** @var list<string> the absolute paths that the service took out of the file cache */
+	private array $forgotten = [];
+	/** @var array<string, true> the files that only the storage knows, by absolute path, as one that someone saved past Nextcloud */
+	private array $unknownToNextcloud = [];
+	/** Whether the storage gives no listing of a folder. */
+	private bool $storageListsNothing = false;
+	/** @var array<string, string> the files that someone saves while the storage writes another one, by absolute path */
+	private array $savedMeanwhile = [];
+	/** @var array<string, \Throwable> the failures of the moves to a path, by absolute path */
+	private array $failedMoves = [];
+	/** @var list<string> the folders that the storage listed, by absolute path */
+	private array $listed = [];
 	/** How often the service looked up the folder of the files of a user. */
 	private int $userFolderLookups = 0;
 	/** @var list<string> the users for whom Nextcloud gives no folder of files, as for a user who is gone or whose user backend can't answer */
@@ -375,6 +393,59 @@ final class NextcloudStorageServiceTest extends TestCase {
 		self::assertSame('old', $this->nodes[self::HOME . '/Archiv/a.pdf']);
 	}
 
+	/** A file that someone saves at the path while the app writes its own next to it is a conflict as well, for both kinds of write. */
+	public function testAFileThatAppearsDuringTheWriteStaysWhenConflictsAreSkipped(): void {
+		$path = self::HOME . '/Archiv/a.pdf';
+		$writes = [
+			'text' => fn () => $this->service->writeText(self::USER, 'Archiv/a.pdf', 'new', 'skip'),
+			'stream' => fn () => $this->service->writeStream(self::USER, 'Archiv/a.pdf', $this->stream('new'), 'skip'),
+		];
+		foreach ($writes as $kind => $write) {
+			$this->nodes = [self::HOME => null, self::HOME . '/Archiv' => null];
+			$this->savedMeanwhile = [$path => 'of the user'];
+			try {
+				$write();
+				self::fail("The {$kind} must not replace the file.");
+			} catch (RuntimeException $exception) {
+				self::assertSame('Nextcloud file conflict at Archiv/a.pdf.', $exception->getMessage(), $kind);
+			}
+			self::assertSame('of the user', $this->nodes[$path], $kind);
+			self::assertSame([], $this->temporaryFiles(), $kind);
+		}
+		self::assertSame([], $this->deleted);
+	}
+
+	/**
+	 * PHP or a restart of the server may stop a run in the middle of a write, whose temporary file
+	 * then stays, hidden from everyone: the next run, which writes the same document again,
+	 * removes it, and lists the folder once for all of its writes.
+	 */
+	public function testTheTemporaryFileOfAnInterruptedWriteGoesWithTheNextWriteIntoItsFolder(): void {
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/2026'] = null;
+		$leftover = self::HOME . '/Archiv/2026/.a.pdf.paperless-0123456789abcdef.part';
+		$this->nodes[$leftover] = 'partial';
+		$this->nodes[self::HOME . '/Archiv/2026/.notes.part'] = 'of the user';
+
+		$this->service->writeStream(self::USER, 'Archiv/2026/a.pdf', $this->stream('a'), 'replace');
+		$this->service->writeStream(self::USER, 'Archiv/2026/b.pdf', $this->stream('b'), 'replace');
+
+		self::assertSame([$leftover], $this->unlinked);
+		self::assertSame([self::HOME . '/Archiv/2026'], $this->listed);
+		self::assertSame(['.notes.part', 'a.pdf', 'b.pdf'], array_map('basename', array_slice(array_keys($this->nodes), 3)));
+	}
+
+	/** A folder that can't be listed takes a new file all the same. */
+	public function testAFolderThatCannotBeListedTakesANewFile(): void {
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->failures['opendir'] = new RuntimeException('The storage refuses to list');
+
+		$this->service->writeStream(self::USER, 'Archiv/a.pdf', $this->stream('a'), 'replace');
+
+		self::assertSame('a', $this->nodes[self::HOME . '/Archiv/a.pdf']);
+		self::assertSame([], $this->loggedWarnings);
+	}
+
 	public function testWriteStreamRequiresAStream(): void {
 		$this->expectException(RuntimeException::class);
 		$this->expectExceptionMessage('A readable source stream is required.');
@@ -666,6 +737,210 @@ final class NextcloudStorageServiceTest extends TestCase {
 		$this->service->move(self::USER, 'Archiv/a.pdf', 'Archiv/b.pdf', 'skip');
 	}
 
+	/** @return array<string, array{string, bool}> the policy for conflicts, and whether Nextcloud asks the storage for the exact name */
+	public static function storagesThatIgnoreTheCase(): array {
+		return [
+			'replace' => ['replace', false],
+			'skip' => ['skip', false],
+			'replace, on a share that is asked for the exact name' => ['replace', true],
+			'skip, on a share that is asked for the exact name' => ['skip', true],
+		];
+	}
+
+	/**
+	 * On an SMB share, a file is at its new path already when only the case of its name changes: a
+	 * move met the file itself there, as a conflict for good, or deleted it as the one that it
+	 * replaces, with its shares, and the next run downloaded the document again.
+	 */
+	#[DataProvider('storagesThatIgnoreTheCase')]
+	public function testAFileWhoseNameChangesItsCaseStaysTheSameFileOnAStorageThatIgnoresIt(string $conflictMode, bool $asksForTheExactName): void {
+		$this->ignoresCase = true;
+		$this->asksForTheExactName = $asksForTheExactName;
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/STROM [P1].pdf'] = '%PDF';
+		$fileId = $this->fileId(self::HOME . '/Archiv/STROM [P1].pdf');
+
+		self::assertTrue($this->service->move(self::USER, 'Archiv/STROM [P1].pdf', 'Archiv/Strom [P1].pdf', $conflictMode));
+
+		self::assertSame([self::HOME, self::HOME . '/Archiv', self::HOME . '/Archiv/Strom [P1].pdf'], array_keys($this->nodes));
+		self::assertSame($fileId, $this->fileId(self::HOME . '/Archiv/Strom [P1].pdf'));
+		self::assertSame([], $this->deleted);
+	}
+
+	/**
+	 * So does every file of a folder whose name changes its case, such as that of a correspondent:
+	 * the first move gives the folder its new spelling, and the files after it are there already.
+	 * The former spelling, which a look at it put into the file cache of Nextcloud beside the new
+	 * one, goes from there again, and the pruning after each move takes it for no empty folder.
+	 */
+	#[DataProvider('storagesThatIgnoreTheCase')]
+	public function testAFolderWhoseNameChangesItsCaseKeepsItsFilesOnAStorageThatIgnoresIt(string $conflictMode, bool $asksForTheExactName): void {
+		$this->ignoresCase = true;
+		$this->asksForTheExactName = $asksForTheExactName;
+		foreach (['/Archiv', '/Archiv/ACME', '/Archiv/ACME/2026'] as $folder) {
+			$this->nodes[self::HOME . $folder] = null;
+		}
+		$this->nodes[self::HOME . '/Archiv/ACME/2026/A.pdf'] = 'a';
+		$this->nodes[self::HOME . '/Archiv/ACME/2026/b.pdf'] = 'b';
+		$ids = [$this->fileId(self::HOME . '/Archiv/ACME/2026/A.pdf'), $this->fileId(self::HOME . '/Archiv/ACME/2026/b.pdf')];
+
+		self::assertTrue($this->service->move(self::USER, 'Archiv/ACME/2026/A.pdf', 'Archiv/Acme/2026/a.pdf', $conflictMode));
+		self::assertSame(0, $this->service->pruneEmptyParents(self::USER, 'Archiv/ACME/2026/A.pdf', 'Archiv'));
+		self::assertTrue($this->service->move(self::USER, 'Archiv/ACME/2026/b.pdf', 'Archiv/Acme/2026/b.pdf', $conflictMode));
+
+		self::assertEqualsCanonicalizing([
+			self::HOME,
+			self::HOME . '/Archiv',
+			self::HOME . '/Archiv/Acme',
+			self::HOME . '/Archiv/Acme/2026',
+			self::HOME . '/Archiv/Acme/2026/a.pdf',
+			self::HOME . '/Archiv/Acme/2026/b.pdf',
+		], array_keys($this->nodes));
+		self::assertSame($ids, [$this->fileId(self::HOME . '/Archiv/Acme/2026/a.pdf'), $this->fileId(self::HOME . '/Archiv/Acme/2026/b.pdf')]);
+		self::assertSame([], $this->deleted);
+		self::assertSame([self::HOME . '/Archiv/ACME'], $this->forgotten);
+	}
+
+	/** A copy whose folder changes its case and whose name changes as well gets both, in the folder that the others are in. */
+	#[DataProvider('storagesThatIgnoreTheCase')]
+	public function testAFileWithAnotherNameMovesIntoItsFolderInTheNewCase(string $conflictMode, bool $asksForTheExactName): void {
+		$this->ignoresCase = true;
+		$this->asksForTheExactName = $asksForTheExactName;
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/ACME'] = null;
+		$this->nodes[self::HOME . '/Archiv/ACME/a.pdf'] = 'a';
+		$this->nodes[self::HOME . '/Archiv/ACME/b.pdf'] = 'b';
+		$fileId = $this->fileId(self::HOME . '/Archiv/ACME/a.pdf');
+
+		self::assertTrue($this->service->move(self::USER, 'Archiv/ACME/a.pdf', 'Archiv/Acme/2026/new.pdf', $conflictMode));
+		self::assertSame(0, $this->service->pruneEmptyParents(self::USER, 'Archiv/ACME/a.pdf', 'Archiv'));
+
+		self::assertEqualsCanonicalizing(['Archiv', 'Archiv/Acme', 'Archiv/Acme/2026', 'Archiv/Acme/2026/new.pdf', 'Archiv/Acme/b.pdf'], array_map(static fn (string $path): string => substr($path, strlen(self::HOME) + 1), array_slice(array_keys($this->nodes), 1)));
+		self::assertSame($fileId, $this->fileId(self::HOME . '/Archiv/Acme/2026/new.pdf'));
+		self::assertSame([], $this->deleted);
+	}
+
+	/**
+	 * A run writes a document whose copy is gone anew, and then deletes the copy at its former path:
+	 * on such a storage, that is the new one when only the case of the path changed.
+	 */
+	public function testADeleteLeavesTheFileThatStaysInAnotherCase(): void {
+		foreach (['/Archiv', '/Archiv/ACME', '/Archiv/ACME/2026'] as $folder) {
+			$this->nodes[self::HOME . $folder] = null;
+		}
+		$this->nodes[self::HOME . '/Archiv/ACME/2026/a.pdf'] = 'a';
+		$this->ignoresCase = true;
+
+		self::assertTrue($this->service->isSameFile(self::USER, 'Archiv/ACME/2026/a.pdf', 'Archiv/Acme/2026/a.pdf'));
+		self::assertFalse($this->service->isSameFile(self::USER, 'Archiv/ACME/2026/b.pdf', 'Archiv/Acme/2026/b.pdf'), 'No file is there.');
+		$this->service->delete(self::USER, 'Archiv/Acme/2026/a.pdf', 'Archiv/ACME/2026/a.pdf');
+		$this->service->delete(self::USER, 'Archiv/ACME/2026/a.pdf', 'Archiv/Acme/2026/a.pdf');
+		self::assertSame('a', $this->nodes[self::HOME . '/Archiv/ACME/2026/a.pdf']);
+
+		$this->ignoresCase = false;
+		$this->nodes[self::HOME . '/Archiv/Acme'] = null;
+		$this->nodes[self::HOME . '/Archiv/Acme/2026'] = null;
+		$this->nodes[self::HOME . '/Archiv/Acme/2026/a.pdf'] = 'new';
+		self::assertFalse($this->service->isSameFile(self::USER, 'Archiv/ACME/2026/a.pdf', 'Archiv/Acme/2026/a.pdf'));
+		$this->service->delete(self::USER, 'Archiv/ACME/2026/a.pdf', 'Archiv/Acme/2026/a.pdf');
+		self::assertSame([self::HOME . '/Archiv/ACME/2026/a.pdf'], $this->deleted, 'Elsewhere, they are two files.');
+		self::assertSame('new', $this->nodes[self::HOME . '/Archiv/Acme/2026/a.pdf']);
+	}
+
+	/**
+	 * To Nextcloud, "é" and "e" with an accent after it, as macOS writes it, are one name on every
+	 * storage: a move from one to the other met the file itself, and deleted it as the one that it
+	 * replaces, and the write of a new file never found its temporary file again.
+	 */
+	public function testAPathInAnotherUnicodeFormIsThatOfTheSameFile(): void {
+		$decomposed = "Archiv/Cafe\u{301}";
+		$composed = "Archiv/Caf\u{E9}";
+
+		$this->service->writeStream(self::USER, "{$decomposed}/a.pdf", $this->stream('%PDF'), 'replace');
+		$path = self::HOME . "/{$composed}/a.pdf";
+		self::assertSame('%PDF', $this->nodes[$path]);
+		$fileId = $this->fileId($path);
+
+		foreach (['replace', 'skip'] as $conflictMode) {
+			self::assertTrue($this->service->move(self::USER, "{$decomposed}/a.pdf", "{$composed}/a.pdf", $conflictMode));
+		}
+		$this->service->delete(self::USER, "{$decomposed}/a.pdf", "{$composed}/a.pdf");
+		self::assertSame(0, $this->service->pruneEmptyParents(self::USER, "{$decomposed}/a.pdf", 'Archiv'));
+
+		self::assertSame('%PDF', $this->nodes[$path]);
+		self::assertSame($fileId, $this->fileId($path));
+		self::assertSame([], $this->deleted);
+
+		$this->service->delete(self::USER, "{$decomposed}/a.pdf");
+		self::assertSame([$path], $this->deleted);
+	}
+
+	/** A file that can't take its new spelling goes back to the former one, where the state of its document has it. */
+	public function testAFileThatCannotTakeItsNewSpellingKeepsItsFormerOne(): void {
+		$this->ignoresCase = true;
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/A.pdf'] = '%PDF';
+		$this->failedMoves[self::HOME . '/Archiv/a.pdf'] = new NotPermittedException('The file is locked');
+
+		try {
+			$this->service->move(self::USER, 'Archiv/A.pdf', 'Archiv/a.pdf', 'replace');
+			self::fail('The failed move must be reported.');
+		} catch (NotPermittedException $exception) {
+			self::assertSame('The file is locked', $exception->getMessage());
+		}
+		self::assertSame([self::HOME, self::HOME . '/Archiv', self::HOME . '/Archiv/A.pdf'], array_keys($this->nodes));
+	}
+
+	/** A storage that can't list the folder doesn't say whether the file at the new path is the file itself, so nothing is deleted. */
+	public function testAFileWhoseNameChangesItsCaseStaysWhenItsFolderCannotBeListed(): void {
+		$this->ignoresCase = true;
+		$this->storageListsNothing = true;
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/A.pdf'] = '%PDF';
+
+		try {
+			$this->service->move(self::USER, 'Archiv/A.pdf', 'Archiv/a.pdf', 'replace');
+			self::fail('The move must be reported.');
+		} catch (RuntimeException $exception) {
+			self::assertSame('The storage of Nextcloud could not list the folder of Archiv/a.pdf.', $exception->getMessage());
+		}
+		self::assertSame('%PDF', $this->nodes[self::HOME . '/Archiv/A.pdf']);
+		self::assertSame([], $this->deleted);
+	}
+
+	/** Two files whose names differ in their case alone are two files on any other storage, where the policy for conflicts decides. */
+	public function testAnotherFileInAnotherCaseIsAConflictOnAStorageThatKeepsBoth(): void {
+		foreach (['/Archiv', '/Archiv/ACME', '/Archiv/Acme'] as $folder) {
+			$this->nodes[self::HOME . $folder] = null;
+		}
+		$this->nodes[self::HOME . '/Archiv/ACME/a.pdf'] = 'moved';
+		$this->nodes[self::HOME . '/Archiv/Acme/a.pdf'] = 'other';
+
+		try {
+			$this->service->move(self::USER, 'Archiv/ACME/a.pdf', 'Archiv/Acme/a.pdf', 'skip');
+			self::fail('Another file at the path is a conflict.');
+		} catch (RuntimeException $exception) {
+			self::assertSame('Nextcloud file conflict at Archiv/Acme/a.pdf.', $exception->getMessage());
+		}
+		self::assertTrue($this->service->move(self::USER, 'Archiv/ACME/a.pdf', 'Archiv/Acme/a.pdf', 'replace'));
+
+		self::assertSame('moved', $this->nodes[self::HOME . '/Archiv/Acme/a.pdf']);
+		self::assertSame([self::HOME . '/Archiv/Acme/a.pdf'], $this->deleted);
+	}
+
+	/** Without a folder in the new case, only the file moves there, as anywhere else: the folder may hold files of the user. */
+	public function testAFileMovesAloneIntoAFolderInAnotherCaseOnAStorageThatKeepsBoth(): void {
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/ACME'] = null;
+		$this->nodes[self::HOME . '/Archiv/ACME/a.pdf'] = 'a';
+		$this->nodes[self::HOME . '/Archiv/ACME/notes.txt'] = 'of the user';
+
+		self::assertTrue($this->service->move(self::USER, 'Archiv/ACME/a.pdf', 'Archiv/Acme/a.pdf', 'replace'));
+
+		self::assertSame('a', $this->nodes[self::HOME . '/Archiv/Acme/a.pdf']);
+		self::assertSame('of the user', $this->nodes[self::HOME . '/Archiv/ACME/notes.txt']);
+	}
+
 	public function testDeleteRemovesTheFileAndIgnoresMissingOnes(): void {
 		$this->nodes[self::HOME . '/Archiv'] = null;
 		$this->nodes[self::HOME . '/Archiv/a.pdf'] = '%PDF';
@@ -833,6 +1108,39 @@ final class NextcloudStorageServiceTest extends TestCase {
 	}
 
 	/**
+	 * A folder that looks empty in the file cache of Nextcloud may hold files that someone put
+	 * there past it, such as over SMB: they stay, and so does a folder whose storage can't list it.
+	 */
+	public function testPruneKeepsAFolderWhoseStorageHoldsFilesThatNextcloudDoesNotKnow(): void {
+		foreach (['/Archiv', '/Archiv/Energie', '/Archiv/Energie/2026'] as $folder) {
+			$this->nodes[self::HOME . $folder] = null;
+		}
+		$this->nodes[self::HOME . '/Archiv/Energie/2026/scan.pdf'] = 'saved over SMB';
+		$this->unknownToNextcloud[self::HOME . '/Archiv/Energie/2026/scan.pdf'] = true;
+
+		self::assertSame(0, $this->service->pruneEmptyParents(self::USER, 'Archiv/Energie/2026/a.pdf', 'Archiv'));
+		self::assertArrayHasKey(self::HOME . '/Archiv/Energie/2026/scan.pdf', $this->nodes);
+
+		unset($this->nodes[self::HOME . '/Archiv/Energie/2026/scan.pdf']);
+		$this->storageListsNothing = true;
+		self::assertSame(0, $this->service->pruneEmptyParents(self::USER, 'Archiv/Energie/2026/a.pdf', 'Archiv'));
+
+		$this->storageListsNothing = false;
+		self::assertSame(2, $this->service->pruneEmptyParents(self::USER, 'Archiv/Energie/2026/a.pdf', 'Archiv'));
+	}
+
+	/** The hidden temporary file that an interrupted run left keeps no folder. */
+	public function testPruneRemovesAFolderWithATemporaryFileAlone(): void {
+		$this->nodes[self::HOME . '/Archiv'] = null;
+		$this->nodes[self::HOME . '/Archiv/2026'] = null;
+		$this->nodes[self::HOME . '/Archiv/2026/.a.pdf.paperless-0123456789abcdef.part'] = 'partial';
+		$this->unknownToNextcloud[self::HOME . '/Archiv/2026/.a.pdf.paperless-0123456789abcdef.part'] = true;
+
+		self::assertSame(1, $this->service->pruneEmptyParents(self::USER, 'Archiv/2026/a.pdf', 'Archiv'));
+		self::assertSame([self::HOME, self::HOME . '/Archiv'], array_keys($this->nodes));
+	}
+
+	/**
 	 * Nextcloud's trash bin takes a deleted file only from the filesystem of the process: each
 	 * change of the files of a user enters the filesystem of that user before it looks at them,
 	 * so that what it deletes or replaces goes into the user's trash bin, whoever runs it.
@@ -894,17 +1202,37 @@ final class NextcloudStorageServiceTest extends TestCase {
 	}
 
 	private function node(string $path): Node {
-		if (!array_key_exists($path, $this->nodes)) {
-			throw new NotFoundException($path);
+		$stored = $this->stored($path) ?? throw new NotFoundException($path);
+
+		return $this->nodes[$stored] === null ? $this->folder($stored) : $this->file($stored);
+	}
+
+	/**
+	 * The path as the storage has it, or null when there is none: Nextcloud composes the letters of
+	 * every path, and a storage that ignores the case finds it in any case of its letters.
+	 */
+	private function stored(string $path): ?string {
+		$path = (string)\Normalizer::normalize($path);
+		if (array_key_exists($path, $this->nodes)) {
+			return $path;
+		}
+		foreach ($this->ignoresCase ? array_keys($this->nodes) : [] as $candidate) {
+			if (mb_strtolower($candidate) === mb_strtolower($path)) {
+				return $candidate;
+			}
 		}
 
-		return $this->nodes[$path] === null ? $this->folder($path) : $this->file($path);
+		return null;
 	}
 
 	private function folder(string $path): Folder {
 		$folder = $this->createStub(Folder::class);
 		$this->describe($folder, $path);
-		$folder->method('nodeExists')->willReturnCallback(fn (string $relative): bool => array_key_exists($this->resolve($path, $relative), $this->nodes));
+		$folder->method('nodeExists')->willReturnCallback(function (string $relative) use ($path): bool {
+			$stored = $this->stored($this->resolve($path, $relative));
+
+			return $stored !== null && (!$this->asksForTheExactName || basename($stored) === basename($relative));
+		});
 		$folder->method('get')->willReturnCallback(fn (string $relative): Node => $this->node($this->resolve($path, $relative)));
 		$folder->method('getFullPath')->willReturnCallback(fn (string $relative): string => $this->resolve($path, $relative));
 		$folder->method('isCreatable')->willReturnCallback(fn (): bool => !isset($this->readOnly[$path]));
@@ -922,7 +1250,7 @@ final class NextcloudStorageServiceTest extends TestCase {
 		$folder->method('getFreeSpace')->willReturnCallback(fn (): int|float => $this->freeSpace[$path] ?? FileInfo::SPACE_UNLIMITED);
 		$folder->method('getDirectoryListing')->willReturnCallback(fn (): array => array_map(
 			fn (string $child): Node => $this->node($child),
-			array_values(array_filter(array_keys($this->nodes), static fn (string $candidate): bool => dirname($candidate) === $path)),
+			array_values(array_filter(array_keys($this->nodes), fn (string $candidate): bool => dirname($candidate) === $path && !isset($this->unknownToNextcloud[$candidate]))),
 		));
 		$folder->method('newFolder')->willReturnCallback(function (string $relative) use ($path): Folder {
 			$target = $this->resolve($path, $relative);
@@ -995,8 +1323,9 @@ final class NextcloudStorageServiceTest extends TestCase {
 			}
 		});
 		$node->method('move')->willReturnCallback(function (string $target) use ($path): Node {
-			if (isset($this->failures['move'])) {
-				throw $this->failures['move'];
+			$failure = $this->failures['move'] ?? $this->failedMoves[$target] ?? null;
+			if ($failure !== null) {
+				throw $failure;
 			}
 			if (isset($this->withoutPermissions[$path])) {
 				throw new NotPermittedException('No permission to move ' . $path);
@@ -1081,8 +1410,15 @@ final class NextcloudStorageServiceTest extends TestCase {
 					throw $this->failures['close'];
 				}
 				$this->nodes[$target] = $content;
+				$this->nodes = $this->savedMeanwhile + $this->nodes;
 			}, refuseWrites: $this->storageRefusesWrites, flushes: $this->storageFlushes && !$this->storageLosesBytesAtClose, losesBytesAtClose: $this->storageLosesBytesAtClose);
 		});
+		$storage->method('stat')->willReturnCallback(fn (string $internal): array|false => $this->stored($absolute($internal)) !== null ? ['size' => 1] : false);
+		$cache = $this->createStub(ICache::class);
+		$cache->method('remove')->willReturnCallback(function (string $internal) use ($absolute): void {
+			$this->forgotten[] = $absolute($internal);
+		});
+		$storage->method('getCache')->willReturn($cache);
 		$storage->method('file_exists')->willReturnCallback(fn (string $internal): bool => array_key_exists($absolute($internal), $this->nodes));
 		$storage->method('is_file')->willReturnCallback(fn (string $internal): bool => is_string($this->nodes[$absolute($internal)] ?? null));
 		$storage->method('unlink')->willReturnCallback(function (string $internal) use ($absolute): bool {
@@ -1099,12 +1435,17 @@ final class NextcloudStorageServiceTest extends TestCase {
 			if (isset($this->failures['opendir'])) {
 				throw $this->failures['opendir'];
 			}
+			if ($this->storageListsNothing) {
+				return false;
+			}
 			$folder = $absolute($internal);
+			$this->listed[] = $folder;
 
-			return StorageStreams::directory(array_values(array_map(
+			// As a local storage, which lists the folder itself and the one above it as well.
+			return StorageStreams::directory(['.', '..', ...array_map(
 				static fn (string $child): string => substr($child, strlen($folder) + 1),
-				array_filter(array_keys($this->nodes), static fn (string $candidate): bool => dirname($candidate) === $folder),
-			)));
+				array_values(array_filter(array_keys($this->nodes), static fn (string $candidate): bool => dirname($candidate) === $folder)),
+			)]);
 		});
 
 		return $storage;

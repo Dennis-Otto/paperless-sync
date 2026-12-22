@@ -36,6 +36,11 @@ final class TargetFiles {
 		return $path !== '' && $this->storage->exists($this->user, $path);
 	}
 
+	/** Whether two paths are those of one file, such as in another case of their letters on a storage that ignores it. */
+	public function same(string $path, string $other): bool {
+		return $path !== '' && $this->storage->isSameFile($this->user, $path, $other);
+	}
+
 	/** The checksums of the file at the path, from one read of it, or null when it is gone or can't be read. */
 	public function fingerprint(string $path): ?DocumentFingerprint {
 		if (!$this->exists($path)) {

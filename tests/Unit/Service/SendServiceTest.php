@@ -12,6 +12,8 @@ namespace OCA\PaperlessSync\Tests\Unit\Service;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
 use OCA\PaperlessSync\Service\ConfigService;
 use OCA\PaperlessSync\Service\NextcloudStorageInterface;
+use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
+use OCA\PaperlessSync\Service\PaperlessClientInterface;
 use OCA\PaperlessSync\Service\PaperlessNotFoundException;
 use OCA\PaperlessSync\Service\PaperlessOwnerException;
 use OCA\PaperlessSync\Service\PaperlessRequestException;
@@ -401,6 +403,34 @@ final class SendServiceTest extends TestCase {
 	}
 
 	/**
+	 * When Paperless refuses for good to give that document its owner, the file ends as imported all
+	 * the same, with the reason, as it does after a task: the document is in Paperless, so it is no
+	 * failed import, which it became after its last attempt. A refusal that may pass waits.
+	 */
+	public function testASentFileWhoseUploadsAnswerNeverCameEndsAsImportedWithoutItsOwner(): void {
+		$this->perUser();
+		$id = $this->queue('Scans/receipt.pdf');
+		$this->paperless->uploadException = new RuntimeException('Paperless did not answer in time');
+		$this->service->process();
+		$this->paperless->documents[] = ['id' => 77, 'owner' => 9, 'added' => '2026-08-28T10:00:30+00:00'];
+		$this->paperless->originals[hash('sha256', 'Synthetic content of Scans/receipt.pdf')] = 77;
+		$this->paperless->ownerException = new PaperlessOwnerException('Paperless did not make the user 5 the owner of the document 77: HTTP 503.', 503);
+		$this->clock->advance(900);
+
+		$this->service->process();
+
+		self::assertSame(['status' => SendService::RETRY, 'attempts' => 2], array_intersect_key($this->send($id), ['status' => 0, 'attempts' => 0]));
+		self::assertSame([], $this->notifications);
+		$this->paperless->ownerException = new PaperlessOwnerException('Paperless did not make the user 5 the owner of the document 77: HTTP 403.', 403);
+		$this->clock->advance(1800);
+
+		$this->service->process();
+
+		self::assertNull($this->state->findSend(self::SENDER, $id));
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_IMPORTED, $id, 'Scans/receipt.pdf', 77, 'Paperless did not make the user 5 the owner of the document 77: HTTP 403.');
+	}
+
+	/**
 	 * A sender without a user of Paperless saves no record, as the documents of their uploads stay
 	 * with the account of the app anyway: nothing proves a lost upload of theirs, so the file goes
 	 * up again, and the document of the account keeps its owner.
@@ -622,6 +652,67 @@ final class SendServiceTest extends TestCase {
 
 		self::assertNull($this->state->findSend(self::SENDER, $first));
 		self::assertSame(SendService::PENDING, $this->send($next)['status']);
+	}
+
+	/**
+	 * A file that someone saves between the search for its content and its upload, or that its
+	 * storage gives only in part then, doesn't go to Paperless: it waits for its next attempt, whose
+	 * search is for the content that goes up, and the other files of the round go on.
+	 */
+	public function testAFileThatChangesWhileTheRoundReadsItWaitsForItsNextAttempt(): void {
+		$this->perUser();
+		$changed = $this->queue('Scans/a.pdf');
+		$next = $this->queue('Scans/b.pdf');
+		$this->storage->nextReads['Scans/a.pdf'] = ['Synthetic content of Scans/a.pdf', 'Synthetic con'];
+
+		$this->service->process();
+
+		self::assertSame(['b.pdf' => 'Synthetic content of Scans/b.pdf'], $this->paperless->uploads);
+		self::assertSame(['status' => SendService::RETRY, 'attempts' => 1, 'retry_at' => TestClock::START + 900], array_intersect_key($this->send($changed), ['status' => 0, 'attempts' => 0, 'retry_at' => 0]));
+		self::assertSame(SendService::PENDING, $this->send($next)['status']);
+		self::assertSame(['Scans/b.pdf'], array_column($this->state->uploads, 'path'), 'Nothing went to Paperless, so no answer is missing.');
+		self::assertSame(['b.pdf'], array_column($this->state->notes, 'name'));
+
+		$this->clock->advance(900);
+		$this->service->process();
+
+		self::assertSame('Synthetic content of Scans/a.pdf', $this->paperless->uploads['a.pdf']);
+		self::assertSame(SendService::PENDING, $this->send($changed)['status']);
+	}
+
+	/** @return array<string, array{PaperlessUploadException, bool}> the failure of an upload, and whether Paperless may have taken the file all the same */
+	public static function failedUploads(): array {
+		return [
+			'a token without the permission' => [new PaperlessUploadException('Paperless answered the upload with HTTP 403.', false, 403), false],
+			'too many requests' => [new PaperlessUploadException('Paperless answered the upload with HTTP 429.', false, 429), false],
+			'an error of the server' => [new PaperlessUploadException('Paperless answered the upload with HTTP 502.', false, 502), true],
+			'no answer' => [new PaperlessUploadException('Paperless could not be reached for the upload: cURL error 28', false), true],
+		];
+	}
+
+	/**
+	 * In per-user ownership, a file waits for up to a day after an answer that never came, as
+	 * Paperless may still create its document. An answer that says that Paperless didn't take the
+	 * file is no such one: the file goes again as soon as its next attempt is due, and nothing holds
+	 * the documents of the account for the others meanwhile.
+	 */
+	#[DataProvider('failedUploads')]
+	public function testOnlyAnUploadWithoutAnAnswerWaitsForItsDocument(PaperlessUploadException $failure, bool $open): void {
+		$this->perUser();
+		$id = $this->queue('Scans/receipt.pdf');
+		$this->paperless->uploadException = $failure;
+
+		$this->service->process();
+
+		self::assertSame(SendService::RETRY, $this->send($id)['status']);
+		self::assertCount($open ? 1 : 0, $this->state->uploads);
+		self::assertCount($open ? 1 : 0, $this->state->notes);
+		$this->paperless->uploadException = null;
+		$this->clock->advance(900);
+
+		$this->service->process();
+
+		self::assertSame($open ? [] : ['receipt.pdf'], array_keys($this->paperless->uploads));
 	}
 
 	/** An upload that fails closes the file all the same. */
@@ -1074,6 +1165,44 @@ final class SendServiceTest extends TestCase {
 	}
 
 	/**
+	 * A Paperless that leaves the question for a task without an answer holds the job for a minute,
+	 * so the round ends there, and the tasks and files after it wait for the next one; one that
+	 * answers with an error at once holds up nothing else.
+	 */
+	public function testAPaperlessThatHangsLeavesTheRestForTheNextRound(): void {
+		foreach (['a', 'b'] as $name) {
+			$id = $this->queue("Scans/{$name}.pdf");
+			$this->state->saveSend(self::SENDER, $id, ['status' => SendService::PENDING, 'task_id' => "task-{$name}", 'submitted_at' => TestClock::START]);
+		}
+		$this->queue('Scans/c.pdf');
+		$seconds = 60;
+		$asked = [];
+		$paperless = $this->createStub(PaperlessClientInterface::class);
+		$paperless->method('taskStatus')->willReturnCallback(function (string $taskId) use (&$seconds, &$asked): never {
+			$asked[] = $taskId;
+			$this->clock->advance($seconds);
+			throw new PaperlessRequestException('cURL error 28: Operation timed out');
+		});
+		$paperless->method('uploadDocument')->willReturnCallback(static function ($source, string $name) use (&$asked): string {
+			$asked[] = $name;
+
+			return 'task-c';
+		});
+		$clients = $this->createStub(PaperlessClientFactoryInterface::class);
+		$clients->method('connect')->willReturn($paperless);
+		$publisher = $this->notificationPublisher($this->statusService($this->clock), $this->storage, $this->clock, $this->createStub(LoggerInterface::class));
+		$service = new SendService($this->configService, $clients, $this->state, $this->storage, $publisher, $this->clock, $this->logger, $this->ownerMapping());
+
+		$service->process();
+		self::assertSame(['task-a'], $asked);
+
+		$asked = [];
+		$seconds = 1;
+		$service->process();
+		self::assertSame(['task-a', 'task-b', 'c.pdf'], $asked);
+	}
+
+	/**
 	 * Per-user ownership, with alice as the user 5 of Paperless, bob as the user 4, and the account
 	 * of the app, the user 9, which Nextcloud doesn't know.
 	 */
@@ -1093,7 +1222,6 @@ final class SendServiceTest extends TestCase {
 		return $id;
 	}
 
-	/** A file whose upload is the task task-1 of Paperless. */
 	/** A file that the rule 7 of Flow queued, with the names of its tags. */
 	private function queueByRule(string $path, string $tags): int {
 		$id = $this->queue($path);
@@ -1102,6 +1230,7 @@ final class SendServiceTest extends TestCase {
 		return $id;
 	}
 
+	/** A file whose upload is the task task-1 of Paperless. */
 	private function pending(string $path): int {
 		$id = $this->queue($path);
 		$this->state->saveSend(self::SENDER, $id, ['status' => SendService::PENDING, 'task_id' => 'task-1', 'submitted_at' => TestClock::START]);

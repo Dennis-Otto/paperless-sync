@@ -673,6 +673,23 @@ final class ExportPlannerTest extends TestCase {
 	}
 
 	/**
+	 * On a storage that ignores the case of the letters, such as an SMB share, a copy is at its new
+	 * path already when only the case changes, such as after a correspondent became Acme from ACME: it
+	 * was a conflict with itself for good when conflicts are skipped. It moves as any other copy, and
+	 * one that the user changed still keeps a new content away.
+	 */
+	public function testACopyWhosePathChangesItsCaseIsNoConflictWithItself(): void {
+		$this->arrange(['exported' => [[1, 'ACME']]]);
+		$this->storage->otherSpellings[self::path('Acme', 1)] = self::path('ACME', 1);
+
+		self::assertSame(['move P1: ' . self::path('ACME', 1) . ' -> ' . self::path('Acme', 1)], $this->plan([self::document(1, 'Acme')], [], true, ['conflictMode' => 'skip']));
+
+		$this->paperless->contents[1] = '%PDF-new';
+		$this->storage->files[self::path('ACME', 1)] = 'changed by the user';
+		self::assertSame(['failed P1: Nextcloud file conflict at ' . self::path('ACME', 1) . '. (attempt)'], $this->plan([self::document(1, 'Acme', 'm2')], [], true, ['conflictMode' => 'skip']));
+	}
+
+	/**
 	 * Plans the export and takes the place of each action in the batch, as a dry-run does, in which
 	 * every change succeeds; the answer describes each action in a line.
 	 *

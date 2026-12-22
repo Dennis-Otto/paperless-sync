@@ -212,6 +212,7 @@ final class ExportExecutorTest extends TestCase {
 		self::assertArrayNotHasKey(self::OLD, $this->storage->files);
 		self::assertSame(self::CONTENT, $this->storage->files[self::NEW]);
 		self::assertSame([[self::OLD, self::ARCHIVE]], $this->storage->prunes);
+		self::assertSame([self::OLD => self::NEW], $this->storage->kept, 'A storage that ignores the case of the letters must not take the new copy for the old one.');
 	}
 
 	public function testAMoveToTheDeletedFolderSavesThePathOfTheCopy(): void {

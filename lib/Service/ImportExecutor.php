@@ -181,7 +181,7 @@ final class ImportExecutor {
 		$path = $action->path;
 		try {
 			$content = $this->fingerprint($path);
-			$known = $this->knownDocument($content);
+			$known = $this->knownDocument($path, $content);
 		} catch (\Throwable $exception) {
 			// Without the answer, the upload might create the document a second time, so the file
 			// waits, as for a failed upload.
@@ -226,7 +226,7 @@ final class ImportExecutor {
 			}
 			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
-			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids']);
+			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids'], $content);
 			$this->sent[$content->sha256] = true;
 			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
 			if ($recorded && !$lost) {
@@ -244,13 +244,17 @@ final class ImportExecutor {
 			]);
 			$this->report->upload($path, $tags['names']);
 			++$this->report->importsSubmitted;
-		} catch (PaperlessUploadException $exception) {
-			if ($exception->permanent) {
-				// Paperless refused the file, so this upload created nothing.
+		} catch (PaperlessUploadException|ChangedFileException $exception) {
+			if ($exception instanceof ChangedFileException || $exception->createdNothing()) {
+				// No answer is missing, so the next attempt needn't wait for a document of this one.
 				if ($newRecord !== null) {
 					$this->state->deleteUpload($this->config->targetUser, $newRecord, '');
 				}
 				UploadNotes::refused($this->state, $this->config->targetUser, $action->name);
+			}
+			if ($exception instanceof ChangedFileException) {
+				$this->retryUploadLater($action, $exception);
+			} elseif ($exception->permanent) {
 				$this->reject($action, $exception);
 			} else {
 				$this->retryUploadLater($action, $exception);
@@ -296,14 +300,23 @@ final class ImportExecutor {
 	 * goes up. In per-user ownership, only a document of the inbox's user counts, and one that is
 	 * provably the user's own upload whose answer never came, which the account of the app still
 	 * owns, gets that user as its owner here, once its content is confirmed; a dry-run gives none.
+	 * One that Paperless refuses to give its owner for good counts all the same, as the document of
+	 * a task does (giveOwner()).
 	 */
-	private function knownDocument(DocumentFingerprint $content): ?int {
+	private function knownDocument(string $path, DocumentFingerprint $content): ?int {
 		$known = $this->knownContent->own($content, $this->scope);
 		if ($known === null) {
 			return null;
 		}
 		if ($known->lostUpload && $this->owner !== null && !$this->dryRun) {
-			$this->paperless->setOwner($known->id, $this->owner);
+			try {
+				$this->paperless->setOwner($known->id, $this->owner);
+			} catch (PaperlessOwnerException $refusal) {
+				if (!$refusal->permanent()) {
+					throw $refusal;
+				}
+				$this->keepsItsOwner($path, $known->id, $refusal);
+			}
 		}
 
 		return $known->id;
@@ -467,13 +480,18 @@ final class ImportExecutor {
 			if (!PaperlessOwnerException::endsTheWait($exception, (int)($action->context->pending['submitted_at'] ?? 0), $this->now())) {
 				throw $exception;
 			}
-			$this->report->error(new RunError('Import %1$s: Paperless refused to change the owner of the document %2$s, which keeps the owner that Paperless gave it: %3$s', [$path, (string)$action->document, RunError::of($exception)]), null, $path);
-			$this->logger->warning('The document {document} of the inbox file {path} keeps the owner that Paperless gave it, as Paperless did not make the user of Paperless of the inbox its owner: {error}', [
-				'path' => $path,
-				'document' => $action->document,
-				'error' => SyncErrors::message($exception),
-			]);
+			$this->keepsItsOwner($path, $action->document, $exception);
 		}
+	}
+
+	/** The report and the log name the document of a file of the inbox that keeps the owner that Paperless gave it, and why. */
+	private function keepsItsOwner(string $path, int $document, \Throwable $refusal): void {
+		$this->report->error(new RunError('Import %1$s: Paperless refused to change the owner of the document %2$s, which keeps the owner that Paperless gave it: %3$s', [$path, (string)$document, RunError::of($refusal)]), null, $path);
+		$this->logger->warning('The document {document} of the inbox file {path} keeps the owner that Paperless gave it, as Paperless did not make the user of Paperless of the inbox its owner: {error}', [
+			'path' => $path,
+			'document' => $document,
+			'error' => SyncErrors::message($refusal),
+		]);
 	}
 
 	/**

@@ -30,6 +30,16 @@ final class PaperlessUploadException extends RuntimeException implements Transla
 		parent::__construct($message);
 	}
 
+	/**
+	 * Whether the upload certainly created nothing: Paperless, or a proxy in front of it, answered
+	 * that it didn't take the file, for good or for a reason that may pass, such as a token without
+	 * the permission (403), too many requests (429) or a redirect. Without an answer, or with one
+	 * of 5xx, Paperless may have taken the file all the same.
+	 */
+	public function createdNothing(): bool {
+		return $this->permanent || ($this->statusCode >= 300 && $this->statusCode < 500);
+	}
+
 	public function runError(): RunError {
 		return $this->error ?? RunError::plain($this->getMessage());
 	}
