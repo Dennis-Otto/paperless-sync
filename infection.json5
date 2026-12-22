@@ -115,10 +115,7 @@
     "LogicalAnd": {
       "ignoreSourceCodeByRegex": [
         // As for DecrementInteger: the ID of the run of one document is a number.
-        "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
-        // The export reads the list of a user only for an archive that the run reaches, so a
-        // document of an archive that it doesn't reach lands in a list that nothing reads.
-        "if \\(\\$user !== null && isset\\(\\$archives\\[\\$user\\]\\)\\) \\{"
+        "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;"
       ]
     },
     "TrueValue": {
@@ -140,7 +137,7 @@
     "UnwrapArrayUnique": {
       "ignoreSourceCodeByRegex": [
         // forget() marks the copies of a user, who may come twice, the same way each time.
-        "\\$users = \\$config->perUser\\(\\) \\? array_values\\(array_unique\\(\\[\\$config->targetUser, \\.\\.\\.\\$this->state->exportOwners\\(\\)\\]\\)\\) : \\[\\$config->targetUser\\];"
+        "\\$users = \\$this->separateArchives\\(\\$config\\) \\? array_values\\(array_unique\\(\\[\\$config->targetUser, \\.\\.\\.\\$this->state->exportOwners\\(\\)\\]\\)\\) : \\[\\$config->targetUser\\];"
       ]
     },
     "UnwrapArrayValues": {
@@ -155,7 +152,7 @@
         "foreach \\(array_slice\\(array_values\\(array_diff\\(\\$owners->users\\(\\), \\[\\$config->targetUser\\]\\)\\), 0, self::CHECKED_USERS\\) as \\$user\\) \\{",
         // A loop goes through the values alone.
         "foreach \\(array_values\\(array_unique\\(\\$fileIds\\)\\) as \\$fileId\\) \\{",
-        "\\$users = \\$config->perUser\\(\\) \\? array_values\\(array_unique\\(\\[\\$config->targetUser, \\.\\.\\.\\$this->state->exportOwners\\(\\)\\]\\)\\) : \\[\\$config->targetUser\\];",
+        "\\$users = \\$this->separateArchives\\(\\$config\\) \\? array_values\\(array_unique\\(\\[\\$config->targetUser, \\.\\.\\.\\$this->state->exportOwners\\(\\)\\]\\)\\) : \\[\\$config->targetUser\\];",
         ": array_values\\(array_filter\\(array_map\\(fn \\(int \\$documentId\\): \\?array => \\$this->state->findExport\\(\\$user, \\$documentId\\), \\$documentIds\\)\\)\\);"
       ]
     }

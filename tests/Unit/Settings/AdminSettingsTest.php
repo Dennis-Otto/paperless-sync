@@ -179,8 +179,8 @@ final class AdminSettingsTest extends TestCase {
 		$health = $this->adminSettings()->getForm()->getParams()['health'];
 
 		self::assertSame([
-			['severity' => 'error', 'description' => 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.'],
-			['severity' => 'warning', 'description' => 'Nextcloud führt seine Hintergrundjobs mit AJAX aus, das sie nur startet, während jemand Nextcloud benutzt, sodass die geplanten Läufe von Paperless Sync zurückfallen oder mittendrin abbrechen. Stelle die Hintergrundjobs in den Grundeinstellungen auf Cron und richte den Cron-Job des Systems ein.'],
+			['check' => 'runs', 'severity' => 'error', 'description' => 'Der letzte Lauf von Paperless Sync ist fehlgeschlagen: Paperless is down.'],
+			['check' => 'background-jobs', 'severity' => 'warning', 'description' => 'Nextcloud führt seine Hintergrundjobs mit AJAX aus, das sie nur startet, während jemand Nextcloud benutzt, sodass die geplanten Läufe von Paperless Sync zurückfallen oder mittendrin abbrechen. Stelle die Hintergrundjobs in den Grundeinstellungen auf Cron und richte den Cron-Job des Systems ein.'],
 		], $health);
 	}
 
@@ -202,7 +202,7 @@ final class AdminSettingsTest extends TestCase {
 		self::assertSame('https://paperless.example.test', $parameters['config']->paperlessUrl);
 		self::assertFalse($parameters['webhook']['configured'], 'The page offers a new secret.');
 		self::assertSame([
-			['severity' => 'warning', 'description' => 'Paperless Sync kann sein gespeichertes API-Token von Paperless nicht lesen, wie nach einer Wiederherstellung oder einem Umzug von Nextcloud mit einem anderen Geheimnis. Gib das Token in seinen Einstellungen erneut ein, und erstelle ein neues Geheimnis für den Webhook, wenn er eines hatte.'],
+			['check' => 'runs', 'severity' => 'warning', 'description' => 'Paperless Sync kann sein gespeichertes API-Token von Paperless nicht lesen, wie nach einer Wiederherstellung oder einem Umzug von Nextcloud mit einem anderen Geheimnis. Gib das Token in seinen Einstellungen erneut ein, und erstelle ein neues Geheimnis für den Webhook, wenn er eines hatte.'],
 		], $parameters['health']);
 	}
 
@@ -269,7 +269,8 @@ final class AdminSettingsTest extends TestCase {
 
 	/**
 	 * The box of the errors of a run links to the table of the messages and their fixes, which the
-	 * troubleshooting page has in English and in German under the same anchor (#447).
+	 * troubleshooting page has in English and in German under the same anchor (#447), and each
+	 * setup check to its part of that page.
 	 */
 	public function testTheErrorsLinkToTheTableOfTheMessagesAndTheirFixes(): void {
 		$root = __DIR__ . '/../../..';
@@ -277,9 +278,15 @@ final class AdminSettingsTest extends TestCase {
 		self::assertIsString($template);
 		self::assertSame(1, preg_match('/<div id="paperless-sync-errors".*?AppConstants::troubleshooting\(\$l->getLanguageCode\(\), \'([a-z0-9-]+)\'\).*?<\/div>/s', $template, $link), 'The box of the errors links to the troubleshooting page.');
 		self::assertSame('messages-and-their-fixes', $link[1]);
+		$checks = file_get_contents("{$root}/lib/SetupChecks/SyncHealth.php") . file_get_contents("{$root}/lib/SetupChecks/BackgroundJobMode.php");
+		preg_match_all('/AppConstants::troubleshooting\([^)]*(?:\(\))?, \'([a-z0-9-]+)\'\)/', $checks, $links);
+		self::assertSame(['messages-and-their-fixes', 'no-run-starts', 'the-overview-warns-about-the-background-jobs-of-nextcloud'], $links[1]);
 
 		foreach (['docs/troubleshooting.md' => 'README.md', 'docs/troubleshooting.de.md' => 'README.de.md'] as $page => $readme) {
-			self::assertContains($link[1], self::anchorsOfTheGuide($root, $page, $readme), "{$page} has no part #{$link[1]}.");
+			$anchors = self::anchorsOfTheGuide($root, $page, $readme);
+			foreach ($links[1] as $anchor) {
+				self::assertContains($anchor, $anchors, "{$page} has no part #{$anchor}.");
+			}
 		}
 	}
 

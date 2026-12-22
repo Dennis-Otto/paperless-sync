@@ -329,6 +329,7 @@
 		const running = element('running')
 		const lastEnded = element('last-ended')
 		const lastSuccess = element('last-success')
+		const runsWarning = root.querySelector('[data-health="runs"]')
 		const nextRun = element('next-run')
 		const paperlessVersion = element('paperless-version')
 		const errors = element('errors')
@@ -389,6 +390,8 @@
 		let awaitedRun = false
 		// Whether the page has said that a run by hand waits for background jobs that don't start it.
 		let stallShown = false
+		// When the last run succeeded, as the status said it when the page loaded.
+		let successAtLoad = null
 		// The status answers in any order, and a dry-run answers with a report newer than every
 		// status asked for before its answer: each status that the page asks for, and each answer
 		// that brings a newer status or report, takes the next number, and an answer to a status
@@ -904,6 +907,12 @@
 			setText(lastEnded, formatTime(status.lastEnded))
 			setText(lastSuccess, formatTime(status.lastSuccess))
 			setText(nextRun, formatNextRun(status.nextRun))
+			// The warning on top of the page that the runs fail or stopped is from when it loaded: a
+			// run that has succeeded since, which is never a dry-run, ends it.
+			successAtLoad ??= status.lastSuccess
+			if (runsWarning !== null && status.lastSuccess > successAtLoad) {
+				runsWarning.hidden = true
+			}
 			showPaperless(status)
 			showErrors(status, lastReport)
 			showSetup(status.setup)

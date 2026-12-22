@@ -126,6 +126,8 @@ Nach einer Wiederherstellung von Nextcloud aus einer Sicherung, oder einem Umzug
 
 ## Läufe
 
+<a id="no-run-starts"></a>
+
 ### Kein Lauf startet
 
 Jeder Lauf ist ein Hintergrundjob von Nextcloud. Zeigt der Status keinen nächsten Lauf, ist die Synchronisation aus: Schalte **Geplante Synchronisation aktivieren** ein und wähle **Verbindung testen und speichern**. Liegt der nächste Lauf in der Vergangenheit, laufen die Hintergrundjobs nicht:
@@ -149,6 +151,8 @@ Nextcloud protokolliert standardmäßig Warnungen und Fehler. Um zu sehen, dass 
 ### Niemand wurde über eine scheiternde Spiegelung benachrichtigt
 
 Die Benachrichtigung einer scheiternden Spiegelung kommt nach dem dritten Lauf in Folge, der gescheitert oder mit Fehlern abgeschlossen ist, oder sobald der erste von ihnen vor einem Tag geendet hat, und einmal für die ganze Reihe: Zwei gescheiterte Läufe, etwa während eines Neustarts von Paperless, benachrichtigen niemanden, und ein Testlauf auch nicht. Sie geht an die aktiven Mitglieder der Gruppe `admin`, oder der Gruppe, die `occ config:app:get paperless_sync notification_group` nennt; eine Gruppe, die es nicht gibt, überlässt sie den Administratoren, mit einer Warnung im Protokoll. Nextcloud zeigt Benachrichtigungen nur, solange seine App *Benachrichtigungen* aktiviert ist, und schickt sie nur per E-Mail oder aufs Telefon, wie jeder Benutzer es in den persönlichen Einstellungen unter *Benachrichtigungen* eingerichtet hat. Der nächste erfolgreiche Lauf entfernt die Benachrichtigung, also hat eine Spiegelung, die wieder funktioniert, keine. *Administration → Übersicht* und die [Status-API](guide.de.md#benachrichtigungen) zeigen den Zustand der Spiegelung jederzeit.
+
+<a id="the-overview-warns-about-the-background-jobs-of-nextcloud"></a>
 
 ### Die Übersicht warnt vor den Hintergrundjobs von Nextcloud
 
