@@ -21,6 +21,7 @@ use OCA\PaperlessSync\SetupChecks\SyncHealth;
 use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryWebhook;
+use OCA\PaperlessSync\Tests\Doubles\RichTexts;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IDateTimeFormatter;
@@ -35,6 +36,7 @@ final class AdminSettingsTest extends TestCase {
 	use GermanTranslations;
 	use InMemoryConfiguration;
 	use InMemoryWebhook;
+	use RichTexts;
 
 	/** @var IURLGenerator&MockObject */
 	private IURLGenerator $urlGenerator;
@@ -42,6 +44,7 @@ final class AdminSettingsTest extends TestCase {
 	private array $initialState = [];
 
 	protected function setUp(): void {
+		$this->checkRichTexts();
 		$this->urlGenerator = $this->createStub(IURLGenerator::class);
 		$this->urlGenerator->method('linkToRoute')->willReturnCallback(static fn (string $route): string => '/route/' . $route);
 		$this->urlGenerator->method('imagePath')->willReturnCallback(static fn (string $app, string $file): string => "/apps/{$app}/img/{$file}");
@@ -381,6 +384,7 @@ final class AdminSettingsTest extends TestCase {
 			$this->germanL10n(),
 			new GettingStarted($status, $this->germanL10n()),
 			$this->healthToken(new TestClock()),
+			$this->richTextFormatter(),
 		);
 	}
 }
