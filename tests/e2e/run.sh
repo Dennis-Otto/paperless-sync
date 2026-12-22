@@ -1650,11 +1650,17 @@ scenario_inbox() {
 	assert_json import-tags "${TMP_DIR}/import-submitted.json"
 	mock_state > "${TMP_DIR}/mock-tags.json"
 	assert_json mock-tags "${TMP_DIR}/mock-tags.json"
-	save_settings "${TMP_DIR}/inbox-tags-off-settings.json" inbox_folder_tags=0 inbox_create_tags=0 'inbox_tags='
 	control /control/tasks/success >/dev/null
 	sync_run false "${TMP_DIR}/import-success.json"
 	assert_json import-success "${TMP_DIR}/import-success.json"
 	assert_dav_missing sync-target 'Documents/Paperless/Inbox/Insurance/2026/policy.pdf'
+	# The folder that gave the file its tags waits for the next one.
+	if [[ "$(dav_status sync-target PROPFIND 'Documents/Paperless/Inbox/Insurance/2026')" != "207" ]]; then
+		echo 'The run removed the folder Insurance/2026 of the inbox, which gives its files their tags.' >&2
+		exit 1
+	fi
+	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Insurance' >/dev/null
+	save_settings "${TMP_DIR}/inbox-tags-off-settings.json" inbox_folder_tags=0 inbox_create_tags=0 'inbox_tags='
 
 	dav_upload sync-target 'Documents/Paperless/Inbox/broken.pdf' '%PDF-1.4 Synthetic inbox PDF broken.'
 	sync_run false "${TMP_DIR}/failed-submitted.json"

@@ -673,9 +673,13 @@ final class ImportExecutor {
 		}
 	}
 
-	/** Removes the folders of the inbox that a file left empty, when the settings say so. */
+	/**
+	 * Removes the folders of the inbox that a file left empty, when the settings say so. With
+	 * "Subfolders become tags", people prepare the folders for the tags that they give, so each stays
+	 * for the next file, whatever that switch says.
+	 */
 	private function prune(string $path): void {
-		if ($this->config->pruneEmptyFolders) {
+		if ($this->config->pruneEmptyFolders && !$this->config->inboxFolderTags) {
 			$this->report->foldersPruned += $this->storage->pruneEmptyParents($this->config->targetUser, $path, $this->inboxRoot);
 		}
 	}

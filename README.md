@@ -964,6 +964,7 @@ A file can bring its tags to Paperless, as the consume folder of Paperless does 
 - **A name that the account finds no tag of** doesn't stop the file: it goes without that tag, and the report of the run says so once, in a notice on the settings page (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` on the command line), with a warning in the Nextcloud log. Create the tag in Paperless or share it with the account, and the next files get it.
 - **While Paperless doesn't list its tags,** as for an account without the permission **View** for Tags, the files that get a tag wait in the inbox and are uploaded again later, as after a failed upload, and the report names the failure once in a run. A file that gets none, such as one in the inbox folder itself without *Tags for every import*, goes to Paperless all the same.
 - **With *Create missing tags*,** the run creates such a tag first, with the matching algorithm *None*, so that Paperless assigns it to no other document on its own, and without an owner, as the consume folder of Paperless does, so that every account that may view tags sees it, and the report shows it as *New tag* (`NEW TAG: 2026` on the command line); the settings page shows the tags of each import below its file too. The account of the app needs the permission **Add** for Tags; a file whose tag Paperless doesn't create waits in the inbox and is uploaded again later, as after a failed upload. A dry-run names the tags that a run would create, and creates none.
+- **The folders stay.** You can prepare one for each tag, such as `Invoice`, `Letter` and `Contract`: when its last file is imported, or goes to the error folder, the folder waits for the next one. Without *Subfolders become tags*, a folder that an import leaves empty goes when [*Remove empty folders after moves and deletions*](#deletion-safety) is on.
 - **The report names the tags of each file,** such as `IMPORT: Documents/Paperless/Inbox/Taxes/2026/receipt.pdf (tags: Taxes, 2026)`, and Paperless adds its own inbox tags, as to every new document.
 - **The title** of the new document is the name of the file without its extension: Paperless takes it from the file, as for every upload.
 
@@ -1049,6 +1050,8 @@ A copy that a run deletes goes to the trash bin of the target user, *Deleted fil
 - **It holds for every deletion:** a copy whose document got an excluded tag or lost its tag to mirror, an inbox file after its import, and a file in the way of a copy that moves, which the [conflict policy](#conflict-policy) *Replace synchronized file* deletes.
 - **New content is no deletion:** the copy stays the same file, and its previous content becomes a version of it.
 - **Without the app *Deleted files*** of Nextcloud, every deletion is for good.
+
+**Which empty folders go:** *Remove empty folders after moves and deletions*, on by default, removes a folder of the archive that a move or a deletion leaves empty, and a folder of the inbox that an import leaves empty, such as one that a scanner makes for each day. The folders of the inbox stay while [*Subfolders become tags*](#tags-of-the-inbox) is on, whatever this switch says. *Send to Paperless* never removes a folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/what-happens-to-the-copy-of-a-document.dark.svg">

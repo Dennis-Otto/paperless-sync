@@ -172,6 +172,20 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertArrayNotHasKey(1, $this->state->exportsOfOthers['alice'], 'The state of the copy of alice is gone with it.');
 	}
 
+	/** The folders of a user's own inbox stay as those of the target user do, while they give their files a tag. */
+	public function testTheFoldersOfAUsersInboxStayWhileTheyGiveATag(): void {
+		$this->configService->save(['inbox_folder_tags' => true]);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Rechnung'], 'inbox' => []];
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/Rechnung/scan.pdf'] = '%PDF-scan';
+		$this->sync([]);
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+
+		$report = $this->sync([$this->document(77, self::ACCOUNT)]);
+
+		self::assertSame([1, 0], [$report->importsSucceeded, $report->foldersPruned]);
+		self::assertSame([[], []], [array_filter(array_keys($this->filesOf('alice')), static fn (string $path): bool => str_starts_with($path, self::INBOX)), $this->storage->prunes]);
+	}
+
 	/** The copy of a document whose owner Paperless didn't list stays where it is, and counts as no missing document. */
 	public function testADocumentOfAnOwnerThatPaperlessDidNotListStaysWhereItIs(): void {
 		$this->sync([$this->document(1, self::ALICE)]);

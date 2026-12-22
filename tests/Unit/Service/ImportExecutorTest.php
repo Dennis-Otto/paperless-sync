@@ -1081,6 +1081,38 @@ final class ImportExecutorTest extends TestCase {
 		self::assertSame([[self::FILE, TestConfig::INBOX]], $this->storage->prunes);
 	}
 
+	/** @return array<string, array{array<string, bool>, bool}> the settings, and whether the folder goes with its last file */
+	public static function foldersOfTheInbox(): array {
+		return [
+			'folders that name no tag' => [[], true],
+			'folders that name their tags' => [['inboxFolderTags' => true], false],
+			'folders that stay by the switch' => [['pruneEmptyFolders' => false], false],
+			'folders that name their tags and stay by the switch' => [['inboxFolderTags' => true, 'pruneEmptyFolders' => false], false],
+		];
+	}
+
+	/**
+	 * A folder that gives its files a tag stays for the next file, however its last file left: as
+	 * imported, as one that Paperless had already, or for the error folder. Any other empty folder
+	 * goes when the settings say so.
+	 *
+	 * @param array<string, bool> $settings
+	 */
+	#[DataProvider('foldersOfTheInbox')]
+	public function testAFolderThatGivesATagStaysWithoutItsFiles(array $settings, bool $goes): void {
+		$this->arrange(false, $settings);
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
+		$this->storage->files[self::FILE] = self::CONTENT;
+		$this->executor->apply(new ImportFailed(self::context(), self::ERROR, 'Broken PDF', "Paperless import failed\n"));
+		$this->storage->files[self::FILE] = self::CONTENT;
+		$this->paperless->originals[hash('sha256', self::CONTENT)] = 9;
+		$this->executor->apply(self::upload());
+
+		self::assertSame([2, 1], [$this->report->importsSucceeded, $this->report->importsFailed]);
+		self::assertArrayNotHasKey(self::FILE, $this->storage->files);
+		self::assertSame($goes ? array_fill(0, 3, [self::FILE, TestConfig::INBOX]) : [], $this->storage->prunes);
+	}
+
 	/**
 	 * How an upload of the file ends, planned while the file had the content of its upload.
 	 *
