@@ -198,16 +198,18 @@ final class SyncReport implements \JsonSerializable {
 	}
 
 	/**
-	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there.
+	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there, and
+	 * whether its document is to have no owner.
 	 *
 	 * @param list<string> $tags
 	 */
-	public function upload(string $path, array $tags = []): void {
+	public function upload(string $path, array $tags = [], bool $withoutOwner = false): void {
 		$entry = ['type' => self::TYPE_UPLOAD, 'path' => $path];
-		if ($tags !== []) {
-			$entry['values'] = ['tags' => implode(', ', $tags)];
+		$values = ($tags !== [] ? ['tags' => implode(', ', $tags)] : []) + ($withoutOwner ? ['owner' => 'none'] : []);
+		if ($values !== []) {
+			$entry['values'] = $values;
 		}
-		$this->action("IMPORT: {$path}" . ($tags !== [] ? ' (tags: ' . implode(', ', $tags) . ')' : ''), $entry);
+		$this->action("IMPORT: {$path}" . ($tags !== [] ? ' (tags: ' . implode(', ', $tags) . ')' : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}
 
 	/** A tag that the run creates in Paperless, for the folder of a file of the inbox. */
@@ -236,13 +238,19 @@ final class SyncReport implements \JsonSerializable {
 		$this->action("TAGS P{$document}: " . implode(' ', $changes), $entry);
 	}
 
-	/** A file of the inbox that Paperless imported, as the document $document when Paperless names it. */
-	public function uploadSucceeded(string $path, ?int $document): void {
+	/**
+	 * A file of the inbox that Paperless imported, as the document $document when Paperless names it,
+	 * and whether its document, or each document of its parts, has no owner now.
+	 */
+	public function uploadSucceeded(string $path, ?int $document, bool $withoutOwner = false): void {
 		$entry = ['type' => self::TYPE_UPLOAD_SUCCEEDED, 'path' => $path];
 		if ($document !== null) {
 			$entry['document'] = $document;
 		}
-		$this->action("IMPORT SUCCESS: {$path}" . ($document !== null ? " -> P{$document}" : ''), $entry);
+		if ($withoutOwner) {
+			$entry['values'] = ['owner' => 'none'];
+		}
+		$this->action("IMPORT SUCCESS: {$path}" . ($document !== null ? " -> P{$document}" : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}
 
 	/**

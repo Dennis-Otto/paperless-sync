@@ -131,6 +131,7 @@ Until the first run has succeeded, the settings open with **Getting started**, t
 
 - Files in an inbox folder of Nextcloud, and in its subfolders if you like, go to Paperless as new documents
 - Each file can bring its tags: one for each of its subfolders, as the consume folder of Paperless does with `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`, and tags for every import; the app creates the tags that Paperless lacks if you let it
+- The documents belong to the account of the app in Paperless, or [to nobody](#owner-of-imported-documents), so that everyone there who may view documents sees them
 - The app follows the Paperless task of each file: after a success, it removes the file or keeps it, as you choose; after a failure, it moves the file to the error folder, next to the reason
 - When Paperless can't take a file now, the upload waits and tries again, from 15 minutes up to a day
 
@@ -280,6 +281,7 @@ Use a dedicated Paperless service account that isn't a superuser, with only the 
 | [Storage paths of Paperless](#storage-paths-of-paperless) | **View** for Users and for Custom Fields | finds the owner and the custom fields that the template of a storage path may use |
 | Nextcloud inbox, or [*Send to Paperless*](#send-from-files), which is on for the administrators by default | **Add** for Documents, and **View** for Paperless Tasks | uploads the files, and learns whether Paperless imported them |
 | [Tags of the inbox](#tags-of-the-inbox) | **View** for Tags, and **Add** for Tags with *Create missing tags* | finds the tags of the files of the inbox, and creates those that Paperless lacks |
+| [Imported documents without an owner](#owner-of-imported-documents) | **Change** for Documents | takes the owner from the documents that the app sent |
 | Connection checklist | **View** for UI Settings | reads the permissions of the account, so that **Test connection** can check those of the inbox and the ownership of the documents |
 | [Per-user ownership](#per-user-ownership) | **View** for Users, **View** on the documents of every user, and with the inbox **Change** for Documents | finds the owner of each document, mirrors the documents of every user, and gives the document of an upload the user of Paperless of its user |
 | [Documents that Paperless shares](#documents-that-paperless-shares) | what per-user ownership needs, and **View** for Groups | finds who may view a document through a group |
@@ -368,6 +370,7 @@ In [per-user ownership](#per-user-ownership), the app knows the documents of its
 | Trash, Correspondents, Document types, Storage paths, Tags | with the archive export on: the account may view each list; the trash gets a note when the account sees documents that it doesn't own, or is a superuser | saved with the failure |
 | Upload from the inbox | with the inbox on: the account has the permissions **Add** for Documents and **View** for Paperless Tasks | saved with the failure |
 | Tags of the inbox | with tags for the files of the inbox: the account has the permission **View** for Tags, and **Add** for Tags with *Create missing tags* | saved with the failure |
+| Owner of imported documents | with *No owner* for the [imported documents](#owner-of-imported-documents): the account has the permission **Change** for Documents | saved with the failure |
 | Nextcloud folder | the target user may create files in the base folder | not saved |
 
 The note of the trash stops nothing: synchronization works, and only deletions in Paperless reach the deleted folder later, after the runs set in *Required consecutive missing scans*, because Paperless shows an account in its trash only its own documents and those without an owner. Making the account of the app the owner of the documents is optional, and it doesn't go together with per-user ownership.
@@ -762,6 +765,25 @@ A file can bring its tags to Paperless, as the consume folder of Paperless does 
 - **The title** of the new document is the name of the file without its extension: Paperless takes it from the file, as for every upload.
 
 Everyone who may write to the inbox folder can name its folders, so with *Create missing tags* they can add tags to Paperless as well. Turn it on for an inbox that only people you trust write to, and use the tags for every import for the rest.
+
+#### Owner of imported documents
+
+Paperless makes the account that uploads a file the owner of its document. So a document that the app sends belongs to the account of the app, and other users of Paperless see it only when it is shared with them. With *Owner of imported documents*, in *4 · Nextcloud inbox*, set to **No owner**, the app takes the owner away once Paperless has imported the document.
+
+> [!WARNING]
+> A document without an owner is visible to everyone in Paperless who may view documents, also a payslip or a letter from the doctor. Choose *No owner* only when everyone there may read whatever anyone sends.
+
+- **Every file that the app sends** follows the setting: one of the inbox, one of [*Send to Paperless*](#send-from-files) and one of a [rule of Flow](#send-by-a-rule-of-flow). The account of the app needs the permission **Change** for Documents, which the connection checklist tests.
+- **No other document loses its owner:** the app changes only a document that its own upload created and that its account still owns. A document that Paperless had already keeps its owner, also when a file with its content comes again, and so does one that a workflow of Paperless gave another owner. The documents from before you chose *No owner* stay as they are, and so do those of files that were on their way to Paperless then.
+- **Once Paperless has the document,** the next run takes the owner away, or for a sent file the next background job; until then, the document belongs to the account of the app. A run that stops in between leaves that to the next one. When Paperless splits a scan by its barcodes, each of its documents loses its owner, and the file stays in the inbox until Paperless has imported the last one. When Paperless takes longer than a day, or its answer to the upload never came, the app follows the upload for 30 days.
+- **The report says so:** `IMPORT SUCCESS: Documents/Paperless/Inbox/bill.pdf -> P456, without an owner`. When Paperless refuses, such as without the permission, the document keeps the account as its owner, the file counts as imported, and the report has the reason as an error.
+- **With [per-user ownership](#per-user-ownership)** the setting has no effect, which the page says next to it: there, each document gets the user of Paperless whose file it was.
+
+For some of the documents only, leave the setting at *The account of the app* and let a workflow of Paperless take the owner away:
+
+1. Give these files a tag: with [*Subfolders become tags*](#tags-of-the-inbox), a subfolder of the inbox such as `Household` gives its files the tag *Household*, while *Tags for every import* reach every file.
+2. In Paperless, add a workflow with the trigger *Document Added* and the filter *Has any of these tags* with that tag.
+3. Give it an action of the type *Removal*, and turn on *Remove all* under *Remove owners*.
 
 ### Send from Files
 

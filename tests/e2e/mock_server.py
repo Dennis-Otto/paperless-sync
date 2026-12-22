@@ -189,6 +189,8 @@ def reset_state():
                 "apiVersions": {},
                 # The document and its new owner of every change of an owner, as per-user ownership makes it.
                 "ownerChanges": [],
+                # The documents that lost their owner, as "No owner" of the imported documents makes it.
+                "ownersTaken": [],
                 # The method and path of every request that asked to upgrade to HTTP/2 in clear
                 # text, which the mock closes without an answer (#542), and whether it answers such
                 # a request over HTTP/1.1 instead, as the image of Paperless-ngx does
@@ -450,6 +452,18 @@ def named_document(document_id):
     named["id"] = document_id
     named["correspondent"] = correspondent
     return named
+
+
+def uploaded_document(document_id):
+    """The document of an upload or of a part of a split one, which Paperless answers by its ID in
+    every scenario: the account of the app owns it until the app takes the owner away."""
+    with LOCK:
+        if not any((task["result_data"] or {}).get("document_id") == document_id for task in STATE["tasks"].values()):
+            return None
+        owner = None if document_id in STATE["ownersTaken"] else OWNER_ID
+    letter = document(f"Sent letter {document_id}")
+    letter["id"], letter["owner"] = document_id, owner
+    return letter
 
 
 def scenario_documents():
@@ -718,7 +732,7 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["documentReads"].append({"id": document_id, "fields": fields})
                 if document_id in STATE["leftOut"]:
                     STATE["leftOutReads"].append(document_id)
-            document = next((item for item in documents if item.get("id") == document_id), None)
+            document = next((item for item in documents if item.get("id") == document_id), None) or uploaded_document(document_id)
             if document is None:
                 self._json(404, {"detail": "No Document matches the given query."})
             else:
@@ -902,7 +916,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, task_id)
 
     def do_PATCH(self):
-        """Changes the owner of a document, as per-user ownership does after an upload, or an account; nothing else."""
+        """Changes the owner of a document, as per-user ownership does after an upload, or takes it
+        away with null, as "No owner" of the imported documents does, or changes an account; nothing else."""
         self.api_headers = {}
         token = self._authorized()
         if token is None or not self._versioned():
@@ -923,12 +938,15 @@ class Handler(BaseHTTPRequestHandler):
             fields = json.loads(self.rfile.read(length) or b"null")
         except ValueError:
             fields = None
-        if not isinstance(fields, dict) or set(fields) != {"owner"} or not isinstance(fields["owner"], int):
+        if not isinstance(fields, dict) or set(fields) != {"owner"} or not isinstance(fields["owner"], int | None):
             self._json(400, {"detail": "Only the owner may change."})
             return
         document_id = int(match.group(1))
         with LOCK:
-            STATE["ownerChanges"].append({"document": document_id, "owner": fields["owner"]})
+            if fields["owner"] is None:
+                STATE["ownersTaken"].append(document_id)
+            else:
+                STATE["ownerChanges"].append({"document": document_id, "owner": fields["owner"]})
         self._json(200, {"id": document_id, "owner": fields["owner"]})
 
     def _create_tag(self):

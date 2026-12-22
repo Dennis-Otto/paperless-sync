@@ -503,6 +503,23 @@ final class ConfigServiceTest extends TestCase {
 		self::assertTrue($this->service->get()->nextcloudTags);
 	}
 
+	/**
+	 * The account of the app owns the imported documents until an administrator chooses "No owner",
+	 * also in an installation from before the setting, and with a value that occ stored and the app
+	 * doesn't know: a typo must not open documents to everyone.
+	 */
+	public function testTheImportedDocumentsKeepTheirOwnerUntilTheSettingSaysOtherwise(): void {
+		self::assertSame(['account', false], [$this->service->get()->uploadOwner, $this->service->get()->withoutOwner()]);
+		$this->settings['upload_owner'] = 'None';
+		self::assertFalse($this->service->get()->withoutOwner());
+
+		$config = $this->service->save(['upload_owner' => 'none'] + self::validSettings(), 'secret-token');
+
+		self::assertSame(['none', true], [$this->settings['upload_owner'], $config->withoutOwner()]);
+		self::assertFalse($this->service->save(['ownership' => 'per-user'])->withoutOwner(), 'In per-user ownership, each document gets its user.');
+		self::assertTrue($this->service->save(['ownership' => 'single'])->withoutOwner(), 'The choice stays for the time after.');
+	}
+
 	/** Nextcloud loads the settings when the app asks for them, not with every request of every user. */
 	public function testEverySettingIsStoredAndReadLazily(): void {
 		$this->service->save(self::validSettings() + ['enabled' => true, 'batch_size' => 20], 'secret-token');
@@ -513,7 +530,7 @@ final class ConfigServiceTest extends TestCase {
 		$this->lazyReads = [];
 		$config = $this->service->get();
 		self::assertSame(['https://paperless.example.test', 'paperless', 20, false], [$config->paperlessUrl, $config->targetUser, $config->batchSize, $config->enabled]);
-		self::assertCount(43, $this->lazyReads, 'Every setting is read as a lazy one.');
+		self::assertCount(44, $this->lazyReads, 'Every setting is read as a lazy one.');
 		self::assertSame('https://paperless.example.test', $this->service->configuredUrl());
 	}
 
@@ -848,6 +865,7 @@ final class ConfigServiceTest extends TestCase {
 			// A group that someone creates later under the name must not get the action unasked.
 			'a group that does not exist' => [['send_group' => 'scaners'], 'Nextcloud group scaners does not exist.', 'send_group', 'Die Nextcloud-Gruppe scaners gibt es nicht.'],
 			'unknown ownership' => [['ownership' => 'shared'], 'Choose one of the options of "Who gets the documents".', 'ownership', 'Wähle eine der Optionen von „Wer die Dokumente erhält“.'],
+			'unknown owner of the imported documents' => [['upload_owner' => 'nobody'], 'Choose one of the options of "Owner of imported documents".', 'upload_owner', 'Wähle eine der Optionen von „Eigentümer importierter Dokumente“.'],
 			'a line of the table that is no mapping' => [['ownership' => 'per-user', 'user_map' => "jdoe = admin\njdoe"], '"Paperless users with another Nextcloud ID", line 2: write the user of Paperless, an equals sign and the user ID of Nextcloud, such as jdoe = john.doe.', 'user_map', '„Paperless-Benutzer mit einer anderen Nextcloud-ID“, Zeile 2: Schreibe den Benutzer von Paperless, ein Gleichheitszeichen und die Benutzer-ID von Nextcloud, etwa jdoe = john.doe.'],
 			'a user of Paperless twice in the table' => [['ownership' => 'per-user', 'user_map' => "jdoe = admin\nJDoe = paperless"], '"Paperless users with another Nextcloud ID", line 2: the user JDoe of Paperless has a line already.', 'user_map', '„Paperless-Benutzer mit einer anderen Nextcloud-ID“, Zeile 2: Der Benutzer JDoe von Paperless hat schon eine Zeile.'],
 			// A user whom someone creates later under the ID must not get the documents unasked.

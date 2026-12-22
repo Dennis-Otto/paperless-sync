@@ -1,0 +1,41 @@
+{
+  "body": {
+    "added": "2026-01-01T00:00:00.000000Z",
+    "archive_serial_number": null,
+    "archived_file_name": "2026-01-01 per-user.pdf",
+    "content": "Synthetic per-user contract test letter",
+    "correspondent": null,
+    "created": "2026-01-01",
+    "created_date": "2026-01-01",
+    "custom_fields": [],
+    "deleted_at": null,
+    "document_type": null,
+    "id": 4,
+    "mime_type": "application/pdf",
+    "modified": "2026-01-01T00:00:00.000000Z",
+    "notes": [],
+    "original_file_name": "per-user.pdf",
+    "owner": null,
+    "page_count": 1,
+    "permissions": {
+      "change": {
+        "groups": [],
+        "users": []
+      },
+      "view": {
+        "groups": [],
+        "users": []
+      }
+    },
+    "storage_path": null,
+    "tags": [],
+    "title": "per-user"
+  },
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Api-Version": "9",
+    "X-Version": "2.20.15"
+  },
+  "request": "PATCH /api/documents/4/",
+  "status": 200
+}
