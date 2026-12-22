@@ -324,6 +324,7 @@
 		const reportUsers = element('report-users')
 		const reportUsersList = element('report-users-list')
 		const ownership = element('ownership')
+		const uploadOwner = element('upload-owner')
 		const lastState = element('last-state')
 		const running = element('running')
 		const lastEnded = element('last-ended')
@@ -371,7 +372,7 @@
 			}).observe(actions)
 		}
 		// The settings that the connection checklist depends on: a change of one outdates its lines.
-		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags']
+		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags', 'upload_owner']
 		// While a run is queued or active, the page asks for its status: after a change of the state
 		// three times every second, so that a run that a worker of Nextcloud starts at once shows at
 		// once, then every five seconds, and after five minutes in the same state every thirty
@@ -570,12 +571,14 @@
 			return schedule.checked || token.value.trim() !== ''
 		}
 
-		// The fields of per-user ownership show only while "Who gets the documents" asks for it.
+		// The fields of per-user ownership show only while "Who gets the documents" asks for it. It
+		// gives each imported document its user, so the choice of its owner is off then.
 		function showOwnership() {
 			const perUser = ownership.value !== 'single'
 			root.querySelectorAll('[data-per-user]').forEach(function(field) {
 				field.hidden = !perUser
 			})
+			uploadOwner.disabled = perUser
 		}
 
 		function updateForm() {
@@ -985,6 +988,8 @@
 			'export-stopped': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'trash-empty': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'excluded-tags-missing': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-taken': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-not-created': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'inbox-set-aside': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1023,6 +1028,11 @@
 			['tagged', translate('Tags changed'), 'info'],
 		]
 
+		// What an entry of an upload says of its document that gets no owner in Paperless, or ''.
+		function withoutOwner(values) {
+			return values.owner === 'none' ? translate('Without an owner: everyone in Paperless who may view documents sees it.') : ''
+		}
+
 		// What an entry says besides its badge, its document and its file, in the language of the
 		// reader. The reasons of Paperless and the errors of a run stay as the run wrote them.
 		function entryText(entry) {
@@ -1041,7 +1051,7 @@
 			case 'wait':
 				return translate('Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.', { scans: values.scans, limit: values.limit })
 			case 'import':
-				return values.tags ? translate('Tags: {tags}', { tags: values.tags }) : ''
+				return [values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '', withoutOwner(values)].filter(Boolean).join(' · ')
 			case 'new-tag':
 				return translate('The tag {name} is created in Paperless.', { name: entry.detail || '' })
 			case 'tags':
@@ -1049,6 +1059,22 @@
 					values.added ? translate('Tags in Nextcloud added: {tags}', { tags: values.added }) : '',
 					values.removed ? translate('Tags in Nextcloud removed: {tags}', { tags: values.removed }) : '',
 				].filter(Boolean).join(' · ')
+			case 'tag-renamed': {
+				const setting = {
+					excluded_tags: translate('Additional excluded Paperless tags'),
+					included_tags: translate('Only mirror documents with these tags'),
+				}[values.setting] || translate('Tags that a user may see')
+				return Number(values.named) === 1
+					? translate('Paperless renamed the tag {from} to {to}: "{setting}" takes the new name, and the tag works as before.', { from: values.from, to: values.to, setting })
+					: translate('Paperless renamed the tag {from} to {to}: it works as before, but "{setting}" cannot name it, as commas separate its tags. Give the tag a name without a comma.', { from: values.from, to: values.to, setting })
+			}
+			case 'excluded-tags-missing':
+				return translatePlural(
+					'Paperless has no tag named {names}, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
+					'Paperless has no tags named {names}, which "Additional excluded Paperless tags" names, so they keep no document out of the archive. Correct the names, or create the tags in Paperless.',
+					Number(values.count) || 0,
+					{ names: values.names },
+				)
 			case 'tags-taken':
 				return translatePlural(
 					'Nextcloud has a tag named {names} that Paperless Sync did not make, so the copies go without it. Rename the tag in Nextcloud or in Paperless.',
@@ -1074,9 +1100,12 @@
 						)
 						: translate('Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.')
 				}
-				return entry.document
-					? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
-					: translate('Paperless imported it.')
+				return [
+					entry.document
+						? translate('Paperless imported it as document {document}.', { document: 'P' + entry.document })
+						: translate('Paperless imported it.'),
+					withoutOwner(values),
+				].filter(Boolean).join(' ')
 			case 'import-error':
 				return translate('Paperless could not import it, so it moves to the error folder: {reason}', { reason: entry.detail || '' })
 			case 'import-rejected':

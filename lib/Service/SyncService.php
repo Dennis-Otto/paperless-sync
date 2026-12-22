@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 /**
- * @psalm-type ExportRead = array{documents: list<array<string, mixed>>, trash: list<array<string, mixed>>|null, complete: bool, pathOf: \Closure(array<string, mixed>): string, filter: ExportFilter, versions: FileVersions, sidecars: (\Closure(SyncConfig, SyncReport, string): ?MetadataSidecars)|null, tagNames: array<string, string>, userTags: UserTags, unknownTags: array<array-key, list<string>>}
+ * @psalm-type ExportRead = array{documents: list<array<string, mixed>>, trash: list<array<string, mixed>>|null, complete: bool, held: array<int, array<string, mixed>>, pathOf: \Closure(array<string, mixed>): string, filter: ExportFilter, versions: FileVersions, sidecars: (\Closure(SyncConfig, SyncReport, string): ?MetadataSidecars)|null, tagNames: array<string, string>, followed: FollowedTags, userTags: UserTags, unknownTags: array<array-key, list<string>>}
  */
 final class SyncService {
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -103,6 +103,8 @@ final class SyncService {
 				if (!$config->perUser()) {
 					UploadNotes::end($this->state, $this->now());
 				}
+				// The uploads whose documents are to have no owner, once neither the inbox nor Send to Paperless follows them.
+				OwnerlessUploads::of($config, $paperless, $this->state, $this->logger)?->settle($report, $this->now());
 			}
 			if ($separate) {
 				$this->syncUsers($paperless, $config, $report, $author);
@@ -301,7 +303,12 @@ final class SyncService {
 	 */
 	private function syncExports(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, ?array $document = null): void {
 		$read = $this->readForExport($paperless, $config, $report, $document);
-		$missing = $this->exportArchive($paperless, $config, $report, $read, $read['documents']);
+		$documents = array_values(array_filter(
+			$read['documents'],
+			/** @param array<string, mixed> $document */
+			static fn (array $document): bool => !isset($read['held'][self::idOf($document)]),
+		));
+		$missing = $this->exportArchive($paperless, $config, $report, $read, $documents, array_fill_keys(array_keys($read['held']), false));
 		if ($read['trash'] !== null) {
 			$this->checkInvisibleTrash($config, $report, $missing, count($read['trash']));
 		}
@@ -332,8 +339,19 @@ final class SyncService {
 		$tags = $paperless->tags();
 		[$users, $customFields, $writesMetadata] = $this->templateLists($paperless, $config, $writesMetadata ? $report : null, $users, $storagePathList['templates']);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
-		$filter = new ExportFilter($config, $tags);
-		$userTags = UserTags::of($config);
+		$followed = FollowedTags::of($config, $this->configService->knownTags(), $tags['names']);
+		$filter = self::filter($followed, $tags['inbox']);
+		$held = [];
+		if ($followed->gone[FollowedTags::EXCLUDED] !== []) {
+			$withoutCopy = $this->withoutCopy($config, $documentScan->documents);
+			$held = array_filter($withoutCopy, /** @param array<string, mixed> $document */ static fn (array $document): bool => !$filter->excludes($document));
+			// When every document has a copy, the tag kept none out, so nothing has to wait.
+			if ($withoutCopy === [] && !$single && $documentsComplete) {
+				$followed = $followed->withoutGoneExcludedTags();
+			}
+		}
+		$this->followTags($followed, $report, $single, count($held));
+		$userTags = UserTags::of($followed->config);
 		$report->activeDocuments = count($documentScan->documents);
 		$report->trashedDocuments = count($trashScan->documents);
 		$this->noticeOfUnsupportedStoragePaths($report, $storagePaths->unsupported(array_values(array_filter(
@@ -347,6 +365,7 @@ final class SyncService {
 			'documents' => $documentScan->documents,
 			'trash' => $single ? null : $trashScan->documents,
 			'complete' => $documentsComplete && $trashComplete,
+			'held' => $held,
 			'pathOf' => $pathOf,
 			'filter' => $filter,
 			// The files of the newest versions, which a run reads once for the archives of all users.
@@ -355,8 +374,9 @@ final class SyncService {
 				? fn (SyncConfig $archive, SyncReport $archiveReport, string $archiveRoot): ?MetadataSidecars => $this->sidecars($archive, $archiveReport, $archiveRoot, $correspondents, $documentTypes, $storagePaths->names, $tags['names'], $customFields)
 				: null,
 			'tagNames' => $tags['names'],
+			'followed' => $followed,
 			'userTags' => $userTags,
-			'unknownTags' => $userTags->unknown($tags['names']),
+			'unknownTags' => $userTags->unknown($followed->names, $followed->gone[FollowedTags::USERS]),
 		];
 	}
 
@@ -437,7 +457,7 @@ final class SyncService {
 		$receiving = array_values(array_unique([...$getting, ...$tagged]));
 		// Per-user ownership reaches every archive with copies, single ownership those that the tags filled.
 		$former = $config->perUser() ? $this->state->exportOwners() : array_intersect($this->state->exportOwners(), $this->configService->tagArchives());
-		$documentId = $document !== null && is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
+		$documentId = $document !== null ? self::idOf($document) : 0;
 		// The tags of the document decide whether a user with tags gets it, which the run reads later.
 		$readers = $document !== null ? [...self::archivesOf($owners, $config, $document)['users'], ...$tagged] : [];
 		// PHP turns the ID of a user into a number as a key when it is digits, as Nextcloud allows,
@@ -554,10 +574,13 @@ final class SyncService {
 	 */
 	private function exportArchives(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, array $read, Owners $owners, array $archives, array $reports, ?int $held, ?WaitingDocuments $waiting, bool $scheduled): void {
 		// A user whose line names a tag that Paperless doesn't have keeps the copies that they have,
-		// as an archive that Nextcloud can't reach does, rather than lose those of a renamed tag.
+		// as an archive that Nextcloud can't reach does, rather than lose those of a deleted tag.
 		foreach ($read['unknownTags'] as $user => $names) {
 			unset($archives[$user]);
-			($reports[$user] ?? $report)->error(new RunError('Archive of %1$s: Paperless has no tag named %2$s, which "Tags that a user may see" names for them, so their copies stay as they are until the line or Paperless names the tag.', [(string)$user, '"' . implode('", "', $names) . '"']));
+			$gone = array_uintersect($names, $read['followed']->gone[FollowedTags::USERS], static fn (string $left, string $right): int => mb_strtolower($left) <=> mb_strtolower($right));
+			($reports[$user] ?? $report)->error($gone !== []
+				? new RunError('Archive of %1$s: Paperless no longer shows the tag %2$s, which "Tags that a user may see" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.', [(string)$user, self::quoted($gone)])
+				: new RunError('Archive of %1$s: Paperless has no tag named %2$s, which "Tags that a user may see" names for them, so their copies stay as they are until the line or Paperless names the tag.', [(string)$user, self::quoted($names)]));
 		}
 		/** @var array<int, array{users: list<string>, leaves: bool, taken: bool}> $routes the users of each document, none for one that the run holds, whether its copy leaves every other archive, and whether an archive that the run reaches takes it */
 		$routes = [];
@@ -569,14 +592,14 @@ final class SyncService {
 		$account = $held ?? ($waiting?->catches() === true ? $waiting->account($paperless) : null);
 		$waits = $waiting !== null && $account !== null ? $waiting->hold($read['documents'], $read['trash'], $account, $held, $scheduled, $read['complete'], $report, $reports) : [];
 		foreach ($read['documents'] as $document) {
-			$documentId = is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
+			$documentId = self::idOf($document);
 			// A document without a valid ID fails the export of the target user, as in single ownership.
 			// Without a held owner ($held null), no owner equals it.
 			$route = match (true) {
 				$documentId <= 0 => ['users' => [$config->targetUser], 'known' => true],
-				isset($waits[$documentId]) => ['users' => [], 'known' => false],
+				isset($waits[$documentId]) || isset($read['held'][$documentId]) => ['users' => [], 'known' => false],
 				is_numeric($document['owner'] ?? null) && (int)$document['owner'] === $held => ['users' => [], 'known' => false],
-				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $config->targetUser, $document, $read['tagNames']),
+				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $config->targetUser, $document, $read['followed']->names, $read['unknownTags']),
 			};
 			if ($route['users'] === []) {
 				$report->documentHeld();
@@ -586,7 +609,7 @@ final class SyncService {
 			if ($documentId > 0) {
 				// A copy leaves an archive only once an archive that the run reaches takes the document.
 				$taken = array_intersect($route['users'], $reached) !== [];
-				$routes[$documentId] = ['users' => $route['users'], 'leaves' => $route['known'] && $taken, 'taken' => $taken];
+				$routes[$documentId] = ['users' => $route['users'], 'leaves' => $route['known'] && $taken && !($route['waits'] ?? false), 'taken' => $taken];
 			}
 			foreach ($route['users'] as $user) {
 				if (isset($archives[$user])) {
@@ -675,18 +698,28 @@ final class SyncService {
 	 * that the target user, who has no tags, takes it then, as one whose owner has no user of
 	 * Nextcloud. A document that the run holds stays where its copies are.
 	 *
+	 * While Paperless lacks a tag of the owner's line, the run can't tell whether a document without
+	 * the other tags belongs to it: the document waits where its copies are, as one of an archive
+	 * that Nextcloud can't reach, and only the other users who get it anyway get a copy.
+	 *
 	 * @param array{users: list<string>, known: bool} $route
 	 * @param array<string, mixed> $document
 	 * @param array<string, string> $tagNames the names of the tags of Paperless, by their IDs
-	 * @return array{users: list<string>, known: bool}
+	 * @param array<array-key, list<string>> $unknownTags as UserTags::unknown() gives them
+	 * @return array{users: list<string>, known: bool, waits?: bool}
 	 */
-	private static function withTags(array $route, UserTags $tags, string $targetUser, array $document, array $tagNames): array {
+	private static function withTags(array $route, UserTags $tags, string $targetUser, array $document, array $tagNames, array $unknownTags): array {
 		if ($route['users'] === []) {
 			return $route;
 		}
 		$users = array_filter($route['users'], static fn (string $user): bool => !$tags->restricts($user));
-		if (!$tags->allows($route['users'][0], $document, $tagNames)) {
-			$users[] = $targetUser;
+		$owner = $route['users'][0];
+		$waits = false;
+		if (!$tags->allows($owner, $document, $tagNames)) {
+			$waits = isset($unknownTags[$owner]);
+			if (!$waits) {
+				$users[] = $targetUser;
+			}
 		}
 		foreach ($tags->users() as $user) {
 			if ($tags->allows($user, $document, $tagNames)) {
@@ -694,7 +727,7 @@ final class SyncService {
 			}
 		}
 
-		return ['users' => array_values(array_unique($users)), 'known' => $route['known']];
+		return ['users' => array_values(array_unique($users)), 'known' => $route['known'], 'waits' => $waits];
 	}
 
 	/**
@@ -848,14 +881,14 @@ final class SyncService {
 		$tags = $paperless->tags();
 		[$users, $customFields] = $this->templateLists($paperless, $config, null, null, $storagePathList['templates']);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
-		$filter = new ExportFilter($config, $tags);
+		$filter = self::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox']);
 		// The path of a document that has versions takes the extension of the newest one, as in a run.
 		$versions = new FileVersions($paperless);
 		$paths = [];
 		$mirrored = [];
 		foreach ($documents as $document) {
 			// A document without a valid ID has no path; a run reports it as an error.
-			$documentId = is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
+			$documentId = self::idOf($document);
 			if ($documentId < 1) {
 				continue;
 			}
@@ -926,6 +959,104 @@ final class SyncService {
 		$this->pathTemplate->requireCustomFields($config->pathTemplate, $customFields);
 
 		return [$users, $customFields, $writesMetadata];
+	}
+
+	/**
+	 * The documents that the settings leave out, with the tags that they name as Paperless has them
+	 * now. A document that names an excluded tag which is gone by its ID alone, as only the account
+	 * can't see the tag, stays out as well.
+	 *
+	 * @param list<string> $inbox the IDs of the inbox tags of Paperless
+	 * @throws InvalidSettingException when Paperless lacks a tag to mirror, or one is gone from it
+	 */
+	private static function filter(FollowedTags $followed, array $inbox): ExportFilter {
+		$gone = $followed->gone[FollowedTags::INCLUDED];
+		if ($gone !== []) {
+			throw new InvalidSettingException('Paperless no longer shows the tag %s, which "Only mirror documents with these tags" names; a run would remove the copies of the documents that had it. If the tag was deleted, remove it from the list and save; a new tag of the same name can be added after that.', [self::quoted($gone)], FollowedTags::INCLUDED);
+		}
+
+		return new ExportFilter($followed->config, ['names' => $followed->names + $followed->hidden, 'inbox' => $inbox]);
+	}
+
+	/**
+	 * The documents that no archive has a copy of, by their IDs. While an excluded tag is gone, the
+	 * run can't tell which of them it kept out, so they wait; a document with a copy wasn't kept
+	 * out and goes on as in every run.
+	 *
+	 * @param list<array<string, mixed>> $documents
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function withoutCopy(SyncConfig $config, array $documents): array {
+		$copied = [];
+		foreach ($this->separateArchives($config) ? $this->state->exportOwners() : [$config->targetUser] as $user) {
+			foreach ($this->state->allExports($user) as $entry) {
+				if ((string)($entry['path'] ?? '') !== '') {
+					$copied[(int)($entry['document_id'] ?? 0)] = true;
+				}
+			}
+		}
+		$waiting = [];
+		foreach ($documents as $document) {
+			$documentId = self::idOf($document);
+			// A document without a valid ID fails the export, as in every run.
+			if ($documentId > 0 && !isset($copied[$documentId])) {
+				$waiting[$documentId] = $document;
+			}
+		}
+
+		return $waiting;
+	}
+
+	/**
+	 * Keeps the tags of the settings as Paperless has them now, and says what became of them: a
+	 * renamed tag in a notice, an excluded tag that is gone in an error with the number of the
+	 * documents that wait, which stays until an administrator decides, and one that Paperless never
+	 * had in a notice. A dry-run says the same and keeps nothing. The run of one document speaks of
+	 * a tag that is gone only when its document waits.
+	 */
+	private function followTags(FollowedTags $followed, SyncReport $report, bool $single, int $waiting): void {
+		foreach ($followed->renamed as $rename) {
+			$label = match ($rename['setting']) {
+				FollowedTags::EXCLUDED => 'Additional excluded Paperless tags',
+				FollowedTags::INCLUDED => 'Only mirror documents with these tags',
+				default => 'Tags that a user may see',
+			};
+			$report->notice(SyncReport::TYPE_TAG_RENAMED, "TAG RENAMED: Paperless renamed the tag {$rename['from']} to {$rename['to']}, which works as before in \"{$label}\"" . ($rename['named'] ? '.' : ', although a comma in its name keeps the setting from naming it. Give it a name without a comma.'), [
+				'setting' => $rename['setting'],
+				'from' => $rename['from'],
+				'to' => $rename['to'],
+				'named' => $rename['named'] ? 1 : 0,
+			]);
+		}
+		$gone = $followed->gone[FollowedTags::EXCLUDED];
+		if ($gone !== [] && (!$single || $waiting > 0)) {
+			$report->skipped += $waiting;
+			$report->error(new RunError('Paperless no longer shows the tag %1$s, which "Additional excluded Paperless tags" names, so a run can\'t tell which documents it kept out of the archive. The documents without a copy wait (%2$s), and the copies stay up to date. If the tag was deleted, remove it from the list and save, and the documents follow; a new tag of the same name can be added after that.', [self::quoted($gone), (string)$waiting]));
+		}
+		if ($followed->missing !== [] && !$single) {
+			$names = implode(', ', $followed->missing);
+			$report->notice(SyncReport::TYPE_EXCLUDED_TAGS_MISSING, "EXCLUDED TAGS NOT FOUND: Paperless has no tag of these names, which \"Additional excluded Paperless tags\" names, so they keep no document out of the archive: {$names}. Correct the name, or create the tag in Paperless.", [
+				'names' => $names,
+				'count' => count($followed->missing),
+			]);
+		}
+		if (!$report->dryRun) {
+			$this->configService->keepTags($followed);
+		}
+	}
+
+	/** @param array<array-key, string> $names */
+	private static function quoted(array $names): string {
+		return '"' . implode('", "', $names) . '"';
+	}
+
+	/**
+	 * The ID of a document as Paperless listed it, or 0 for one without a valid ID.
+	 *
+	 * @param array<string, mixed> $document
+	 */
+	private static function idOf(array $document): int {
+		return is_numeric($document['id'] ?? null) ? (int)$document['id'] : 0;
 	}
 
 	/** Reports and logs a scan that may have left documents out; returns whether the scan was complete. */

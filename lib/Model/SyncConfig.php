@@ -16,6 +16,10 @@ final class SyncConfig implements \JsonSerializable {
 	public const PER_USER = 'per-user';
 	/** Each user of Nextcloud gets the documents that their user of Paperless owns or may view. */
 	public const PER_USER_SHARED = 'per-user-shared';
+	/** The documents that the app sends to Paperless belong to the account of the app, as Paperless gives them to it. */
+	public const UPLOAD_OWNER_ACCOUNT = 'account';
+	/** The documents that the app sends to Paperless get no owner, so that every user of Paperless who may view documents sees them. */
+	public const UPLOAD_OWNER_NONE = 'none';
 
 	public function __construct(
 		public readonly string $paperlessUrl,
@@ -112,6 +116,11 @@ final class SyncConfig implements \JsonSerializable {
 		 * http://paperless:8000 in a Docker network; '' for $paperlessUrl. See linkUrl().
 		 */
 		public readonly string $paperlessPublicUrl = '',
+		/**
+		 * Who owns the documents in Paperless that the app sends there: account or none, for the
+		 * inbox, Send to Paperless and the rules of Flow alike. See withoutOwner().
+		 */
+		public readonly string $uploadOwner = self::UPLOAD_OWNER_ACCOUNT,
 	) {
 	}
 
@@ -128,6 +137,15 @@ final class SyncConfig implements \JsonSerializable {
 	/** Whether each user of Nextcloud gets the documents that their user of Paperless owns, also those that it may view or not. */
 	public function perUser(): bool {
 		return in_array($this->ownership, [self::PER_USER, self::PER_USER_SHARED], true);
+	}
+
+	/**
+	 * Whether the documents that the app sends to Paperless get no owner. Never in per-user
+	 * ownership, in which each gets the user of Paperless whose file it was: a document without an
+	 * owner would go to the target user there.
+	 */
+	public function withoutOwner(): bool {
+		return $this->uploadOwner === self::UPLOAD_OWNER_NONE && !$this->perUser();
 	}
 
 	/** Whether each user of Nextcloud also gets the documents that their user of Paperless may view. */
@@ -152,6 +170,16 @@ final class SyncConfig implements \JsonSerializable {
 	public function withPathTemplate(string $pathTemplate): self {
 		$values = get_object_vars($this);
 		$values['pathTemplate'] = $pathTemplate;
+
+		return new self(...$values);
+	}
+
+	/** The same settings with other names of tags, such as those that renamed tags have now; see FollowedTags. */
+	public function withTags(string $excludedTags, string $includedTags, string $userTags): self {
+		$values = get_object_vars($this);
+		$values['excludedTags'] = $excludedTags;
+		$values['includedTags'] = $includedTags;
+		$values['userTags'] = $userTags;
 
 		return new self(...$values);
 	}

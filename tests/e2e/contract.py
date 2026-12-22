@@ -17,6 +17,10 @@ container of the mock, inside the network of Compose, with Python alone:
     python contract.py content KEY    compares the file on standard input with the document in Paperless
     python contract.py imported NAME ID
                                       checks that the upload NAME of the app became document ID
+    python contract.py barcodes on|off
+                                      splits the uploads after it at their barcodes, or no longer
+    python contract.py ownerless      checks that the documents of the uploads that the app sends
+                                      with "No owner" have none
     python contract.py id KEY         the ID of a document of the scenario in Paperless
     python contract.py sidecar KEY TITLE
                                       checks the sidecar of a document on standard input
@@ -53,6 +57,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
+
+from assert_log import error_of_the_app
 
 # The version of the API that every request of the app asks for (decision 0012).
 API_VERSION = "9"
@@ -120,6 +126,10 @@ SPLIT_CLEANED = "split scan.pdf"
 SPLIT_PARTS = ["split scan_document_0.pdf", "split scan_document_1.pdf"]
 SPLIT_RESULT = "Barcode splitting complete!"
 LIKE_A_PART = "split scan_document_2.pdf"
+# The files that the app sends with "No owner": one that becomes a document, and a scan that
+# Paperless splits by its barcode into two.
+OWNERLESS = "ownerless.pdf"
+OWNERLESS_SPLIT = "ownerless-letters.pdf"
 # The parts of a file named like a part, with a separator sheet of its own, which Paperless splits
 # in turn: their documents keep the original name of that file, not that of the split upload.
 LIKE_A_PART_PARTS = ["split scan_document_2_document_0.pdf", "split scan_document_2_document_1.pdf"]
@@ -237,6 +247,8 @@ def pdf_of(pages):
 
 def content_of(name):
     """The content of a file of the tests by its name: the same bytes in every run."""
+    if name == OWNERLESS_SPLIT:
+        return pdf_of([text_page("Synthetic letter without an owner, page one."), barcode_page("PATCHT"), text_page("Synthetic letter without an owner, page two.")])
     return pdf(f"Synthetic contract test document {name} of Paperless Sync.")
 
 
@@ -435,6 +447,8 @@ FIELDS = ",".join(DOCUMENT_FIELDS)
 def document_fields(line):
     """The fields of a document in the answer of a line of Paperless: 2.x knows no versions."""
     return {key: value for key, value in DOCUMENT_FIELDS.items() if line == "3" or key != "versions"}
+
+
 DOCUMENTS_QUERY = f"ordering=id&fields={FIELDS}&truncate_content=true"
 
 
@@ -568,6 +582,14 @@ def api(url, line):
     else:
         check(task["status"] == "SUCCESS", f"Paperless-ngx 3.x refused a duplicate by default: {task!r}")
         duplicate = int(task["related_document"])
+        # Two documents of one content: the look-up gives the highest ID first, so that the record of
+        # an upload tells the document of that upload from one that Paperless had before.
+        checksum = digests(content_of("invoice.pdf"))[checksum_kind(line)]
+        both = paperless.get(f"/api/documents/?checksum__iexact={checksum}&fields=id&ordering=-id&page_size=1")
+        check(
+            duplicate > ids["invoice"] and both["count"] == 2 and both["results"] == [{"id": duplicate}],
+            f"The look-up of the content of the documents {ids['invoice']} and {duplicate} found {both!r}, not the newer one first.",
+        )
         paperless.request("DELETE", f"/api/documents/{duplicate}/", expect=204)
         paperless.request("POST", "/api/trash/", {"action": "empty", "documents": [duplicate]})
     # A task that Paperless doesn't know, such as one that its results expired from.
@@ -875,12 +897,36 @@ def per_user(paperless, url):
     owned = paperless.get(f"/api/documents/?page=1&page_size=1&owner__id={owner['id']}", record="owned-documents")
     expect_page("The documents of an owner", owned, 1)
     check([item["id"] for item in owned["results"]] == [document], f"The documents of the owner are {owned!r}.")
+    # Those of other owners than the account, which the trash of Paperless leaves out, for the note
+    # of the checklist: a filter that Paperless doesn't know would count every document.
+    foreign = paperless.get(f"/api/documents/?page=1&page_size=1000&owner__isnull=0&owner__id__none={owner['id']}&fields=id,owner")
+    check(
+        len(foreign["results"]) == 3 and all(item["owner"] not in (None, owner["id"]) for item in foreign["results"]),
+        f"The documents of other owners than {owner['id']} are {foreign!r}.",
+    )
     unowned = paperless.get("/api/documents/?page=1&page_size=1&owner__isnull=1")
     check(is_count(unowned.get("count")), f"The count of the documents without an owner is {unowned!r}.")
     check(document not in [item["id"] for item in unowned["results"]], f"A document with an owner counts as without one: {unowned!r}")
+    without_owner(paperless, app, document, app_user)
     paperless.request("DELETE", f"/api/documents/{document}/", expect=204)
     paperless.request("POST", "/api/trash/", {"action": "empty", "documents": [document]})
     return app, app_user
+
+
+def without_owner(paperless, app, document, app_user):
+    """The owner of imported documents set to "No owner": the account takes itself away from a
+    document that it owns, with null, and Paperless answers 200, as the account still sees the
+    document. Whoever may view documents sees one without an owner, as the hint of the setting
+    says: the account itself, which doesn't see the document of per_user while another user owns
+    it. The document goes again there."""
+    app.request("GET", f"/api/documents/{document}/?fields=id,owner", expect=404)
+    paperless.request("PATCH", f"/api/documents/{document}/", {"owner": None})
+    seen = app.get(f"/api/documents/{document}/?fields=id,owner")
+    check(seen == {"id": document, "owner": None}, f"The account sees the document without an owner as {seen!r}.")
+    paperless.request("PATCH", f"/api/documents/{document}/", {"owner": app_user["id"]})
+    app.request("PATCH", f"/api/documents/{document}/", {"owner": None}, record="clear-owner")
+    changed = paperless.get(f"/api/documents/{document}/?fields=id,owner")
+    check(changed["owner"] is None, f"The document that lost its owner belongs to {changed['owner']!r}.")
 
 
 def split(paperless, app, app_user):
@@ -1367,6 +1413,22 @@ def path_of(state, key, title=None):
     return f"{correspondent}/{document_type}/{created[:4]}/{created} - {title or first_title} [P{document}].pdf"
 
 
+def barcodes(switch):
+    """Barcode splitting of Paperless, which an administrator of Paperless turns on."""
+    _, paperless = connect()
+    paperless.request("PATCH", "/api/config/1/", {"barcodes_enabled": True if switch == "on" else None})
+
+
+def ownerless():
+    """The documents of the uploads that the app sent with "No owner": one of the letter, and one of
+    each part of the scan that Paperless split by its barcode, all without an owner. Every other
+    document keeps its owner."""
+    _, paperless = connect()
+    documents = paperless.results("/api/documents/?page_size=100&fields=id,owner,original_file_name")
+    names = sorted(item["original_file_name"] for item in documents if item["owner"] is None)
+    check(names == [OWNERLESS_SPLIT, OWNERLESS_SPLIT, OWNERLESS], f"The documents without an owner are {names!r}: {documents!r}")
+
+
 def report(mode):
     """Checks the report of a run, and prints the paths of its files, for WebDAV."""
     state = load_state()
@@ -1432,6 +1494,17 @@ def report(mode):
         destination = action(f"IMPORT ERROR: {INBOX}/broken.pdf -> ")
         check(destination == f"{ERRORS}/broken.pdf", f"import-ended: the broken file went to {destination!r}.")
         paths += [document, destination]
+    elif mode == "ownerless-submitted":
+        expect(importsSubmitted=2, errors=0)
+        for name in (OWNERLESS, OWNERLESS_SPLIT):
+            line = f"IMPORT: {INBOX}/{name} (tags: Contract, Nextcloud), without an owner"
+            check(line in actions, f"{mode}: the run lists no {line!r}: {actions!r}")
+    elif mode == "ownerless":
+        # The task of the letter names its document, and that of the split scan none.
+        expect(importsSucceeded=2, importsFailed=0, errors=0)
+        letter = re.compile(re.escape(f"IMPORT SUCCESS: {INBOX}/{OWNERLESS} -> P") + r"\d+, without an owner")
+        check(any(letter.fullmatch(line) for line in actions), f"{mode}: the run lists no import of the letter without an owner: {actions!r}")
+        check(f"IMPORT SUCCESS: {INBOX}/{OWNERLESS_SPLIT}, without an owner" in actions, f"{mode}: the run lists no import of the split scan without an owner: {actions!r}")
     else:
         raise ContractError(f"No mode {mode!r} of report.")
     for path in paths:
@@ -1481,12 +1554,7 @@ def log():
     token = load_state()["token"]
     for line in sys.stdin:
         check(token not in line, "The log of Nextcloud shows the token of Paperless.")
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if "paperless_sync" in (str(record.get("app")), str(record.get("message"))):
-            check(record.get("level", 0) < 3, f"Nextcloud logged an error of the app: {record!r}")
+        check(not error_of_the_app(line), f"Nextcloud logged an error of the app: {line.strip()}")
 
 
 def shape(value):
@@ -1647,6 +1715,10 @@ def main(arguments):
         content(*rest)
     elif command == "imported":
         imported(rest[0], int(rest[1]))
+    elif command == "barcodes":
+        barcodes(rest[0])
+    elif command == "ownerless":
+        ownerless()
     elif command == "id":
         print(load_state()["ids"][rest[0]])
     elif command == "sidecar":

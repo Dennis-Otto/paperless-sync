@@ -457,8 +457,8 @@ final class SharedDocumentsTest extends TestCase {
 		return $this->storage->filesOfOthers[$user] ?? [];
 	}
 
-	/** @return list<array<array-key, mixed>> the deletions of files of an archive, of every user */
+	/** @return list<array{string, string, list<string>}> the deletions of files of an archive, of every user */
 	private function archiveDeletions(): array {
-		return array_values(array_filter($this->storage->calls, static fn (array $call): bool => $call[0] === 'delete' && is_array($call[2]) && str_starts_with((string)$call[2][0], self::ARCHIVE)));
+		return array_values(array_filter($this->storage->calls, static fn (array $call): bool => $call[0] === 'delete' && str_starts_with($call[2][0], self::ARCHIVE)));
 	}
 }

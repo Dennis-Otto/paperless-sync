@@ -66,11 +66,7 @@ final class InboxTags {
 	 * @throws \Throwable when Paperless can't list its tags or create one that the file needs, so that the file waits
 	 */
 	public function forFolder(string $folder, array $more = []): array {
-		$names = $this->defaultNames;
-		if ($this->config->inboxFolderTags && $folder !== '') {
-			array_push($names, ...explode('/', $folder));
-		}
-		array_push($names, ...$more);
+		$names = [...$this->namesFor($folder), ...$more];
 		$ids = [];
 		$found = [];
 		$missing = [];
@@ -90,6 +86,11 @@ final class InboxTags {
 		return ['ids' => $ids, 'names' => $found, 'missing' => $missing];
 	}
 
+	/** @return list<string> the names of the tags of a file in $folder: those for every import, and with "Subfolders become tags" its folders */
+	private function namesFor(string $folder): array {
+		return $this->config->inboxFolderTags && $folder !== '' ? [...$this->defaultNames, ...explode('/', $folder)] : $this->defaultNames;
+	}
+
 	/** Whether the files of the inbox get tags at all. */
 	public function enabled(): bool {
 		return $this->config->inboxFolderTags || $this->defaultNames !== [];
@@ -98,6 +99,11 @@ final class InboxTags {
 	/** Whether Paperless couldn't list its tags in this run, so that no file that needs them can go. */
 	public function unavailable(): bool {
 		return $this->listFailure !== null;
+	}
+
+	/** Whether a file in $folder, as forFolder() takes it, can't go in this run for that reason; one that gets no tag can. */
+	public function unavailableFor(string $folder): bool {
+		return $this->unavailable() && $this->namesFor($folder) !== [];
 	}
 
 	/**

@@ -10,8 +10,11 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Tests\Doubles;
 
 use InvalidArgumentException;
+use LogicException;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\NextcloudStorageInterface;
+use OCA\PaperlessSync\Service\PathTemplateService;
+use OCP\Files\NotFoundException;
 use RuntimeException;
 
 /**
@@ -19,7 +22,9 @@ use RuntimeException;
  * every call: a run that names another user than the target user, or that prepares folders in a
  * dry-run, shows in the files and in the calls. Each file has its file ID as Nextcloud gives it: a
  * new file gets a new ID, a move takes the ID along, and a write over an existing file updates it
- * in place and keeps its ID.
+ * in place and keeps its ID. A folder is there while a file is below it, and what happens to it
+ * happens to every file in it, as in Nextcloud: a delete of a folder, and a write or a move that
+ * replaces one, take them all.
  */
 final class TestStorage implements NextcloudStorageInterface {
 	/** The target user of the tests, whose files $files holds. */
@@ -108,7 +113,7 @@ final class TestStorage implements NextcloudStorageInterface {
 		if (isset($this->existsFailures[$path])) {
 			throw $this->existsFailures[$path];
 		}
-		return array_key_exists($this->otherSpellings[$path] ?? $path, $files);
+		return self::at($files, $this->otherSpellings[$path] ?? $path) !== [];
 	}
 
 	public function isSameFile(string $userId, string $path, string $other): bool {
@@ -166,11 +171,18 @@ final class TestStorage implements NextcloudStorageInterface {
 		if ($this->moveException !== null) {
 			throw $this->moveException;
 		}
-		if (!isset($files[$source])) {
+		if (self::at($files, $source) === []) {
 			return false;
 		}
-		if ($conflictMode === 'skip' && isset($files[$destination])) {
-			throw new RuntimeException('conflict');
+		$this->requireParents($files, $destination);
+		if (self::at($files, $destination) !== []) {
+			if ($conflictMode === 'skip') {
+				throw new RuntimeException('conflict');
+			}
+			$this->remove($userId, $destination);
+		}
+		if (!isset($files[$source])) {
+			throw new LogicException("Paperless Sync moves files alone, and {$source} is no file any more.");
 		}
 		$files[$destination] = $files[$source];
 		$this->fileIds[$userId][$destination] = $this->fileId($source, $userId);
@@ -185,9 +197,10 @@ final class TestStorage implements NextcloudStorageInterface {
 		if ($this->deleteException !== null) {
 			throw $this->deleteException;
 		}
-		unset($files[$path], $this->fileIds[$userId][$path]);
+		$this->remove($userId, $path);
 	}
 
+	/** The files of a folder as Nextcloud lists them: without hidden files and folders, by their path. */
 	public function listFiles(string $userId, string $path, bool $recursive): array {
 		$files = &$this->filesOf('listFiles', $userId, $path);
 		if (isset($this->listFailures[$userId])) {
@@ -199,11 +212,13 @@ final class TestStorage implements NextcloudStorageInterface {
 				continue;
 			}
 			$relative = substr($filePath, strlen(rtrim($path, '/') . '/'));
-			if (!$recursive && str_contains($relative, '/')) {
+			if (!$recursive && str_contains($relative, '/') || preg_match('#(^|/)\.#', $relative) === 1) {
 				continue;
 			}
 			$result[] = ['path' => $filePath, 'name' => basename($filePath), 'etag' => hash('sha256', $content), 'id' => $this->fileId($filePath, $userId)];
 		}
+		usort($result, static fn (array $first, array $second): int => strcmp($first['path'], $second['path']));
+
 		return $result;
 	}
 
@@ -262,6 +277,9 @@ final class TestStorage implements NextcloudStorageInterface {
 		if ($this->readException !== null) {
 			throw $this->readException;
 		}
+		if (!isset($files[$path])) {
+			throw self::at($files, $path) === [] ? new NotFoundException($path) : new RuntimeException("Nextcloud path {$path} is not a file.");
+		}
 		$stream = fopen('php://temp', 'w+b');
 		fwrite($stream, isset($this->nextReads[$path]) ? array_shift($this->nextReads[$path]) ?? $files[$path] : $files[$path]);
 		rewind($stream);
@@ -282,6 +300,18 @@ final class TestStorage implements NextcloudStorageInterface {
 		$this->record('pruneEmptyParents', $userId, $filePath, $stopAt);
 		$this->prunes[] = [$filePath, $stopAt];
 		return $this->foldersPerPrune;
+	}
+
+	/**
+	 * What a user does with their files, such as moving or deleting one in Files: no call of the app,
+	 * so $calls doesn't have it.
+	 *
+	 * @param \Closure(self): mixed $change
+	 */
+	public function byTheUser(\Closure $change): void {
+		$calls = $this->calls;
+		$change($this);
+		$this->calls = $calls;
 	}
 
 	/** @return list<string> the users that the calls named, each once */
@@ -335,9 +365,14 @@ final class TestStorage implements NextcloudStorageInterface {
 	private function write(string $userId, string $path, string $content, string $conflictMode): void {
 		$this->requirePath($path);
 		$files = &$this->filesOfUser($userId);
+		$this->requireParents($files, $path);
 		$exists = isset($files[$path]);
-		if ($exists && $conflictMode === 'skip') {
+		if ($conflictMode === 'skip' && self::at($files, $path) !== []) {
 			throw new RuntimeException('conflict');
+		}
+		if (!$exists) {
+			// A folder in the place of the file is deleted.
+			$this->remove($userId, $path);
 		}
 		$files[$path] = $content;
 		if ($exists) {
@@ -348,10 +383,44 @@ final class TestStorage implements NextcloudStorageInterface {
 		}
 	}
 
-	/** Like the Nextcloud storage, which normalizes every path, refuse an empty one. */
-	private function requirePath(string $path): void {
-		if ($path === '') {
-			throw new InvalidArgumentException('A relative folder path is required.');
+	/** Deletes the file at the path, or the folder with every file in it. */
+	private function remove(string $userId, string $path): void {
+		$files = &$this->filesOfUser($userId);
+		foreach (self::at($files, $path) as $file) {
+			unset($files[$file], $this->fileIds[$userId][$file]);
 		}
+		unset($this->fileIds[$userId][$path]);
+	}
+
+	/**
+	 * The paths of the file at the path, or of every file in the folder at the path; none when
+	 * nothing is there.
+	 *
+	 * @param array<string, string> $files
+	 * @return list<string>
+	 */
+	private static function at(array $files, string $path): array {
+		return array_values(array_filter(
+			array_map('strval', array_keys($files)),
+			static fn (string $file): bool => $file === $path || str_starts_with($file, $path . '/'),
+		));
+	}
+
+	/**
+	 * Like the Nextcloud storage, which creates the folders of the path, refuse a file in the place of one.
+	 *
+	 * @param array<string, string> $files
+	 */
+	private function requireParents(array $files, string $path): void {
+		for ($parent = dirname($path); $parent !== '.'; $parent = dirname($parent)) {
+			if (isset($files[$parent])) {
+				throw new RuntimeException('Nextcloud path component ' . basename($parent) . ' is not a folder.');
+			}
+		}
+	}
+
+	/** Like the Nextcloud storage, refuse an empty path and one with an empty, a . or a .. component. */
+	private function requirePath(string $path): void {
+		(new PathTemplateService())->normalizeRelativePath($path);
 	}
 }

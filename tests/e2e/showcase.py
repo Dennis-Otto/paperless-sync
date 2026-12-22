@@ -41,7 +41,9 @@ DOCUMENT_TYPES = [
 # The tags of the household; the settings offer them for the excluded tags.
 TAGS = [
     {"id": 1, "name": "Inbox", "is_inbox_tag": True},
-    {"id": 2, "name": "Private", "is_inbox_tag": False},
+    # The ID of the same tag in the other scenarios of the mock: the settings name it before the
+    # showcase starts, and the app knows a tag by its ID.
+    {"id": 10, "name": "Private", "is_inbox_tag": False},
     # The tag of the subfolder Receipts of the inbox, which the screenshots turn into tags.
     {"id": 3, "name": "Receipts", "is_inbox_tag": False},
     # Tags that no document has, which the pickers of the settings offer.
@@ -127,7 +129,7 @@ def documents(scenario):
             trashed["deleted_at"] = in_trash[document_id]
             trash.append(trashed)
             continue
-        tags = [2] if document_id in PRIVATE else PAID_LATER.get(document_id, TAGGED.get(document_id))
+        tags = [10] if document_id in PRIVATE else PAID_LATER.get(document_id, TAGGED.get(document_id))
         document = _document(entry, RENAMED.get(document_id), tags)
         if week_later and document_id in MOVED:
             document["title"], document["document_type"], document["modified"] = MOVED[document_id]

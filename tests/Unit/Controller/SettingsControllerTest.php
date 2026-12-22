@@ -152,6 +152,7 @@ final class SettingsControllerTest extends TestCase {
 	 * normalized, and never the token.
 	 */
 	public function testTheAnswerIsTheStoredConfiguration(): void {
+		$this->paperless->method('tags')->willReturn(['names' => ['1' => 'Private', '2' => 'Draft', '3' => 'Nextcloud'], 'inbox' => []]);
 		$response = $this->controller->save([
 			'paperless_url' => 'https://paperless.example.test/',
 			'excluded_tags' => 'Private, Draft, Private',
@@ -162,7 +163,7 @@ final class SettingsControllerTest extends TestCase {
 		$answer = self::answer($response);
 		$stored = $this->configService()->get()->jsonSerialize();
 		self::assertSame($stored + ['connectionTested' => true], array_diff_key($answer, ['checks' => true]));
-		self::assertCount(3, $answer['checks']);
+		self::assertSame(['paperless', 'documents', 'excluded_tags', 'folder'], array_column($answer['checks'], 'id'));
 		self::assertSame('https://paperless.example.test', $answer['paperlessUrl']);
 		self::assertSame('Private, Draft', $answer['excludedTags']);
 		self::assertSame('Nextcloud', $answer['includedTags']);

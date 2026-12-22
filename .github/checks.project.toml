@@ -353,7 +353,9 @@ fails, so `demo/compose.yaml` writes a password, publishes a port beyond this ma
 image without its digest or a Nextcloud that the app doesn't support, or the demo would pass with an empty
 archive. *Checks of the upgrade test*: a test of
 `tests/e2e/assert_upgrade.py` fails, so the upgrade test would let an upgrade that loses a
-row, a setting, a credential, a file ID or a retry pass. *First error of a failed
+row, a setting, a credential, a file ID or a retry pass. *Errors in the log of Nextcloud*: a
+test of `tests/e2e/assert_log.py` fails, so the end-to-end and the contract tests would pass
+although the app crashed or Nextcloud logged a token of Paperless. *First error of a failed
 end-to-end run*: a test of `tests/e2e/failure.py` fails, so the summary of a failed run
 or the issue of the canary would name another line than its first error. *Initial state of
 a page*: a test of `tests/e2e/initial_state.py` fails, so the end-to-end tests would miss an
@@ -413,6 +415,8 @@ words, follow the English outline in the German twin, move a planned issue of `d
 that is closed to *Done*, with its link into the guide, or drop it, give a new file an area, explain
 a new check, fix `tests/e2e/assert_upgrade.py` or its samples in
 `tests/e2e/test_assert_upgrade.py` until `python3 tests/e2e/test_assert_upgrade.py` passes,
+fix `tests/e2e/assert_log.py` or its records in `tests/e2e/test_assert_log.py` until
+`python3 tests/e2e/test_assert_log.py` passes,
 fix `tests/e2e/failure.py` or its samples in `tests/e2e/test_failure.py` until
 `python3 tests/e2e/test_failure.py` passes,
 add what differs from run to run to `stable()` in `tests/e2e/contract.py`, or record a

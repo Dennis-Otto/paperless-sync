@@ -50,8 +50,10 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $contents = [];
 	/** @var array<int, string> the original of each document whose original differs from $contents */
 	public array $originalContents = [];
-	/** @var array<string, string> */
+	/** @var array<string, string> the content of the last upload of each name of a file */
 	public array $uploads = [];
+	/** The number of the uploads that Paperless took, after which it names the task of the last one: task-1, task-2 … */
+	public int $accepted = 0;
 	/** @var array<string, array{status: string, message: string, documentId?: int|null, listed?: bool}> the tasks that Paperless lists, by default pending */
 	public array $tasks = [];
 	/** @var array<string, list<array{taskId: string, fileName: string, part: int}>> the tasks that Paperless lists for the parts of an upload that it split by its barcodes, by the task of the upload, as splitParts() picks them from its list of tasks */
@@ -211,16 +213,20 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		}
 		$listed = array_values(array_filter($this->documents, fn (array $document): bool => !in_array($document['id'] ?? null, $this->leftOut, true)));
 
-		return self::scan(array_map(static fn (array $document): array => self::withPermissions($document, $permissions), $listed), $this->documentsListed);
+		return self::scan(array_map(static fn (array $document): array => self::asked($document, $notes, $permissions), $listed), $this->documentsListed);
 	}
 
 	/**
-	 * A document as Paperless answers: with its permissions only for a request that asks for them.
+	 * A document as Paperless answers: with its notes and its permissions only for a request that
+	 * asks for them.
 	 *
 	 * @param array<string, mixed> $document
 	 * @return array<string, mixed>
 	 */
-	private static function withPermissions(array $document, bool $permissions): array {
+	private static function asked(array $document, bool $notes, bool $permissions): array {
+		if (!$notes) {
+			unset($document['notes']);
+		}
 		if (!$permissions) {
 			unset($document['permissions']);
 		}
@@ -243,7 +249,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		// Paperless may give the ID as a string of digits, which PaperlessApiService::document() takes as well.
 		foreach ($this->documents as $document) {
 			if (is_numeric($document['id'] ?? null) && (int)$document['id'] === $documentId) {
-				return self::withPermissions($document, $permissions);
+				return self::asked($document, $notes, $permissions);
 			}
 		}
 
@@ -275,6 +281,9 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		++$this->tagCreations;
 		if ($this->createTagException !== null) {
 			throw $this->createTagException;
+		}
+		if (in_array(mb_strtolower($name), array_map(mb_strtolower(...), $this->tagInfo['names']), true)) {
+			throw new \RuntimeException("Paperless did not create the tag {$name}: HTTP 400");
 		}
 		$this->createdTags[] = $name;
 		$id = max([99, ...array_map('intval', array_keys($this->tagInfo['names']))]) + 1;
@@ -316,7 +325,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	}
 
 	/** Changes the owner of the document, as a PATCH of /api/documents/<id>/ does, and records it. */
-	public function setOwner(int $documentId, int $owner): void {
+	public function setOwner(int $documentId, ?int $owner): void {
 		$this->ownerChanges[] = [$documentId, $owner];
 		if ($this->ownerException !== null) {
 			throw $this->ownerException;
@@ -459,7 +468,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		}
 		$this->uploads[$filename] = $sent;
 		$this->uploadTags[$filename] = $tags;
-		$taskId = 'task-' . count($this->uploads);
+		$taskId = 'task-' . ++$this->accepted;
 
 		return $taskId;
 	}

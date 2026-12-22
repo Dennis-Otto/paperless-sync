@@ -33,6 +33,7 @@ final class ConnectionCheckTest extends TestCase {
 			'tags' => [ConnectionCheck::TAGS, 'Tags'],
 			'upload' => [ConnectionCheck::UPLOAD, 'Hochladen aus dem Eingang'],
 			'tags of the inbox' => [ConnectionCheck::INBOX_TAGS, 'Tags des Eingangs'],
+			'owner of imported documents' => [ConnectionCheck::UPLOAD_OWNER, 'Eigentümer importierter Dokumente'],
 			'folder' => [ConnectionCheck::FOLDER, 'Nextcloud-Ordner'],
 			'tags that a user may see' => [ConnectionCheck::USER_TAGS, 'Tags, die ein Benutzer sehen darf'],
 			'shares of the archive' => [ConnectionCheck::TAG_SHARES, 'Freigaben des Archivs'],

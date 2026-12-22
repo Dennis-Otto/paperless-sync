@@ -50,6 +50,8 @@ use Psr\Log\LogLevel;
  * - In per-user ownership, each upload of a sender with a user of Paperless starts with its
  *   record, which follows it also after the send has ended, as UploadRecords explains: a document
  *   that Paperless creates after a send that gave up, or a day late, still gets its owner.
+ * - With "No owner" as the owner of imported documents, the document of an upload loses its owner
+ *   instead, by the same waits, as OwnerlessUploads explains.
  *
  * A round uploads at most a batch of files; while the app is not connected to Paperless, the files
  * wait.
@@ -77,6 +79,8 @@ final class SendService {
 	 * @var array<string, array{user: string, files: list<string>, tags: array<string, string>}>
 	 */
 	private array $leftOut = [];
+	/** What takes the owner from the documents of this round, or null to leave it as Paperless or the sender's user of Paperless has it. */
+	private ?OwnerlessUploads $ownerless = null;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -109,6 +113,9 @@ final class SendService {
 			return;
 		}
 		$paperless = $this->clients->connect($connection);
+		$this->ownerless = OwnerlessUploads::of($config, $paperless, $this->state, $this->logger);
+		// Here as well, as this job runs while scheduled synchronization is off, whose runs report what fails.
+		$this->ownerless?->settle(new SyncReport(false), $this->timeFactory->getTime());
 		$tags = new InboxTags($paperless, $config, new SyncReport(false));
 		$this->leftOut = [];
 		$now = $this->timeFactory->getTime();
@@ -217,11 +224,11 @@ final class SendService {
 			try {
 				$stream = $this->storage->openRead($userId, $path);
 				// The record comes first: also an upload whose answer never comes may create the document.
-				$recorded = UploadRecords::owner($scope, $paperless) !== null;
-				// After an answer that never came, the file waits for a day, and then the record follows its content.
-				$lost = $recorded && UploadRecords::lostAnswer($this->state->findUploads($userId, $content->sha256), $now);
+				$recorded = $this->ownerless !== null || UploadRecords::owner($scope, $paperless) !== null;
+				// After an answer that never came, the file of a user waits for a day, and then the record follows its content.
+				$lost = $recorded && UploadRecords::lostAnswer($this->state->findUploads($userId, $content->sha256), $now, $this->ownerless === null);
 				if ($recorded) {
-					$newRecord = UploadRecords::begin($this->state, $userId, UploadRecords::SEND, $path, $content, $knownContent->found, $now) ? $content->sha256 : null;
+					$newRecord = UploadRecords::begin($this->state, $userId, $this->ownerless !== null ? UploadRecords::NO_OWNER : UploadRecords::SEND, $path, $content, $knownContent->found, $now) ? $content->sha256 : null;
 				}
 				// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 				UploadNotes::begin($this->state, $userId, $node['name'], $now);
@@ -406,6 +413,12 @@ final class SendService {
 					$reason = $this->keepsItsOwner($send, $task['documentId'], $refusal);
 				}
 			}
+			if ($this->ownerless !== null) {
+				$reason = $this->takeOwner($this->ownerless, $send, $task['documentId'], $now);
+				if ($reason === null) {
+					return true;
+				}
+			}
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $task['documentId'], $reason);
 		} elseif (in_array($task['status'], ImportPlanner::TASK_FAILED, true)) {
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_FAILED, null, ImportPlanner::failureReason($task, $config->perUser()));
@@ -440,6 +453,40 @@ final class SendService {
 		} catch (\Throwable $exception) {
 			return $exception;
 		}
+	}
+
+	/**
+	 * Takes the owner from the documents of a sent file. The answer is why Paperless keeps it, ''
+	 * when nothing keeps the import from its end, or null while it waits, up to a day after the
+	 * upload: for a part of a split upload, or for the end of a refusal that may pass, which the log
+	 * says once.
+	 *
+	 * @param array<string, int|string|null> $send
+	 */
+	private function takeOwner(OwnerlessUploads $ownerless, array $send, ?int $documentId, int $now): ?string {
+		$submittedAt = (int)($send['submitted_at'] ?? 0);
+		$file = ['path' => (string)$send['path'], 'user' => (string)$send['user_id']];
+		try {
+			$outcome = $ownerless->release((string)$send['user_id'], (string)$send['task_id'], $documentId);
+		} catch (\Throwable $refusal) {
+			$error = $refusal->getMessage();
+			if (PaperlessOwnerException::endsTheWait($refusal, $submittedAt, $now)) {
+				$this->logger->warning('The documents of {path}, which {user} sent to Paperless, keep the owner that Paperless gave them, as Paperless did not take it away: {error}', $file + ['error' => $error]);
+
+				return $error;
+			}
+			if (($send['last_error'] ?? null) !== $error) {
+				$this->logger->warning('Paperless Sync could not take the owner from the documents of {path}, which {user} sent to Paperless: {error}', $file + ['error' => $error]);
+				$this->state->saveSend((string)$send['user_id'], (int)$send['file_id'], ['last_error' => mb_substr($error, 0, 4000)]);
+			}
+
+			return null;
+		}
+		if ($outcome === OwnerlessUploads::UNNAMED) {
+			$this->logger->warning('Paperless did not name the document of {path}, which {user} sent to Paperless, so its owner stays as Paperless has it', $file);
+		}
+
+		return $outcome === OwnerlessUploads::WAITS && $now - $submittedAt < ImportPlanner::TASK_TIMEOUT ? null : '';
 	}
 
 	/**

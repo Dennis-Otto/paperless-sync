@@ -10,6 +10,18 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Service;
 
 interface SyncStateRepositoryInterface {
+	/** The columns that saveExport() saves, beside the owner, the document and the times; it leaves out every other name. */
+	public const EXPORT_COLUMNS = [
+		'path', 'fingerprint', 'source_revision', 'state', 'missing_runs', 'last_seen', 'trash_date', 'last_error',
+		'remote_checksum', 'remote_revision',
+	];
+	/** The columns that saveImport() saves, beside the owner, the path and the times. */
+	public const IMPORT_COLUMNS = ['etag', 'file_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error'];
+	/** The columns that saveSend() saves, beside the user, the file and the times. */
+	public const SEND_COLUMNS = ['path', 'folder', 'tags', 'rule_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error'];
+	/** The columns that saveUpload() saves, beside the user, the content and the time of the last save. */
+	public const UPLOAD_COLUMNS = ['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'split_name', 'part_name', 'created_at'];
+
 	/**
 	 * The values of a new export that its first save leaves out. The checksum of the document that
 	 * Paperless reported last and the revision that it belongs to stay empty until a run asks for

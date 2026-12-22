@@ -69,6 +69,10 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_STORAGE_PATHS_UNSUPPORTED = 'storage-paths-unsupported';
 	/** A notice: uploads of per-user ownership may still create their documents, so the documents of the account stay where they are. */
 	public const TYPE_UPLOADS_WAITING = 'uploads-waiting';
+	/** A notice: Paperless renamed a tag that the settings name, which works as before under its new name. */
+	public const TYPE_TAG_RENAMED = 'tag-renamed';
+	/** A notice: Paperless has no tag of the names of excluded tags, which keep no document out. */
+	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
 	public const TYPE_DOCUMENTS_WAITING = 'documents-waiting';
 
@@ -198,16 +202,18 @@ final class SyncReport implements \JsonSerializable {
 	}
 
 	/**
-	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there.
+	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there, and
+	 * whether its document is to have no owner.
 	 *
 	 * @param list<string> $tags
 	 */
-	public function upload(string $path, array $tags = []): void {
+	public function upload(string $path, array $tags = [], bool $withoutOwner = false): void {
 		$entry = ['type' => self::TYPE_UPLOAD, 'path' => $path];
-		if ($tags !== []) {
-			$entry['values'] = ['tags' => implode(', ', $tags)];
+		$values = ($tags !== [] ? ['tags' => implode(', ', $tags)] : []) + ($withoutOwner ? ['owner' => 'none'] : []);
+		if ($values !== []) {
+			$entry['values'] = $values;
 		}
-		$this->action("IMPORT: {$path}" . ($tags !== [] ? ' (tags: ' . implode(', ', $tags) . ')' : ''), $entry);
+		$this->action("IMPORT: {$path}" . ($tags !== [] ? ' (tags: ' . implode(', ', $tags) . ')' : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}
 
 	/** A tag that the run creates in Paperless, for the folder of a file of the inbox. */
@@ -236,13 +242,19 @@ final class SyncReport implements \JsonSerializable {
 		$this->action("TAGS P{$document}: " . implode(' ', $changes), $entry);
 	}
 
-	/** A file of the inbox that Paperless imported, as the document $document when Paperless names it. */
-	public function uploadSucceeded(string $path, ?int $document): void {
+	/**
+	 * A file of the inbox that Paperless imported, as the document $document when Paperless names it,
+	 * and whether its document, or each document of its parts, has no owner now.
+	 */
+	public function uploadSucceeded(string $path, ?int $document, bool $withoutOwner = false): void {
 		$entry = ['type' => self::TYPE_UPLOAD_SUCCEEDED, 'path' => $path];
 		if ($document !== null) {
 			$entry['document'] = $document;
 		}
-		$this->action("IMPORT SUCCESS: {$path}" . ($document !== null ? " -> P{$document}" : ''), $entry);
+		if ($withoutOwner) {
+			$entry['values'] = ['owner' => 'none'];
+		}
+		$this->action("IMPORT SUCCESS: {$path}" . ($document !== null ? " -> P{$document}" : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}
 
 	/**
@@ -277,7 +289,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {

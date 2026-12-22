@@ -70,6 +70,7 @@ final class UploadRecordsTest extends TestCase {
 		self::assertFalse(UploadRecords::lostAnswer([], self::START));
 		self::assertFalse(UploadRecords::lostAnswer([$task], self::START));
 		self::assertTrue(UploadRecords::lostAnswer([$task, $lost], self::START + self::DAY));
+		self::assertTrue(UploadRecords::lostAnswer([$task, $lost], self::START, false), 'An upload whose document is to have no owner goes again at once.');
 		$this->expectException(LostAnswerException::class);
 		$this->expectExceptionMessage('An earlier upload of this content got no answer from Paperless, which may still create its document, so the file waits up to a day before it goes up again');
 

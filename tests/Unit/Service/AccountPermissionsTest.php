@@ -74,6 +74,14 @@ final class AccountPermissionsTest extends TestCase {
 				['inbox_enabled' => true, 'inbox_create_tags' => true] + $none,
 				['view_document', 'add_document', 'view_paperlesstask', 'view_uisettings'],
 			],
+			'the inbox whose documents are to have no owner' => [
+				['inbox_enabled' => true, 'upload_owner' => 'none'] + $none,
+				['view_document', 'add_document', 'change_document', 'view_paperlesstask', 'view_uisettings'],
+			],
+			'documents without an owner, without uploads' => [
+				['upload_owner' => 'none'] + $none,
+				['view_document', 'view_uisettings'],
+			],
 			'per-user ownership of the archive' => [
 				['export_enabled' => true, 'ownership' => 'per-user'] + $none,
 				['view_document', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_tag', 'view_uisettings', 'view_user'],

@@ -175,8 +175,8 @@ try {
 	expect((await interval.getAttribute('min')) === '5', 'The interval must be at least the 5 minutes between two background jobs.')
 	const helpLinks = await page.locator('.paperless-sync-help').evaluateAll((links) => links.map((link) => [link.href, link.getAttribute('aria-label')]))
 	expect(
-		helpLinks.length === 21 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
-		`Getting started, the delegation of the page, every section, the setup of the account, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the metadata next to the archive, the tags in Nextcloud, sending from Files and the health check for a monitor must link to their parts of the guide: ${JSON.stringify(helpLinks)}`,
+		helpLinks.length === 22 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
+		`Getting started, the delegation of the page, every section, the setup of the account, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the owner of imported documents, the metadata next to the archive, the tags in Nextcloud, sending from Files and the health check for a monitor must link to their parts of the guide: ${JSON.stringify(helpLinks)}`,
 	)
 	console.log('Settings: Disconnect sits at the end of the bar, checkboxes align with their labels, and every section links to the guide.')
 	// Who gets the documents: both options of each user show the table and the group, which the target user alone doesn't need.
@@ -188,6 +188,15 @@ try {
 		expect(states.length > 0 && states.every((state) => state === hidden), `With "${option}", the fields of per-user ownership must have hidden=${hidden}: ${JSON.stringify(states)}`)
 	}
 	// The CSS of Nextcloud makes a text area as narrow as a short field, which breaks each line of the table.
+	await ownership.selectOption('per-user')
+	// The owner of imported documents is off then, with the reason in its hint, and keeps its choice; otherwise it takes one.
+	const uploadOwner = page.locator('#paperless-sync-upload-owner')
+	const uploadOwnerHint = page.locator('#paperless-sync-upload-owner-hint')
+	const noEffect = 'This choice has no effect while "Who gets the documents" is set to "Each user"'
+	expect(await uploadOwner.isDisabled() && (await uploadOwnerHint.innerText()).startsWith(noEffect), `With an archive for each user, the owner of imported documents must be off and say why: ${await uploadOwnerHint.innerText()}`)
+	await ownership.selectOption('single')
+	expect(await uploadOwner.isEnabled() && !(await uploadOwnerHint.innerText()).includes(noEffect), `For the target user alone, the owner of imported documents must be on: ${await uploadOwnerHint.innerText()}`)
+	expect(await uploadOwner.inputValue() === 'account', 'The account of the app owns the imported documents until someone chooses otherwise.')
 	await ownership.selectOption('per-user')
 	const [tableWidth, fieldWidth] = await page.locator('[data-setting="user_map"]').evaluate((area) => [area.offsetWidth, area.closest('.paperless-sync-field').offsetWidth])
 	expect(tableWidth === fieldWidth, `The users with another ID must have the width of their field, ${fieldWidth} px, not ${tableWidth} px.`)
@@ -443,7 +452,8 @@ try {
 	await settle()
 	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === '' && await unsaved.isHidden(), `Removing the row again failed: ${await message.textContent()}`)
 	expect(await focused(save), 'A button that the keyboard pressed must have the focus again after its action.')
-	expect((await page.locator('#paperless-sync-user-tags-shares-status').textContent()) === '', 'The next look at the shares clears what the page said about the last.')
+	// The page looks at the shares after the save, which clears what it said about the last ones.
+	await page.locator('#paperless-sync-user-tags-shares-status:empty').waitFor({ state: 'attached' })
 	console.log('Settings: the tags that a user may see are a row for each user, picked from the users of Nextcloud and the tags of Paperless, and a share of the archive with that user is listed and removed with one click.')
 
 	// The tags for every import come from the same tags of Paperless, picked with the keyboard.
@@ -1167,6 +1177,9 @@ try {
 	// The report of a dry-run with the entries that no other check shows, and one whose dry-run
 	// stopped before its end and changed nothing.
 	const reportEntries = [
+		[{ type: 'tag-renamed', values: { setting: 'excluded_tags', from: 'Private', to: 'Personal', named: 1 } }, 'TAG RENAMED: Paperless renamed the tag Private to Personal, which works as before in "Additional excluded Paperless tags".'],
+		[{ type: 'tag-renamed', values: { setting: 'user_tags', from: 'Rent', to: 'Rent, flat', named: 0 } }, 'TAG RENAMED: Paperless renamed the tag Rent to Rent, flat'],
+		[{ type: 'excluded-tags-missing', values: { names: 'Drfat', count: 1 } }, 'EXCLUDED TAGS NOT FOUND: Drfat'],
 		[{ type: 'remove-excluded', document: 11, path: 'Documents/Paperless/Archive/Excluded [P11].pdf' }, 'REMOVE EXCLUDED P11: Documents/Paperless/Archive/Excluded [P11].pdf'],
 		[{ type: 'remove-reassigned', document: 12, path: 'Documents/Paperless/Archive/Reassigned [P12].pdf', user: DELEGATE }, 'REMOVE REASSIGNED P12: Documents/Paperless/Archive/Reassigned [P12].pdf'],
 		[{ type: 'scan-incomplete', values: { list: 'documents', received: 40, listed: 41 } }, 'SCAN INCOMPLETE: documents (40 of 41 received)'],
@@ -1182,6 +1195,8 @@ try {
 		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Costs <2026> & more.pdf', detail: 'Costs <2026> & more [P412].pdf is a duplicate.' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Costs <2026> & more.pdf: Costs <2026> & more [P412].pdf is a duplicate.'],
 		[{ type: 'tags-unknown', values: { names: '"R&D <new>"', count: 1 } }, 'TAGS UNKNOWN: "R&D <new>"'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
+		[{ type: 'import', path: 'Documents/Paperless/Inbox/Bill.pdf', values: { tags: 'Household', owner: 'none' } }, 'IMPORT: Documents/Paperless/Inbox/Bill.pdf (tags: Household), without an owner'],
+		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Rent.pdf', document: 88, values: { owner: 'none' } }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Rent.pdf -> P88, without an owner'],
 		[{ type: 'tags', document: 9, path: 'Documents/Paperless/Archive/P9.pdf', values: { added: 'Taxes', removed: 'Rent' } }, 'TAGS P9: +Taxes -Rent'],
 	]
 	statusChanges = {
@@ -1197,6 +1212,9 @@ try {
 	await refreshed('A report with every kind of entry')
 	const entryTexts = await page.locator('#paperless-sync-report-entries').evaluate((list) => Array.from(list.querySelectorAll('.paperless-sync-entry-text'), (text) => text.textContent))
 	const expectedTexts = [
+		'Paperless renamed the tag Private to Personal: "Additional excluded Paperless tags" takes the new name, and the tag works as before.',
+		'Paperless renamed the tag Rent to Rent, flat: it works as before, but "Tags that a user may see" cannot name it, as commas separate its tags. Give the tag a name without a comma.',
+		'Paperless has no tag named Drfat, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
 		'The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.',
 		'This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.',
 		'The list of documents of Paperless came back incomplete or changed while the run read it (40 of 41 received), so no document counts as missing in this run.',
@@ -1211,6 +1229,8 @@ try {
 		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
 		'Paperless shows the account no tag named "R&D <new>", so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
 		'Tags: Invoices, Taxes',
+		'Tags: Household · Without an owner: everyone in Paperless who may view documents sees it.',
+		'Paperless imported it as document P88. Without an owner: everyone in Paperless who may view documents sees it.',
 		'Tags in Nextcloud added: Taxes · Tags in Nextcloud removed: Rent',
 	]
 	const missingTexts = expectedTexts.filter((text) => !entryTexts.includes(text))

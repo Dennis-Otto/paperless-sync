@@ -42,6 +42,9 @@ use Psr\Log\LogLevel;
  * ends on a document that Paperless has already only when that document is the user's, as
  * KnownContent decides. Each upload of such a user starts with its record, which follows it until
  * its document has its owner, as UploadRecords explains.
+ *
+ * With "No owner" as the owner of imported documents, the document of an upload loses its owner
+ * once Paperless imported it, as OwnerlessUploads explains.
  */
 final class ImportExecutor {
 	/** The wait after the first failed upload of a file whose failure may pass, in seconds; it doubles with each further one. */
@@ -56,6 +59,8 @@ final class ImportExecutor {
 	private KnownContent $knownContent;
 	/** The user of Paperless who owns the documents of the files of this inbox, in per-user ownership, or null to leave them to the account of the app. */
 	private ?int $owner;
+	/** What takes the owner from the documents of the uploads, or null to leave it as Paperless or $scope gives it. */
+	private ?OwnerlessUploads $ownerless;
 	/** @var array<string, true> the SHA-256 of the content of each file that the run sent to Paperless */
 	private array $sent = [];
 	/** @var list<string> the names of the first files that the run set aside */
@@ -78,6 +83,7 @@ final class ImportExecutor {
 		$this->tags = new InboxTags($paperless, $config, $report);
 		$this->knownContent = new KnownContent($paperless, $state);
 		$this->owner = $scope !== null ? $scope->owners->paperlessUserOf($scope->user) : null;
+		$this->ownerless = OwnerlessUploads::of($config, $paperless, $state, $logger, $report->dryRun);
 	}
 
 	/** @throws LogicException for an action that this executor doesn't know, or that doesn't fit the batch */
@@ -177,6 +183,11 @@ final class ImportExecutor {
 	 * the document of the first.
 	 */
 	private function upload(Upload $action): void {
+		if ($this->tags->unavailableFor($action->folder)) {
+			// The report names the failure with the first file that met it, and the others wait for the next run.
+			++$this->report->skipped;
+			return;
+		}
 		$this->batch->take(SyncBatch::WRITE);
 		$path = $action->path;
 		try {
@@ -208,7 +219,7 @@ final class ImportExecutor {
 		}
 		if ($this->dryRun) {
 			$this->sent[$content->sha256] = true;
-			$this->report->upload($path, $tags['names']);
+			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
 			++$this->report->importsSubmitted;
 			return;
 		}
@@ -218,11 +229,11 @@ final class ImportExecutor {
 		try {
 			$stream = $this->storage->openRead($this->config->targetUser, $path);
 			// The record comes first: also an upload whose answer never comes may create the document.
-			$recorded = UploadRecords::owner($this->scope, $this->paperless) !== null;
-			// After an answer that never came, the file waits for a day, and then the record follows its content.
-			$lost = $recorded && UploadRecords::lostAnswer($this->state->findUploads($this->config->targetUser, $content->sha256), $this->now());
+			$recorded = $this->ownerless !== null || UploadRecords::owner($this->scope, $this->paperless) !== null;
+			// After an answer that never came, the file of a user waits for a day, and then the record follows its content.
+			$lost = $recorded && UploadRecords::lostAnswer($this->state->findUploads($this->config->targetUser, $content->sha256), $this->now(), $this->ownerless === null);
 			if ($recorded) {
-				$newRecord = UploadRecords::begin($this->state, $this->config->targetUser, UploadRecords::INBOX, $path, $content, $this->knownContent->found, $this->now()) ? $content->sha256 : null;
+				$newRecord = UploadRecords::begin($this->state, $this->config->targetUser, $this->ownerless !== null ? UploadRecords::NO_OWNER : UploadRecords::INBOX, $path, $content, $this->knownContent->found, $this->now()) ? $content->sha256 : null;
 			}
 			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
@@ -242,7 +253,7 @@ final class ImportExecutor {
 				'retry_at' => 0,
 				'last_error' => null,
 			]);
-			$this->report->upload($path, $tags['names']);
+			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
 			++$this->report->importsSubmitted;
 		} catch (PaperlessUploadException|ChangedFileException $exception) {
 			if ($exception instanceof ChangedFileException || $exception->createdNothing()) {
@@ -281,8 +292,8 @@ final class ImportExecutor {
 
 	/**
 	 * The file waits for its next attempt, as after a failed upload; a dry-run reports why. Without
-	 * the list of the tags, or without Paperless, every other file would fail the same way, so the
-	 * run uploads no more.
+	 * Paperless, every other file would fail the same way, so the run uploads no more; without the
+	 * list of the tags alone, only the files that need no tag still go (upload()).
 	 */
 	private function uploadWaits(Upload $action, \Throwable $exception): void {
 		if ($this->dryRun) {
@@ -290,7 +301,7 @@ final class ImportExecutor {
 		} else {
 			$this->retryUploadLater($action, $exception);
 		}
-		if ($this->tags->unavailable() || $exception instanceof PaperlessRequestException) {
+		if ($exception instanceof PaperlessRequestException) {
 			$this->batch->stop();
 		}
 	}
@@ -432,6 +443,11 @@ final class ImportExecutor {
 		if ($this->owner !== null && !$this->dryRun) {
 			$this->giveOwner($action);
 		}
+		$released = $this->ownerless !== null ? $this->takeOwner($this->ownerless, $action) : OwnerlessUploads::KEPT;
+		if ($released === OwnerlessUploads::WAITS) {
+			// The upload stays pending until Paperless has imported each of its parts.
+			return;
+		}
 		if ($action->sameContent && !$this->changedSince($path, $action->etag)) {
 			if (!$this->dryRun && $this->config->deleteInboxAfterSuccess) {
 				$this->storage->delete($this->config->targetUser, $path);
@@ -442,7 +458,7 @@ final class ImportExecutor {
 			}
 			// The record of an upload that Paperless split reports the split, as UploadSettlement settles it.
 			if (!$action->split || UploadRecords::owner($this->scope, $this->paperless) === null) {
-				$this->report->uploadSucceeded($path, $action->document);
+				$this->report->uploadSucceeded($path, $action->document, $released === OwnerlessUploads::DONE);
 			}
 		} elseif (!$this->dryRun) {
 			$this->state->deleteImport($this->config->targetUser, $path);
@@ -492,6 +508,45 @@ final class ImportExecutor {
 			'document' => $document,
 			'error' => SyncErrors::message($refusal),
 		]);
+	}
+
+	/**
+	 * Takes the owner from the documents of an upload, and says how that ended. A document that only
+	 * a search found, a day after the upload, is left to the record of the upload, which proves
+	 * whose it is (OwnerlessUploads::settle()). As for a user's document in giveOwner(), a refusal
+	 * that may pass leaves the upload pending, and one that repeats for good, or that lasts as long
+	 * as a task may take, ends the import with an error of this run. The parts of a split upload
+	 * that take longer than that are left to the record as well.
+	 *
+	 * @return OwnerlessUploads::DONE|OwnerlessUploads::KEPT|OwnerlessUploads::WAITS|OwnerlessUploads::UNNAMED
+	 */
+	private function takeOwner(OwnerlessUploads $ownerless, ImportSucceeded $action): string {
+		if (!$action->uploaded) {
+			return OwnerlessUploads::KEPT;
+		}
+		$path = $action->context->path;
+		$submittedAt = (int)($action->context->pending['submitted_at'] ?? 0);
+		try {
+			$outcome = $ownerless->release($this->config->targetUser, (string)($action->context->pending['task_id'] ?? ''), $action->document);
+		} catch (\Throwable $exception) {
+			if (!PaperlessOwnerException::endsTheWait($exception, $submittedAt, $this->now())) {
+				throw $exception;
+			}
+			$this->report->error($action->document !== null
+				? new RunError('Import %1$s: Paperless refused to change the owner of the document %2$s, which keeps the owner that Paperless gave it: %3$s', [$path, (string)$action->document, RunError::of($exception)])
+				: new RunError('Import %1$s: %2$s', [$path, RunError::of($exception)]), null, $path);
+			$this->logger->warning('The documents of the inbox file {path} keep the owner that Paperless gave them, as Paperless did not take it away: {error}', [
+				'path' => $path,
+				'error' => SyncErrors::message($exception),
+			]);
+
+			return OwnerlessUploads::KEPT;
+		}
+		if ($outcome === OwnerlessUploads::UNNAMED) {
+			$this->report->error(new RunError('Import %s: Paperless did not name the document that the upload created, so its owner stays as Paperless has it', [$path]), null, $path);
+		}
+
+		return $outcome === OwnerlessUploads::WAITS && $this->now() - $submittedAt >= ImportPlanner::TASK_TIMEOUT ? OwnerlessUploads::KEPT : $outcome;
 	}
 
 	/**

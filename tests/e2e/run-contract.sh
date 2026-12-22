@@ -187,7 +187,8 @@ nextcloud_request --request POST \
 	--data-urlencode 'settings[delete_inbox_after_success]=1' \
 	--data-urlencode 'settings[inbox_tags]=contract, Nextcloud' \
 	--data-urlencode 'settings[inbox_create_tags]=1' \
-	--data-urlencode 'settings[conflict_mode]=replace' 	--data-urlencode 'settings[write_metadata]=1' \
+	--data-urlencode 'settings[conflict_mode]=replace' \
+	--data-urlencode 'settings[write_metadata]=1' \
 	--data-urlencode "token=$(contract token)" \
 	--output "${TMP_DIR}/config.json" \
 	"${BASE_URL}/apps/paperless_sync/settings"
@@ -260,6 +261,25 @@ if ! dav_get "${PATHS[1]}.error.txt" | grep --fixed-strings 'broken.pdf: Error o
 	exit 1
 fi
 echo "The inbox passes after ${SECONDS} s."
+
+# The same with "No owner" as the owner of imported documents: Paperless makes the account the
+# owner of each upload, and the run that reads its task takes the owner away, also from the
+# documents of the parts of a scan that Paperless splits by its barcode. No other document loses
+# its owner.
+nextcloud_request --request POST --data-urlencode 'settings[upload_owner]=none' \
+	--output "${TMP_DIR}/ownerless-settings.json" "${BASE_URL}/apps/paperless_sync/settings"
+contract barcodes on
+for name in ownerless.pdf ownerless-letters.pdf; do
+	contract pdf "${name}" | dav_put "Documents/Paperless/Inbox/${name}"
+done
+sync_run ownerless-submitted
+contract wait
+sync_run ownerless
+contract ownerless
+contract barcodes off
+nextcloud_request --request POST --data-urlencode 'settings[upload_owner]=account' \
+	--output "${TMP_DIR}/owner-settings.json" "${BASE_URL}/apps/paperless_sync/settings"
+echo "The imported documents without an owner pass after ${SECONDS} s."
 
 # The setup of the account of the app, with the token of the superuser of the contract:
 # the app creates the account with the permissions of the settings above, saves them with

@@ -3170,8 +3170,8 @@ final class SyncServiceTest extends TestCase {
 		$this->storage->files[$failed] = '%PDF-2';
 		$this->service->run();
 		$this->paperless->tasks = [
-			'task-1' => ['status' => 'SUCCESS', 'message' => ''],
-			'task-2' => ['status' => 'FAILED', 'message' => 'Broken'],
+			'task-1' => ['status' => 'FAILED', 'message' => 'Broken'],
+			'task-2' => ['status' => 'SUCCESS', 'message' => ''],
 		];
 		$new = 'Dokumente/Paperless/Eingang/new.pdf';
 		$this->storage->files[$new] = '%PDF-3';
@@ -3181,8 +3181,8 @@ final class SyncServiceTest extends TestCase {
 		$report = $this->service->run(true);
 
 		self::assertSame([
-			'IMPORT SUCCESS: ' . $succeeded,
 			'IMPORT ERROR: ' . $failed . ' -> Dokumente/Paperless/Fehler/Ordner/failed.pdf',
+			'IMPORT SUCCESS: ' . $succeeded,
 			'IMPORT: ' . $new,
 		], $report->actions);
 		self::assertSame(1, $report->importsFailed);
@@ -3214,11 +3214,11 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run();
 
-		self::assertSame(['beleg.pdf' => [5, 6], 'brief.pdf' => []], $this->paperless->uploadTags, 'The names match whatever their case, and a file in the inbox itself gets none.');
-		self::assertSame(["IMPORT: {$inbox}steuer/2026/beleg.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}brief.pdf"], $report->actions);
+		self::assertSame(['brief.pdf' => [], 'beleg.pdf' => [5, 6]], $this->paperless->uploadTags, 'The names match whatever their case, and a file in the inbox itself gets none.');
+		self::assertSame(["IMPORT: {$inbox}brief.pdf", "IMPORT: {$inbox}steuer/2026/beleg.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame([
-			['type' => 'import', 'path' => "{$inbox}steuer/2026/beleg.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 			['type' => 'import', 'path' => "{$inbox}brief.pdf"],
+			['type' => 'import', 'path' => "{$inbox}steuer/2026/beleg.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 		], $report->entries, 'The settings page shows the tags of an import.');
 		self::assertSame([2, 0], [$report->importsSubmitted, $report->errors]);
 		self::assertSame(1, $this->paperless->tagReads, 'A run reads the tags of Paperless once.');
@@ -3260,7 +3260,7 @@ final class SyncServiceTest extends TestCase {
 				['Steuer/2026/a.pdf' => '%PDF-a', '2026/b.pdf' => '%PDF-b', 'Rechnungen/c.pdf' => '%PDF-c'],
 				'TAGS UNKNOWN: Paperless shows the account no tags named 2026, Rechnungen, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".',
 				'2026, Rechnungen',
-				['a.pdf' => [5], 'b.pdf' => [], 'c.pdf' => []],
+				['b.pdf' => [], 'c.pdf' => [], 'a.pdf' => [5]],
 			],
 		];
 	}
@@ -3304,12 +3304,12 @@ final class SyncServiceTest extends TestCase {
 		$report = $this->service->run();
 
 		self::assertSame(['2026'], $this->paperless->createdTags);
-		self::assertSame(['a.pdf' => [5, 100], 'b.pdf' => [100]], $this->paperless->uploadTags);
-		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}2026/b.pdf (tags: 2026)"], $report->actions);
+		self::assertSame(['b.pdf' => [100], 'a.pdf' => [5, 100]], $this->paperless->uploadTags);
+		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}2026/b.pdf (tags: 2026)", "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame([
 			['type' => 'new-tag', 'detail' => '2026'],
-			['type' => 'import', 'path' => "{$inbox}Steuer/2026/a.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 			['type' => 'import', 'path' => "{$inbox}2026/b.pdf", 'values' => ['tags' => '2026']],
+			['type' => 'import', 'path' => "{$inbox}Steuer/2026/a.pdf", 'values' => ['tags' => 'Steuer, 2026']],
 		], $report->entries);
 		self::assertSame(1, $this->paperless->tagReads);
 	}
@@ -3324,7 +3324,7 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run(true);
 
-		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)", "IMPORT: {$inbox}2026/b.pdf (tags: 2026)"], $report->actions);
+		self::assertSame(['NEW TAG: 2026', "IMPORT: {$inbox}2026/b.pdf (tags: 2026)", "IMPORT: {$inbox}Steuer/2026/a.pdf (tags: Steuer, 2026)"], $report->actions);
 		self::assertSame(['type' => 'new-tag', 'detail' => '2026'], $report->entries[0]);
 		self::assertSame(0, $this->paperless->tagCreations);
 		self::assertSame([], $this->paperless->uploadAttempts);
@@ -3610,9 +3610,9 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame([3, 1, 0, 0, 0], [$report->setAside, $report->importsSubmitted, $report->importsFailed, $report->skipped, $report->errors]);
 		self::assertSame([
 			"IMPORT SET ASIDE: {$inbox}/Aus Downloads/backup.ZIP: archive",
+			"IMPORT: {$inbox}/Aus Downloads/rechnung.pdf",
 			"IMPORT SET ASIDE: {$inbox}/Aus Downloads/setup.exe: program",
 			"IMPORT SET ASIDE: {$inbox}/Aus Videos/film.mp4: video",
-			"IMPORT: {$inbox}/Aus Downloads/rechnung.pdf",
 			"SET ASIDE: 3 files of the inbox are videos, programs or archives, which Paperless can't use as documents, so they stay in the inbox and don't go to Paperless: backup.ZIP, setup.exe, film.mp4. Move them out of the inbox or delete them.",
 		], $report->actions);
 		self::assertSame($files, array_intersect_key($this->storage->files, $files));
@@ -3871,7 +3871,7 @@ final class SyncServiceTest extends TestCase {
 		} else {
 			$this->settings['excluded_tags'] = $setting;
 		}
-		$this->paperless->tagInfo = ['names' => ['5' => $tagName, '6' => 'Haushalt'], 'inbox' => []];
+		$this->paperless->tagInfo = ['names' => ['5' => $tagName, '6' => 'Haushalt', '7' => 'Privat'], 'inbox' => []];
 		$excluded = $this->document(130);
 		$excluded['tags'] = [6, 5];
 		$household = $this->document(120);
@@ -3882,6 +3882,125 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(['EXPORT P120: ' . $this->archivePath(120)], $report->actions);
 		self::assertSame(1, $report->skipped);
 		self::assertArrayNotHasKey(130, $this->state->exports);
+	}
+
+	/**
+	 * A tag that someone renames in Paperless goes on keeping its documents out: the setting takes
+	 * the new name, which the report and the log say, in a scheduled run and in that of one document.
+	 * A dry-run says it and changes nothing.
+	 */
+	public function testARenamedExcludedTagGoesOnKeepingItsDocumentsOut(): void {
+		$this->configService->save(['enabled' => true, 'excluded_tags' => 'Entwurf, Privat'] + self::validSettings());
+		$this->paperless->tagInfo = ['names' => ['5' => 'Privat', '6' => 'Entwurf'], 'inbox' => []];
+		$documents = [$this->document(120), ['tags' => [5]] + $this->document(130)];
+		$this->exportDocuments($documents);
+		$this->paperless->tagInfo['names']['5'] = 'Persönlich';
+		$notice = 'TAG RENAMED: Paperless renamed the tag Privat to Persönlich, which works as before in "Additional excluded Paperless tags".';
+
+		$dryRun = $this->service->run(true);
+
+		self::assertSame([[$notice], 'Entwurf, Privat', []], [$dryRun->actions, $this->settings['excluded_tags'], $this->loggedWarnings]);
+
+		self::assertSame('excluded', WebhookService::result($this->service->syncDocument(130)));
+
+		self::assertSame('Entwurf, Persönlich', $this->settings['excluded_tags']);
+		self::assertSame(['Paperless renamed the tag Privat to Persönlich, so Paperless Sync names it by its new name in its setting excluded_tags, which works as before.'], $this->loggedWarnings);
+		$this->settings['excluded_tags'] = 'Privat';
+
+		$report = $this->service->run();
+
+		self::assertSame([$notice], $report->actions, 'A page that was open during the rename saved the former name.');
+		self::assertSame(['type' => 'tag-renamed', 'values' => ['setting' => 'excluded_tags', 'from' => 'Privat', 'to' => 'Persönlich', 'named' => 1]], $report->entries[0]);
+		self::assertSame('Persönlich', $this->settings['excluded_tags']);
+		self::assertSame([], $this->service->run()->actions);
+		self::assertSame([$this->archivePath(120)], array_keys($this->storage->files));
+	}
+
+	/** A setting can't hold a name with a comma: the tag works as before under the name of the setting, and each report asks for another name. */
+	public function testATagWithACommaInItsNewNameWorksAsBefore(): void {
+		$this->configService->save(['excluded_tags' => 'Privat']);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Privat'], 'inbox' => []];
+		$this->exportDocuments([['tags' => [5]] + $this->document(130)]);
+		$this->paperless->tagInfo['names']['5'] = 'Privat, alt';
+
+		foreach ([1, 2] as $run) {
+			self::assertSame(['TAG RENAMED: Paperless renamed the tag Privat to Privat, alt, which works as before in "Additional excluded Paperless tags", although a comma in its name keeps the setting from naming it. Give it a name without a comma.'], $this->service->run()->actions, "Run {$run}");
+		}
+		self::assertSame(['Privat', [], []], [$this->settings['excluded_tags'], $this->storage->files, $this->loggedWarnings]);
+	}
+
+	/**
+	 * Once Paperless no longer shows an excluded tag, it doesn't say which documents had it. So the
+	 * documents without a copy wait, which every report says as an error, while the copies stay up
+	 * to date, also when Paperless has a new tag of the name. Once the name is out of the setting,
+	 * the documents follow, and the new tag can be added.
+	 */
+	public function testDocumentsWithoutACopyWaitWhileAnExcludedTagIsGone(): void {
+		$this->configService->save(['enabled' => true, 'excluded_tags' => 'Privat'] + self::validSettings());
+		$this->paperless->tagInfo = ['names' => ['5' => 'Privat', '6' => 'Haushalt'], 'inbox' => []];
+		$this->exportDocuments([$this->document(120), ['tags' => [5]] + $this->document(130)]);
+		unset($this->paperless->tagInfo['names']['5']);
+		$this->paperless->documents = [['title' => 'Strom September', 'modified' => '2026-08-26T11:00:00+02:00'] + $this->document(120), $this->document(130), $this->document(140), ['tags' => [5]] + $this->document(150)];
+		$this->paperless->contents += [140 => '%PDF-new', 150 => '%PDF-hidden'];
+		$renamed = self::ARCHIVE . '/Energie GmbH/Rechnung/2026/2026-08-26 - Strom September [P120].pdf';
+		$error = 'ERROR: Paperless no longer shows the tag "Privat", which "Additional excluded Paperless tags" names, so a run can\'t tell which documents it kept out of the archive. The documents without a copy wait (2), and the copies stay up to date. If the tag was deleted, remove it from the list and save, and the documents follow; a new tag of the same name can be added after that.';
+
+		$first = $this->service->run();
+
+		self::assertSame([$error, 'MOVE P120: ' . $renamed], $first->actions);
+		self::assertSame([1, 3], [$first->errors, $first->skipped], 'P150 still names the tag, which only the account does not see.');
+		$this->paperless->tagInfo['names']['9'] = 'Privat';
+		self::assertSame([$error], $this->service->run()->actions, 'No document has the new tag yet.');
+		$call = $this->service->syncDocument(130);
+		self::assertSame(['failed', 1], [WebhookService::result($call), $call->skipped]);
+		self::assertSame('unchanged', WebhookService::result($this->service->syncDocument(120)));
+		self::assertSame([$renamed], array_keys($this->storage->files));
+		self::assertSame('errors', $this->status->health($this->configService->get()), 'The overview and a monitor hear of it.');
+		$this->configService->save(['excluded_tags' => '']);
+
+		$report = $this->service->run();
+
+		self::assertSame([3, 0], [$report->exported, $report->errors]);
+		$this->configService->save(['excluded_tags' => 'Privat']);
+		self::assertSame([], $this->service->run()->actions);
+	}
+
+	/** A deleted tag that kept no document out holds none back: it counts as a name that Paperless doesn't have, which the report says. */
+	public function testADeletedTagThatKeptNoDocumentOutHoldsNoneBack(): void {
+		$this->configService->save(['excluded_tags' => 'Privat']);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Privat'], 'inbox' => []];
+		$this->exportDocument();
+		$this->paperless->tagInfo['names'] = [];
+
+		$report = $this->service->run();
+
+		self::assertSame(['EXCLUDED TAGS NOT FOUND: Paperless has no tag of these names, which "Additional excluded Paperless tags" names, so they keep no document out of the archive: Privat. Correct the name, or create the tag in Paperless.'], $report->actions);
+		self::assertSame([['type' => 'excluded-tags-missing', 'values' => ['names' => 'Privat', 'count' => 1]]], $report->entries);
+		$this->paperless->documents[] = $this->document(140);
+		$this->paperless->contents[140] = '%PDF-new';
+		self::assertSame([1, 0], [$this->service->run()->exported, $report->errors]);
+	}
+
+	/** A renamed tag to mirror goes on choosing its documents, and a deleted one stops the export, also when Paperless has a new tag of the name. */
+	public function testATagToMirrorFollowsARenameAndStopsTheExportOnceItIsGone(): void {
+		$this->configService->save(['included_tags' => 'Nextcloud']);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Nextcloud'], 'inbox' => []];
+		$this->exportDocument(['tags' => [5]] + $this->document());
+		$this->paperless->tagInfo['names']['5'] = 'Cloud';
+
+		self::assertSame(1, $this->service->run()->unchanged);
+		self::assertSame('Cloud', $this->settings['included_tags']);
+		self::assertFalse($this->service->previewPaths($this->configService->get(), 1)['paths'][0]['skipped']);
+		$this->paperless->documents[0]['tags'] = [];
+		$this->paperless->tagInfo['names'] = ['8' => 'Cloud'];
+
+		try {
+			$this->service->run();
+			self::fail('The run would remove the copies of the documents that had the tag.');
+		} catch (InvalidSettingException $exception) {
+			self::assertSame('Paperless no longer shows the tag "Cloud", which "Only mirror documents with these tags" names; a run would remove the copies of the documents that had it. If the tag was deleted, remove it from the list and save; a new tag of the same name can be added after that.', $exception->getMessage());
+		}
+		self::assertSame([self::EXPORTED_PATH], array_keys($this->storage->files));
 	}
 
 	/**
@@ -5206,14 +5325,14 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(2, $this->activities[0]->getSubjectParameters()['submitted']);
 
 		$this->activities = [];
-		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 456 created', 'documentId' => 456];
-		$this->paperless->tasks['task-2'] = ['status' => 'FAILURE', 'message' => 'Unsupported mime type'];
+		$this->paperless->tasks['task-1'] = ['status' => 'FAILURE', 'message' => 'Unsupported mime type'];
+		$this->paperless->tasks['task-2'] = ['status' => 'SUCCESS', 'message' => 'Success. New document id 456 created', 'documentId' => 456];
 		$this->service->run();
 
-		self::assertSame([ActivityPublisher::SUBJECT_IMPORTED, ActivityPublisher::SUBJECT_IMPORT_FAILED], $this->subjects(), 'A run whose only news are import results has no entry of its own.');
-		self::assertSame(['file' => ['id' => 0, 'path' => $scan], 'document' => 456], $this->activities[0]->getSubjectParameters(), 'The imported file is gone from the inbox.');
+		self::assertSame([ActivityPublisher::SUBJECT_IMPORT_FAILED, ActivityPublisher::SUBJECT_IMPORTED], $this->subjects(), 'A run whose only news are import results has no entry of its own.');
+		self::assertSame(['file' => ['id' => 0, 'path' => $scan], 'document' => 456], $this->activities[1]->getSubjectParameters(), 'The imported file is gone from the inbox.');
 		$errorPath = 'Dokumente/Paperless/Fehler/broken.pdf';
-		self::assertSame(['file' => ['id' => $this->storage->fileId($errorPath), 'path' => $errorPath], 'reason' => 'Unsupported mime type'], $this->activities[1]->getSubjectParameters());
+		self::assertSame(['file' => ['id' => $this->storage->fileId($errorPath), 'path' => $errorPath], 'reason' => 'Unsupported mime type'], $this->activities[0]->getSubjectParameters());
 	}
 
 	public function testImportOfAFileThatChangedSinceItsUploadReachesTheActivityStream(): void {

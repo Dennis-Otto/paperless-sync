@@ -72,6 +72,7 @@ final class AccountPermissions {
 	 *   every document as none (paperless-ngx/paperless-ngx#15077);
 	 * - an upload, from the inbox or with "Send to Paperless", Add for Documents and View for
 	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them;
+	 *   when the imported documents are to have no owner, also Change for Documents;
 	 * - per-user ownership View for Users, and with uploads Change for Documents, which gives the
 	 *   document of an upload its owner; with the documents that Paperless shares also View for
 	 *   Groups, which name the users who may view a document through a group.
@@ -104,6 +105,9 @@ final class AccountPermissions {
 				if ($config->inboxCreateTags) {
 					$permissions[] = self::ADD_TAG;
 				}
+			}
+			if ($config->withoutOwner()) {
+				$permissions[] = self::CHANGE_DOCUMENT;
 			}
 		}
 		if ($config->perUser()) {

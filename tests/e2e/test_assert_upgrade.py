@@ -31,6 +31,9 @@ STATE = {
             {"id": 2, "owner_uid": "sync-target", "path": "Documents/Paperless/Inbox/later.pdf", "etag": "b", "task_id": "", "status": "retry", "attempts": 1, "retry_at": 1792901313},
         ],
         "paperless_sync_send": [{"id": 1, "user_id": "e2e-admin", "file_id": 42, "status": "queued"}],
+        "paperless_sync_upload": [{"id": 1, "user_id": "e2e-mapped", "path": "Documents/Paperless/Inbox/mapped.pdf", "task_id": "task-3"}],
+        "paperless_sync_upload_note": [{"id": 1, "user_id": "e2e-mapped", "name": "mapped.pdf", "task_id": "task-3"}],
+        "paperless_sync_held": [{"id": 1, "document_id": 1000, "user_id": "e2e-mapped"}, {"id": 2, "document_id": "1001", "user_id": "e2e-mapped"}],
     },
     "appconfig": {"base_path": "Documents/Paperless", "error_folder": "Failed imports", "installed_version": "1.2.0", "types": ""},
     "credentials": {"/paperless_sync.api-token": "encrypted-1", "/paperless_sync.webhook-secret": "encrypted-2"},
@@ -101,6 +104,25 @@ def test_release_with_the_copies_of_one_owner_proves_nothing() -> None:
     del state["files"]["e2e-other"]
     fails("release", state, "not of two owners")
     fails("release", state, "fewer than two copies")
+
+
+def test_release_with_an_empty_table_proves_nothing_of_its_migrations() -> None:
+    for table in ("paperless_sync_upload", "paperless_sync_upload_note", "paperless_sync_held"):
+        state = copy.deepcopy(STATE)
+        state["tables"][table] = []
+        fails("release", state, f"no row in {table}")
+        # A release from before the table has none to fill.
+        del state["tables"][table]
+        passes("release", state)
+
+
+def test_the_release_fills_every_table_that_a_migration_creates() -> None:
+    created = set()
+    for migration in (SCRIPT.parents[2] / "lib" / "Migration").glob("*.php"):
+        created |= set(re.findall(r"createTable\('(\w+)'\)", migration.read_text(encoding="utf-8")))
+    assert created == set(STATE["tables"]), f"The migrations create {sorted(created)}: name each in TABLES of assert_upgrade.py, and fill it in upgrade.sh."
+    for table in created:
+        assert f'"{table}",' in SCRIPT.read_text(encoding="utf-8"), f"{table} is missing in TABLES of assert_upgrade.py"
 
 
 def test_an_upgrade_may_add_columns_tables_values_and_migrations() -> None:
@@ -202,6 +224,45 @@ def test_the_retry_still_waits_after_the_run() -> None:
     before = copy.deepcopy(STATE)
     before["tables"]["paperless_sync_import"].pop()
     fails("retry", {"before": before, "after": before}, "proves nothing")
+
+
+def test_the_documents_that_wait_for_their_owner_still_wait_after_the_run() -> None:
+    passes("waiting", {"before": STATE, "after": STATE})
+    after = copy.deepcopy(STATE)
+    after["tables"]["paperless_sync_held"].pop()
+    fails("waiting", {"before": STATE, "after": after}, "The document 1001 waited for e2e-mapped, and no longer does")
+    after = copy.deepcopy(STATE)
+    after["files"]["e2e-other"]["Documents/Paperless/Archive/c [P1000].pdf"] = 30
+    fails("waiting", {"before": STATE, "after": after}, "The document 1000 waits for its owner, and ['e2e-other'] got it")
+    empty = copy.deepcopy(STATE)
+    empty["tables"]["paperless_sync_held"] = []
+    fails("waiting", {"before": empty, "after": empty}, "proves nothing")
+
+
+def given() -> dict:
+    """The state once the uploads ended and the waiting documents have their owner."""
+    after = copy.deepcopy(STATE)
+    after["tables"]["paperless_sync_upload"] = []
+    after["tables"]["paperless_sync_held"] = []
+    for document in (503, 1000, 1001):
+        after["files"]["e2e-mapped"][f"Documents/Paperless/Archive/Sent letter {document} [P{document}].pdf"] = document
+    return after
+
+
+def test_the_uploads_and_the_waiting_documents_of_the_release_reach_their_user_alone() -> None:
+    passes("given", {"before": STATE, "after": given()})
+    after = given()
+    after["files"]["e2e-other"]["Documents/Paperless/Archive/Sent letter 1000 [P1000].pdf"] = 40
+    fails("given", {"before": STATE, "after": after}, "The document 1000 belongs to e2e-mapped now, and ['e2e-mapped', 'e2e-other'] have it")
+    after = given()
+    del after["files"]["e2e-mapped"]["Documents/Paperless/Archive/Sent letter 503 [P503].pdf"]
+    fails("given", {"before": STATE, "after": after}, "The archive of e2e-mapped got 0 documents of the 1 uploads")
+    after = given()
+    after["tables"]["paperless_sync_held"] = STATE["tables"]["paperless_sync_held"]
+    fails("given", {"before": STATE, "after": after}, "paperless_sync_held still has")
+    empty = copy.deepcopy(STATE)
+    empty["tables"]["paperless_sync_upload"] = []
+    fails("given", {"before": empty, "after": given()}, "proves nothing")
 
 
 def test_every_migration_of_the_package_ran() -> None:

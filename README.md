@@ -131,6 +131,7 @@ Until the first run has succeeded, the settings open with **Getting started**, t
 
 - Files in an inbox folder of Nextcloud, and in its subfolders if you like, go to Paperless as new documents
 - Each file can bring its tags: one for each of its subfolders, as the consume folder of Paperless does with `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`, and tags for every import; the app creates the tags that Paperless lacks if you let it
+- The documents belong to the account of the app in Paperless, or [to nobody](#owner-of-imported-documents), so that everyone there who may view documents sees them
 - The app follows the Paperless task of each file: after a success, it removes the file or keeps it, as you choose; after a failure, it moves the file to the error folder, next to the reason
 - When Paperless can't take a file now, the upload waits and tries again, from 15 minutes up to a day
 
@@ -280,6 +281,7 @@ Use a dedicated Paperless service account that isn't a superuser, with only the 
 | [Storage paths of Paperless](#storage-paths-of-paperless) | **View** for Users and for Custom Fields | finds the owner and the custom fields that the template of a storage path may use |
 | Nextcloud inbox, or [*Send to Paperless*](#send-from-files), which is on for the administrators by default | **Add** for Documents, and **View** for Paperless Tasks | uploads the files, and learns whether Paperless imported them |
 | [Tags of the inbox](#tags-of-the-inbox) | **View** for Tags, and **Add** for Tags with *Create missing tags* | finds the tags of the files of the inbox, and creates those that Paperless lacks |
+| [Imported documents without an owner](#owner-of-imported-documents) | **Change** for Documents | takes the owner from the documents that the app sent |
 | Connection checklist | **View** for UI Settings | reads the permissions of the account, so that **Test connection** can check those of the inbox and the ownership of the documents |
 | [Per-user ownership](#per-user-ownership) | **View** for Users, **View** on the documents of every user, and with the inbox **Change** for Documents | finds the owner of each document, mirrors the documents of every user, and gives the document of an upload the user of Paperless of its user |
 | [Documents that Paperless shares](#documents-that-paperless-shares) | what per-user ownership needs, and **View** for Groups | finds who may view a document through a group |
@@ -368,6 +370,7 @@ In [per-user ownership](#per-user-ownership), the app knows the documents of its
 | Trash, Correspondents, Document types, Storage paths, Tags | with the archive export on: the account may view each list; the trash gets a note when the account sees documents that it doesn't own, or is a superuser | saved with the failure |
 | Upload from the inbox | with the inbox on: the account has the permissions **Add** for Documents and **View** for Paperless Tasks | saved with the failure |
 | Tags of the inbox | with tags for the files of the inbox: the account has the permission **View** for Tags, and **Add** for Tags with *Create missing tags* | saved with the failure |
+| Owner of imported documents | with *No owner* for the [imported documents](#owner-of-imported-documents): the account has the permission **Change** for Documents | saved with the failure |
 | Nextcloud folder | the target user may create files in the base folder | not saved |
 
 The note of the trash stops nothing: synchronization works, and only deletions in Paperless reach the deleted folder later, after the runs set in *Required consecutive missing scans*, because Paperless shows an account in its trash only its own documents and those without an owner. Making the account of the app the owner of the documents is optional, and it doesn't go together with per-user ownership.
@@ -499,7 +502,7 @@ Not everyone in a household should see every document. With **Tags that a user m
 - **A row, only the documents with one of its tags.** Such a user gets every document that has at least one of their tags, whatever the case of the names, in an archive of their own below the same base folder of their files, without an inbox, unless they also get the documents of their user of Paperless; whoever owns the document in Paperless or may view it. They get no other document: not one that their user of Paperless owns or may view without one of the tags, which the target user then takes, as one whose owner has no user of Nextcloud. The tags of the archive, *Excluded tags* and *Only mirror documents with these tags*, still leave a document out.
 - **A copy of their own.** Each copy counts against the quota of its user, with their own shares, versions and search, as the copies of [Documents that Paperless shares](#documents-that-paperless-shares) do.
 - **A copy follows the tags.** A tag added to a document in Paperless gives it to the users with that tag with the next run, or within seconds with the webhook. A document that loses the last of their tags, a tag taken from their row, or their whole row takes their copy away with the next run, into their trash bin; a run keeps reaching the archive of a user whose row is gone until every copy has left, also one that only the webhook filled. Until their trash bin expires, the user can restore such a copy from it: to take it away at once, empty it with `occ trashbin:cleanup katja`.
-- **A tag that Paperless doesn't have leaves that user's archive as it is.** After a typo or a rename in Paperless, a run would take away the copies of the documents that a user may see, so it leaves their archive as it is and names the tag as an error, while the target user and every other user get their documents. **Test connection** names such a tag too.
+- **A tag that Paperless doesn't have leaves that user's archive as it is.** After a typo, or once the tag is deleted in Paperless, a run would take away the copies of the documents that a user may see, so it leaves their archive as it is and names the tag as an error, while the target user and every other user get their documents. In per-user ownership, the documents of that user without another of their tags wait where their copies are. **Test connection** names such a tag too. A renamed tag [goes on doing what it did](#a-tag-that-is-renamed-or-deleted-in-paperless).
 - **A share by hand still shows everything, so the app finds it.** A share of the target user that someone made in Files, of the base folder, of a folder or a file in it, or of a folder that holds it, with a user with tags, or with a group or a Team that they are in, shows them every document in it, whatever their tags: the *Archive* folder that you shared read-only with the family, say. A share with a conversation of Talk or a board of Deck does the same for each of its members, but Nextcloud doesn't tell the app who they are, so the app lists it as one that may reach a user with tags. The settings page lists each such share below the table, with **Remove these shares**, which asks first and then removes exactly those, for everyone whom they reach, after your password; the connection checklist marks them as a failure, or with a warning when every one only may reach a user with tags, and `occ paperless_sync:status` names them. The app never removes a share by itself. Without Talk, Deck or Teams, there are none of their shares, and the check goes on without them. A link of a share names nobody, so the app can't tell who opens it, and a share with an email address or another server reaches no user of this Nextcloud: check those in Files yourself.
 - **Paperless Unified Search shows them the same.** It reads the same lines, and shows such a user only the documents with one of their tags, in the search, on the dashboard and in its notifications. Without Paperless Sync, Unified Search has no lines, and shows every user what it showed before.
 
@@ -622,7 +625,21 @@ The archive mirrors every document that the account of the token may view in Pap
 
 A document that leaves the archive, because it lost its last tag to mirror or got an excluded tag, loses its copy in the next run, which the report lists as *Excluded*: the copy goes as the [deletion safety](#deletion-safety) describes, with the folders that it empties, within the [batch size](#batch-size). When the document gets its tag again, the next run exports it again. A dry-run shows which copies a new list would remove before you save it, and the preview under the path template marks the newest documents that a run skips.
 
-A run compares the names without regard to case, as for the excluded tags, and the field takes the spelling of Paperless. Every tag to mirror must be a tag of Paperless: a name with a typo, or one renamed in Paperless, would otherwise remove the copies of every document that should stay. So the export stops before a file changes, with *Paperless has no tag named "…", which "Only mirror documents with these tags" names*, and the preview under the path template says the same while you type; the inbox goes on sending its files.
+A run compares the names without regard to case, as for the excluded tags, and the field takes the spelling of Paperless. Every tag to mirror must be a tag of Paperless: a name with a typo, or one deleted in Paperless, would otherwise remove the copies of every document that should stay. So the export stops before a file changes, with *Paperless has no tag named "…", which "Only mirror documents with these tags" names*, and the preview under the path template says the same while you type; the inbox goes on sending its files.
+
+#### A tag that is renamed or deleted in Paperless
+
+**A renamed tag goes on doing what it did.** The app keeps the ID of each excluded tag, each tag to mirror and each [tag that a user may see](#tags-that-a-user-may-see) beside its name. The next run finds the tag under its new name and writes that name into the setting. The report of the run and the log of Nextcloud say so. A setting can't hold a new name with a comma: the tag works as before, and each report asks for another name.
+
+**A deleted tag holds back what depended on it,** as Paperless no longer says which documents had it:
+
+- An excluded tag: the documents without a copy in the archive wait, and the copies stay up to date. Every report, the setup check of Nextcloud and **Test connection** say so.
+- A tag to mirror: the export stops before a file changes.
+- A tag that a user may see: the archive of that user stays as it is.
+
+Remove the tag from the setting and save, and the next run goes on. A new tag of the same name can be added after that, once its documents have it. The same message comes when only the account of the app can't see the tag any more: let it view the tag again, and nothing else is needed. An excluded tag that kept no document out holds none back once it is deleted.
+
+**A name that Paperless never had,** such as a typo, keeps no document out, and each report says so.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/which-documents-the-archive-mirrors.dark.svg">
@@ -756,11 +773,31 @@ A file can bring its tags to Paperless, as the consume folder of Paperless does 
 
 - **The account of the app finds only the tags it may view:** those without an owner, its own, and those shared with it. Paperless makes the person who creates a tag its owner, so share an existing tag with the account (or remove its owner) before you turn the feature on; otherwise the account doesn't find it, and with *Create missing tags* the run makes a second tag of the same name.
 - **A name that the account finds no tag of** doesn't stop the file: it goes without that tag, and the report of the run says so once, in a notice on the settings page (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` on the command line), with a warning in the Nextcloud log. Create the tag in Paperless or share it with the account, and the next files get it.
+- **While Paperless doesn't list its tags,** as for an account without the permission **View** for Tags, the files that get a tag wait in the inbox and are uploaded again later, as after a failed upload, and the report names the failure once in a run. A file that gets none, such as one in the inbox folder itself without *Tags for every import*, goes to Paperless all the same.
 - **With *Create missing tags*,** the run creates such a tag first, with the matching algorithm *None*, so that Paperless assigns it to no other document on its own, and without an owner, as the consume folder of Paperless does, so that every account that may view tags sees it, and the report shows it as *New tag* (`NEW TAG: 2026` on the command line); the settings page shows the tags of each import below its file too. The account of the app needs the permission **Add** for Tags; a file whose tag Paperless doesn't create waits in the inbox and is uploaded again later, as after a failed upload. A dry-run names the tags that a run would create, and creates none.
 - **The report names the tags of each file,** such as `IMPORT: Documents/Paperless/Inbox/Taxes/2026/receipt.pdf (tags: Taxes, 2026)`, and Paperless adds its own inbox tags, as to every new document.
 - **The title** of the new document is the name of the file without its extension: Paperless takes it from the file, as for every upload.
 
 Everyone who may write to the inbox folder can name its folders, so with *Create missing tags* they can add tags to Paperless as well. Turn it on for an inbox that only people you trust write to, and use the tags for every import for the rest.
+
+#### Owner of imported documents
+
+Paperless makes the account that uploads a file the owner of its document. So a document that the app sends belongs to the account of the app, and other users of Paperless see it only when it is shared with them. With *Owner of imported documents*, in *4 · Nextcloud inbox*, set to **No owner**, the app takes the owner away once Paperless has imported the document.
+
+> [!WARNING]
+> A document without an owner is visible to everyone in Paperless who may view documents, also a payslip or a letter from the doctor. Choose *No owner* only when everyone there may read whatever anyone sends.
+
+- **Every file that the app sends** follows the setting: one of the inbox, one of [*Send to Paperless*](#send-from-files) and one of a [rule of Flow](#send-by-a-rule-of-flow). The account of the app needs the permission **Change** for Documents, which the connection checklist tests.
+- **No other document loses its owner:** the app changes only a document that its own upload created and that its account still owns. A document that Paperless had already keeps its owner, also when a file with its content comes again, and so does one that a workflow of Paperless gave another owner. The documents from before you chose *No owner* stay as they are, and so do those of files that were on their way to Paperless then.
+- **Once Paperless has the document,** the next run takes the owner away, or for a sent file the next background job; until then, the document belongs to the account of the app. A run that stops in between leaves that to the next one. When Paperless splits a scan by its barcodes, each of its documents loses its owner, and the file stays in the inbox until Paperless has imported the last one. When Paperless takes longer than a day, or its answer to the upload never came, the app follows the upload for 30 days.
+- **The report says so:** `IMPORT SUCCESS: Documents/Paperless/Inbox/bill.pdf -> P456, without an owner`. When Paperless refuses, such as without the permission, the document keeps the account as its owner, the file counts as imported, and the report has the reason as an error.
+- **With [per-user ownership](#per-user-ownership)** the setting has no effect, which the page says next to it: there, each document gets the user of Paperless whose file it was.
+
+For some of the documents only, leave the setting at *The account of the app* and let a workflow of Paperless take the owner away:
+
+1. Give these files a tag: with [*Subfolders become tags*](#tags-of-the-inbox), a subfolder of the inbox such as `Household` gives its files the tag *Household*, while *Tags for every import* reach every file.
+2. In Paperless, add a workflow with the trigger *Document Added* and the filter *Has any of these tags* with that tag.
+3. Give it an action of the type *Removal*, and turn on *Remove all* under *Remove owners*.
 
 ### Send from Files
 

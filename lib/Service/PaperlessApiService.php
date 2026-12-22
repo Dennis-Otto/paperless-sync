@@ -221,6 +221,9 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			if ($config->inboxFolderTags || $config->inboxTags !== '') {
 				$uploadChecks[] = self::inboxTags($account, $config->inboxCreateTags);
 			}
+			if ($config->withoutOwner()) {
+				$uploadChecks[] = self::uploadOwner($account);
+			}
 			foreach ($uploadChecks as $check) {
 				// Without the inbox, only "Send to Paperless" uploads, which the group of the setting
 				// offers to admins by default. A token that may not upload still keeps every run
@@ -382,7 +385,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		return is_array($account) ? $account['id'] : null;
 	}
 
-	public function setOwner(int $documentId, int $owner): void {
+	public function setOwner(int $documentId, ?int $owner): void {
 		$answer = $this->change('PATCH', "/api/documents/{$documentId}/", ['owner' => $owner], 60);
 		$status = $answer['status'];
 		// Paperless-ngx 2.x saves the owner and then reads the document again as the account, which
@@ -393,7 +396,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			return;
 		}
 		if ($status < 200 || $status >= 300) {
-			throw new PaperlessOwnerException("Paperless did not make the user {$owner} the owner of the document {$documentId}: HTTP {$status}" . ($answer['reason'] !== '' ? ": {$answer['reason']}" : '.'), $status);
+			$refused = $owner !== null ? "make the user {$owner} the owner of the document {$documentId}" : "take the owner from the document {$documentId}";
+			throw new PaperlessOwnerException("Paperless did not {$refused}: HTTP {$status}" . ($answer['reason'] !== '' ? ": {$answer['reason']}" : '.'), $status);
 		}
 	}
 
@@ -1398,6 +1402,38 @@ final class PaperlessApiService implements PaperlessClientInterface {
 					: 'In Paperless, under Users & Groups, give the account the permission View for Tags.',
 			),
 		};
+	}
+
+	/**
+	 * The line of the imported documents that are to have no owner: the account takes itself away
+	 * with the permission Change for Documents, and knows which documents are its own by its ID,
+	 * which Paperless names with View for UI Settings. Without them, it stays their owner.
+	 *
+	 * @param array{id: int|null, superuser: bool, permissions: list<string>}|self::ACCOUNT_* $account
+	 */
+	private static function uploadOwner(array|string $account): ConnectionCheck {
+		if (!is_array($account)) {
+			return ConnectionCheck::warning(
+				ConnectionCheck::UPLOAD_OWNER,
+				'Paperless did not name the account of the app, so the imported documents may keep it as their owner.',
+				[],
+				$account === self::ACCOUNT_FORBIDDEN
+					? 'In Paperless, under Users & Groups, give the account the permissions View for UI Settings and Change for Documents: the app takes the owner only from documents of its own account.'
+					: 'The first import shows it; the account needs the permissions View for UI Settings and Change for Documents.',
+			);
+		}
+		if ($account['superuser'] || self::permitted(AccountPermissions::CHANGE_DOCUMENT, $account['permissions'])) {
+			return ConnectionCheck::passed(ConnectionCheck::UPLOAD_OWNER, 'The account may change documents, so the imported ones get no owner.');
+		}
+
+		return new ConnectionCheck(
+			ConnectionCheck::UPLOAD_OWNER,
+			ConnectionCheck::FAILED,
+			'The account may not change documents, so the imported ones keep it as their owner.',
+			[],
+			'In Paperless, under Users & Groups, give the account the permission Change for Documents, or choose "The account of the app" in "Owner of imported documents".',
+			setting: 'upload_owner',
+		);
 	}
 
 	/**

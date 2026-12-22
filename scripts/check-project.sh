@@ -191,7 +191,7 @@ expect_contract() {
 for path in lib/Service/PaperlessApiService.php lib/Service/PaperlessClientInterface.php \
   lib/Service/PaperlessClientFactory.php lib/Model/PaperlessConnection.php \
   lib/Model/DocumentFingerprint.php tests/fixtures/paperless-ngx-2/metadata.json tests/e2e/contract.py \
-  tests/e2e/run-contract.sh tests/e2e/compose.paperless.yaml tests/e2e/compose.yaml tests/e2e/mock_server.py \
+  tests/e2e/run-contract.sh tests/e2e/compose.paperless.yaml tests/e2e/compose.yaml tests/e2e/mock_server.py tests/e2e/assert_log.py \
   .github/workflows/e2e.yml lib/Model/DocumentPermissions.php lib/Service/FileVersions.php \
   lib/Service/UserTags.php lib/Service/ImportExecutor.php lib/Service/ExportFilter.php \
   lib/Service/SyncService.php lib/Service/RemovedSinceTheRelease.php; do
@@ -1384,6 +1384,16 @@ if [[ -n "$python" ]]; then
   "$python" -B tests/e2e/test_assert_upgrade.py
 else
   echo "Python 3.11 or newer is not installed here; the CI checks the checks of the upgrade test."
+fi
+
+printf '\n== %s\n' "Errors in the log of Nextcloud"
+# tests/e2e/assert_log.py, which finds the errors of the app and a token of Paperless in the log
+# of Nextcloud after the end-to-end and the contract tests: with a record of each kind, also of a
+# crash that Nextcloud logs under a name of its own, which it must find.
+if [[ -n "$python" ]]; then
+  "$python" -B tests/e2e/test_assert_log.py
+else
+  echo "Python 3.11 or newer is not installed here; the CI checks the errors in the log of Nextcloud."
 fi
 
 printf '\n== %s\n' "Checks of the demo"

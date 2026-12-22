@@ -999,22 +999,41 @@ final class ImportExecutorTest extends TestCase {
 		self::assertFalse($this->batch->stopped(), 'A file that can\'t be read concerns only itself.');
 	}
 
-	/** Without the list of the tags, every other file would fail the same way. */
-	public function testTagsThatCannotBeReadStopTheUploads(): void {
-		$this->arrange(true, ['inboxFolderTags' => true]);
-		$this->paperless->tagsException = new RuntimeException('Paperless is down');
+	/**
+	 * Without the list of the tags, the first file that needs one names the failure, and the others
+	 * wait for the next run without being read. A file that gets no tag still goes to Paperless.
+	 */
+	public function testWithoutTheListOfTheTagsOnlyTheFilesWithoutATagGo(): void {
+		foreach ([true, false] as $dryRun) {
+			$this->arrange($dryRun, ['inboxFolderTags' => true, 'batchSize' => 2]);
+			$this->paperless->tagsException = new RuntimeException('Paperless shows no tags');
+			$this->storage->reads = [];
+			$letter = TestConfig::INBOX . '/letter.pdf';
+			$this->storage->files[$letter] = '%PDF-letter';
 
-		$this->executor->apply(self::upload());
+			$this->executor->apply(self::upload());
+			$reads = count($this->storage->reads);
+			$this->executor->apply(new Upload(TestConfig::INBOX . '/Steuern/b.pdf', 'b.pdf', 'etag', 0, 'Steuern', 8));
 
-		self::assertSame(['ERROR: Import ' . self::FILE . ': Paperless is down'], $this->report->actions, 'A dry-run schedules no next attempt.');
-		self::assertTrue($this->batch->stopped());
+			self::assertCount($reads, $this->storage->reads);
+			self::assertSame([1, 1, 1], [$this->report->errors, $this->report->skipped, $this->paperless->tagReads]);
 
+			$this->executor->apply(new Upload($letter, 'letter.pdf', hash('sha256', '%PDF-letter'), 0, '', 9));
+
+			$error = 'ERROR: Import ' . self::FILE . ': Paperless shows no tags';
+			self::assertSame([$dryRun ? $error : "{$error} (attempt 1, the next in 15 minutes)", "IMPORT: {$letter}"], $this->report->actions, 'A dry-run schedules no next attempt.');
+			self::assertSame($dryRun ? [] : ['letter.pdf'], $this->paperless->uploadAttempts);
+			self::assertSame($dryRun ? [self::FILE => 'pending'] : [self::FILE => 'retry', $letter => 'pending'], array_column($this->state->imports, 'status', 'path'));
+		}
+	}
+
+	/** Without Paperless itself, every other file would fail the same way, so the run uploads no more. */
+	public function testAPaperlessThatCannotBeReachedForTheTagsStopsTheUploads(): void {
 		$this->arrange(false, ['inboxFolderTags' => true]);
-		$this->paperless->tagsException = new RuntimeException('Paperless is down');
+		$this->paperless->tagsException = new PaperlessRequestException('Paperless could not be reached');
 
 		$this->executor->apply(self::upload());
 
-		self::assertSame(['ERROR: Import ' . self::FILE . ': Paperless is down (attempt 1, the next in 15 minutes)'], $this->report->actions);
 		self::assertSame('retry', $this->state->imports[self::FILE]['status']);
 		self::assertTrue($this->batch->stopped());
 	}
