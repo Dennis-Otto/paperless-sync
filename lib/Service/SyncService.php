@@ -196,6 +196,24 @@ final class SyncService {
 	}
 
 	/**
+	 * A dry-run of one document, which tells what the next run does with it, for DocumentLookup. It
+	 * reads what a run reads, changes nothing and leaves the status and the lock of the runs alone.
+	 *
+	 * @param array<string, mixed> $document as Paperless gives it
+	 */
+	public function tryDocument(SyncConfig $config, PaperlessClientInterface $paperless, array $document): SyncReport {
+		$report = new SyncReport(true, $this->now());
+		$config = $config->withBatchSize(1);
+		if ($this->separateArchives($config)) {
+			$this->syncUsers($paperless, $config, $report, '', $document);
+		} else {
+			$this->syncExports($paperless, $config, $report, $document);
+		}
+
+		return $report;
+	}
+
+	/**
 	 * The runs of one document need what a scheduled run needs, and they follow its switches: while
 	 * an administrator keeps scheduled synchronization off, such as before the first dry-run was
 	 * reviewed or while Paperless is down, or turns the export off, a call of the webhook changes
@@ -989,7 +1007,7 @@ final class SyncService {
 	 * @param list<string> $inbox the IDs of the inbox tags of Paperless
 	 * @throws InvalidSettingException when Paperless lacks a tag to mirror, or one is gone from it
 	 */
-	private static function filter(FollowedTags $followed, array $inbox): ExportFilter {
+	public static function filter(FollowedTags $followed, array $inbox): ExportFilter {
 		$gone = $followed->gone[FollowedTags::INCLUDED];
 		if ($gone !== []) {
 			throw new InvalidSettingException('Paperless no longer shows the tag %s, which "Only mirror documents with these tags" names; a run would remove the copies of the documents that had it. If the tag was deleted, remove it from the list and save; a new tag of the same name can be added after that.', [self::quoted($gone)], FollowedTags::INCLUDED);

@@ -172,11 +172,24 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 			'attempts' => 0,
 			'retry_at' => 0,
 			'last_error' => null,
+			'sha256' => '',
+			'md5' => '',
 		], $values);
 	}
 
 	public function deleteSend(string $userId, int $fileId): void {
 		unset($this->sends[$userId . '/' . $fileId]);
+	}
+
+	public function contentsOnTheirWay(int $since, ?string $userId = null): array {
+		$imports = array_map(static fn (array $import): array => ['user_id' => self::OWNER] + $import, array_values($this->imports));
+		foreach ($this->importsOfOthers as $owner => $others) {
+			array_push($imports, ...array_map(static fn (array $import): array => ['user_id' => (string)$owner] + $import, array_values($others)));
+		}
+		$pending = array_filter([...$imports, ...array_values($this->sends)], static fn (array $upload): bool => ($upload['status'] ?? '') === 'pending'
+			&& ($upload['sha256'] ?? '') !== '' && (int)($upload['submitted_at'] ?? 0) > $since && ($userId === null || $upload['user_id'] === $userId));
+
+		return array_values(array_unique(array_column($pending, 'sha256')));
 	}
 
 	public function allUploads(): array {

@@ -255,30 +255,35 @@ final class PathTemplateService {
 	 * analysis of Psalm ends there the paths from it that reach them.
 	 *
 	 * @psalm-taint-escape file
+	 * @param string $setting the setting that holds the path, which a refusal names, or '' for a path of no setting
 	 * @throws InvalidSettingException
 	 */
-	public function normalizeRelativePath(string $path, bool $allowEmpty = false): string {
+	public function normalizeRelativePath(string $path, bool $allowEmpty = false, string $setting = ''): string {
 		$normalized = trim(str_replace('\\', '/', $path), " /\t\n\r\0\x0B");
 		if ($normalized === '') {
 			if ($allowEmpty) {
 				return '';
 			}
-			throw new InvalidSettingException('A relative folder path is required.');
+			throw new InvalidSettingException('A relative folder path is required.', [], $setting);
 		}
 		$parts = explode('/', $normalized);
 		foreach ($parts as $part) {
 			if ($part === '' || $part === '.' || $part === '..') {
-				throw new InvalidSettingException('Folder paths must be relative and must not contain empty, . or .. components.');
+				throw new InvalidSettingException('Folder paths must be relative and must not contain empty, . or .. components.', [], $setting);
 			}
 		}
 
 		return implode('/', $parts);
 	}
 
-	public function normalizeFolderName(string $name): string {
-		$normalized = $this->normalizeRelativePath($name);
+	/**
+	 * @param string $setting the setting that holds the name, which a refusal names
+	 * @throws InvalidSettingException
+	 */
+	public function normalizeFolderName(string $name, string $setting = ''): string {
+		$normalized = $this->normalizeRelativePath($name, false, $setting);
 		if (str_contains($normalized, '/')) {
-			throw new InvalidSettingException('Folder names must contain exactly one path component.');
+			throw new InvalidSettingException('Folder names must contain exactly one path component.', [], $setting);
 		}
 
 		return $this->cleanComponent($normalized, 'Folder');

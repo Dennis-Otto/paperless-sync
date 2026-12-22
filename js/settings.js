@@ -666,6 +666,38 @@
 			return item
 		}
 
+		// A line of the connection checklist, or, without a label, of what "Look up a document" found,
+		// with the word for its state, which a line of a copy that is as it should be needs none of.
+		function checkItem(line, status, word = checkStates[status].label) {
+			const item = document.createElement('li')
+			item.className = 'paperless-sync-check paperless-sync-check--' + status
+			if (line.id) {
+				item.dataset.check = line.id
+			}
+			const sign = document.createElement('span')
+			sign.className = 'paperless-sync-check-sign'
+			sign.setAttribute('aria-hidden', 'true')
+			sign.textContent = checkStates[status].sign
+			// The label, the state and what the check found, on one line.
+			const title = paragraph('paperless-sync-check-title', '')
+			const label = document.createElement('strong')
+			label.textContent = line.label
+			const state = document.createElement('span')
+			state.className = 'paperless-sync-check-state'
+			state.textContent = word
+			const found = document.createElement('span')
+			found.className = 'paperless-sync-check-message'
+			found.textContent = line.message
+			title.append(...(line.label ? [label, ' '] : []), ...(word !== '' ? [state, ' '] : []), found)
+			const body = document.createElement('div')
+			body.append(title)
+			if (line.hint) {
+				body.append(paragraph('paperless-sync-check-hint', line.hint))
+			}
+			item.append(sign, body)
+			return item
+		}
+
 		// Shows the lines of the connection checklist in the connection settings: what each check
 		// found and, when it failed or has a note, what to do. Answers how many failed and how
 		// many have a note.
@@ -677,31 +709,7 @@
 			checksList.replaceChildren(...lines.map(function(line) {
 				const status = line.status in checkStates ? line.status : 'failed'
 				counts[status]++
-				const item = document.createElement('li')
-				item.className = 'paperless-sync-check paperless-sync-check--' + status
-				item.dataset.check = line.id
-				const sign = document.createElement('span')
-				sign.className = 'paperless-sync-check-sign'
-				sign.setAttribute('aria-hidden', 'true')
-				sign.textContent = checkStates[status].sign
-				// The label, the state and what the check found, on one line.
-				const title = paragraph('paperless-sync-check-title', '')
-				const label = document.createElement('strong')
-				label.textContent = line.label
-				const state = document.createElement('span')
-				state.className = 'paperless-sync-check-state'
-				state.textContent = checkStates[status].label
-				const found = document.createElement('span')
-				found.className = 'paperless-sync-check-message'
-				found.textContent = line.message
-				title.append(label, ' ', state, ' ', found)
-				const body = document.createElement('div')
-				body.append(title)
-				if (line.hint) {
-					body.append(paragraph('paperless-sync-check-hint', line.hint))
-				}
-				item.append(sign, body)
-				return item
+				return checkItem(line, status)
 			}))
 			checks.hidden = false
 			return counts
@@ -1234,11 +1242,18 @@
 			badge.className = 'paperless-sync-badge paperless-sync-badge--' + kind.tone
 			badge.textContent = kind.label
 			head.append(badge)
-			// An error names its document and its file in its message, a notice concerns the run.
-			if (kind.rank === 2 && entry.document && entry.type !== 'import-success') {
-				const id = document.createElement('span')
-				id.className = 'paperless-sync-entry-document'
+			// An error names its file in its message, a notice concerns the run. The ID of a document
+			// leads to what "Look up a document" says of it: why it moves, goes or fails.
+			if ((kind.rank === 2 || entry.type === 'error') && entry.document && entry.type !== 'import-success') {
+				const id = document.createElement('button')
+				id.type = 'button'
+				id.className = 'paperless-sync-text-button paperless-sync-entry-document'
 				id.textContent = 'P' + entry.document
+				id.title = translate('Look up {document}', { document: id.textContent })
+				id.setAttribute('aria-label', id.title)
+				id.addEventListener('click', function() {
+					lookUp(id.textContent)
+				})
 				head.append(id)
 			}
 			const path = entryFile(entry, dryRun)
@@ -1900,12 +1915,12 @@
 		function userField(input, listbox, hint, pick) {
 			// The user ID that the hint of the field speaks of, null before the first check.
 			let checked = null
-			// Whether the hint says that the last search failed, which says nothing about the user of
-			// the field and so doesn't mark it as invalid.
-			let searchFailed = false
+			// Whether the hint speaks of the last search, that it failed or found nobody, which says
+			// nothing about the user of the field yet and so doesn't mark it as invalid.
+			let searchSpeaks = false
 
 			function showProblem(text) {
-				searchFailed = false
+				searchSpeaks = false
 				setText(hint, text)
 				if (text === '') {
 					input.removeAttribute('aria-invalid')
@@ -1914,14 +1929,18 @@
 				}
 			}
 
+			function showSearch(text) {
+				if (input.getAttribute('aria-invalid') !== 'true' && (searchSpeaks || text !== '')) {
+					searchSpeaks = text !== ''
+					setText(hint, text)
+				}
+			}
+
 			async function search(text) {
 				try {
 					const query = new URLSearchParams({ search: text })
 					const answer = await request(root.dataset.usersUrl + '?' + query, 'GET')
-					if (searchFailed) {
-						searchFailed = false
-						setText(hint, '')
-					}
+					showSearch(answer.users.length === 0 && text !== '' ? translate('No user of Nextcloud has "{text}" in their ID, name or e-mail address.', { text }) : '')
 					return answer.users.map(function(user) {
 						const name = user.displayname.trim() !== '' ? user.displayname : user.id
 						const notes = name === user.id ? [] : [user.id]
@@ -1932,10 +1951,7 @@
 						return { value: user.id, label: name, note: notes.join(' · ') }
 					})
 				} catch (error) {
-					if (input.getAttribute('aria-invalid') !== 'true') {
-						searchFailed = true
-						setText(hint, translate('Could not search the users of Nextcloud: {error}', { error: error.message }))
-					}
+					showSearch(translate('Could not search the users of Nextcloud: {error}', { error: error.message }))
 					return []
 				}
 			}
@@ -1992,7 +2008,7 @@
 			try {
 				const query = new URLSearchParams({ search: text })
 				const answer = await request(root.dataset.groupsUrl + '?' + query, 'GET')
-				setText(problem, '')
+				setText(problem, answer.groups.length === 0 && text !== '' ? translate('No group of Nextcloud has "{text}" in its ID or name.', { text }) : '')
 				return answer.groups.map(function(group) {
 					const name = group.displayname.trim() !== '' ? group.displayname : group.id
 					return { value: group.id, label: name, note: name === group.id ? '' : group.id }
@@ -2652,6 +2668,60 @@
 				showError(error, translate('Could not refresh status.'))
 			} finally {
 				setBusy(false)
+			}
+		})
+		// Where the copies of a document are, and why there is none (DocumentLookup), below its field.
+		const lookupId = element('lookup-id')
+		const lookupResult = element('lookup-result')
+
+		// Looks up a document that the report names, and moves to the field with its result below it.
+		function lookUp(id) {
+			element('lookup').open = true
+			lookupId.value = id
+			element('lookup-form').requestSubmit()
+			lookupId.focus({ preventScroll: true })
+			lookupId.scrollIntoView({ block: 'center' })
+		}
+
+		element('lookup-form').addEventListener('submit', async function(event) {
+			event.preventDefault()
+			const start = element('lookup-start')
+			start.disabled = true
+			lookupResult.hidden = false
+			lookupResult.replaceChildren(paragraph('paperless-sync-field-hint', translate('Reading Paperless …')))
+			try {
+				const answer = await request(root.dataset.documentUrl + '?' + new URLSearchParams({ id: lookupId.value.trim() }), 'GET')
+				const list = document.createElement('ul')
+				list.append(...answer.lines.map(function(line) {
+					const item = checkItem(line, line.status, line.status === 'passed' ? '' : checkStates[line.status].label)
+					// The setting that decides it, such as the excluded tags, is one click away.
+					const setting = line.setting ? root.querySelector('[data-setting="' + window.CSS.escape(line.setting) + '"]') : null
+					if (setting !== null) {
+						const lead = document.createElement('button')
+						lead.type = 'button'
+						lead.className = 'paperless-sync-text-button'
+						lead.textContent = translate('Go to the setting')
+						lead.addEventListener('click', function() {
+							focusSetting(setting)
+						})
+						item.lastElementChild.append(lead)
+					}
+					return item
+				}))
+				const footer = paragraph('paperless-sync-errors-help', '')
+				const link = document.createElement('a')
+				link.href = answer.url
+				link.target = '_blank'
+				link.rel = 'noreferrer noopener'
+				link.textContent = translate('Open in Paperless')
+				footer.append(link)
+				lookupResult.replaceChildren(list, footer)
+			} catch (error) {
+				const list = document.createElement('ul')
+				list.append(checkItem({ message: error.message }, 'failed'))
+				lookupResult.replaceChildren(list)
+			} finally {
+				start.disabled = false
 			}
 		})
 		// Writes every copy again from Paperless, as occ paperless_sync:forget --all does

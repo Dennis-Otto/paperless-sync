@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Tests\Unit\Controller;
 
 use OCA\PaperlessSync\Controller\DirectoryController;
+use OCA\PaperlessSync\Controller\DocumentController;
 use OCA\PaperlessSync\Controller\FileActionController;
 use OCA\PaperlessSync\Controller\FolderInfoController;
 use OCA\PaperlessSync\Controller\HealthController;
@@ -54,6 +55,7 @@ final class ControllerRoutesTest extends TestCase {
 			'groups to pick' => [DirectoryController::class, 'groups', 'GET', '/settings/groups'],
 			'shares past the tags of a user' => [TagSharesController::class, 'shares', 'GET', '/settings/user-tags/shares'],
 			'remove the shares past the tags' => [TagSharesController::class, 'remove', 'DELETE', '/settings/user-tags/shares'],
+			'look up a document' => [DocumentController::class, 'explain', 'GET', '/settings/document'],
 			'sync run' => [SyncController::class, 'run', 'POST', '/sync/run'],
 			'sync status' => [SyncController::class, 'status', 'GET', '/sync/status'],
 			'write copies again' => [SyncController::class, 'forget', 'POST', '/sync/forget'],
@@ -162,7 +164,7 @@ final class ControllerRoutesTest extends TestCase {
 	}
 
 	public function testTheRoutesOfTheSettingsPageAreAllFound(): void {
-		self::assertCount(20, self::routesOfTheSettingsPage());
+		self::assertCount(21, self::routesOfTheSettingsPage());
 	}
 
 	/**

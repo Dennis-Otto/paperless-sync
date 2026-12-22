@@ -16,9 +16,9 @@ interface SyncStateRepositoryInterface {
 		'remote_checksum', 'remote_revision',
 	];
 	/** The columns that saveImport() saves, beside the owner, the path and the times. */
-	public const IMPORT_COLUMNS = ['etag', 'file_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error'];
+	public const IMPORT_COLUMNS = ['etag', 'file_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error', 'sha256'];
 	/** The columns that saveSend() saves, beside the user, the file and the times. */
-	public const SEND_COLUMNS = ['path', 'folder', 'tags', 'rule_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error'];
+	public const SEND_COLUMNS = ['path', 'folder', 'tags', 'rule_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error', 'sha256', 'md5'];
 	/** The columns that saveUpload() saves, beside the user, the content and the time of the last save. */
 	public const UPLOAD_COLUMNS = ['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'split_name', 'part_name', 'created_at'];
 
@@ -99,6 +99,14 @@ interface SyncStateRepositoryInterface {
 	public function saveSend(string $userId, int $fileId, array $values): void;
 
 	public function deleteSend(string $userId, int $fileId): void;
+
+	/**
+	 * The SHA-256 of the content of each file of the inbox and of Send to Paperless that Paperless
+	 * took after $since and may still import, of the user or, for null, of everyone.
+	 *
+	 * @return list<string>
+	 */
+	public function contentsOnTheirWay(int $since, ?string $userId = null): array;
 
 	/**
 	 * Every record of an upload of per-user ownership that has not ended, the oldest first: its

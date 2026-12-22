@@ -130,6 +130,10 @@ This dry-run comes a few days after the first synchronization. Paperless has two
 
 --8<-- "README.md:status-report"
 
+### Look up a document
+
+--8<-- "README.md:look-up"
+
 ### Activity
 
 --8<-- "README.md:activity"

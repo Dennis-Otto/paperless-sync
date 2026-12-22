@@ -939,7 +939,7 @@ In [per-user ownership](#per-user-ownership), the app follows the task for 30 da
 **A file goes to Paperless once,** whatever its path. Before each upload, the run asks Paperless for a document with the checksum of the file. When there is one, as after an upload whose answer got lost, the file counts as imported: it leaves the inbox or stays there, as configured, and the report names the document.
 
 - **Only the same content counts.** Paperless-ngx 2.x knows an original only by its MD5, and 3.x still does for some documents, but two different files can have the same MD5. So a document that the MD5 alone finds counts only when its original, which the run downloads once, has the SHA-256 of the file. Otherwise the file goes up, and Paperless decides. While that download fails, the file waits, and nothing is uploaded or deleted.
-- **Several files with the same content** become one document: a run sends the first, and the others wait for the next run, which finds it.
+- **Several files with the same content** become one document: a run sends the first, and the others wait until Paperless has imported it, also when they come later, from another folder or with *Send to Paperless*. In per-user ownership, that holds for the files of one user.
 - **You may rename or move a file inside the inbox** while it waits: its upload goes on at the new path. Only a file that Paperless refused gets a new chance with a new name, as the name may be what Paperless refused.
 - **In [per-user ownership](#per-user-ownership),** only a document of the inbox's own user counts, as [Uploads until they have their owner](#uploads-until-they-have-their-owner) explains. A file with the content of someone else's document goes up as a document of its own.
 
@@ -1008,7 +1008,7 @@ A file needn't go through the inbox: **Send to Paperless** in the menu of a file
 - **A folder sends the files below it,** without hidden ones, at most as many in one click as the batch size allows; for a larger folder, send its subfolders one at a time. With *Subfolders become tags*, a file in `Taxes/2026` below the sent folder gets the tags *Taxes* and *2026*, and every file gets the *Tags for every import*, as from the [inbox](#tags-of-the-inbox). A tag that Paperless lacks is left out, as from the inbox, and named: the sender gets one notification, *Sent to Paperless without the tags …*, which lists the files, and the Nextcloud log a warning.
 - **Paperless gets each file once:** the job first asks Paperless for a document with the content of the file, by its checksum, and when Paperless has one, found by the SHA-256 of the file or confirmed by that of its original, the notification names it instead of an upload that Paperless-ngx 3.x would import as a second document. A file that waits for its upload or its task is on its way already, and a second click doesn't send it again.
 - **Files of the archive stay out:** a file whose name has a marker such as `[P123]` is a document of Paperless already, and the files of the base folder, such as the inbox and the archive, belong to the runs, with [per-user ownership](#per-user-ownership) those of the base folder of every user: move a file into the inbox to send it from there. The menu leaves the action out for files with a marker; a click on another file of the base folder answers that the runs look after it. Nextcloud checks every click again, together with the group and that the person may read and download each file: a share whose owner allows viewing only stays out.
-- **When Paperless can't take a file now,** the upload waits 15 minutes, then twice as long each time, and gives up after the sixth, with a notification; a file that Paperless refuses, such as one of a type that it doesn't take, isn't uploaded again. A task that Paperless has not finished a day after the upload ends the import with a notification, as Paperless may still create the document. A file that is deleted before its upload, or whose sender's account is gone, ends with a notification; when Nextcloud can't look the file up for another reason, such as while a user backend like LDAP doesn't answer, the file waits for its next attempt as after a failed upload.
+- **When Paperless can't take a file now,** the upload waits 15 minutes, then twice as long each time, and gives up after the sixth, with a notification; a file that Paperless refuses, such as one of a type that it doesn't take, isn't uploaded again. A task that Paperless has not finished a day after the upload, or that it doesn't show the account of the app, ends the import: as imported, when Paperless has a document with the content of the file by then, and else with a notification that says what to do, as Paperless may still create the document. A file that is deleted before its upload, or whose sender's account is gone, ends with a notification; when Nextcloud can't look the file up for another reason, such as while a user backend like LDAP doesn't answer, the file waits for its next attempt as after a failed upload.
 
 **Open in Paperless** is in the menu of every file whose name has a marker such as `[P123]`, such as every copy of the archive, for everyone who can see the file, also through a share: it opens the document in Paperless, at the [address of Paperless in the browser](#the-address-of-paperless-in-the-browser), where Paperless asks for its own login and shows the document only to whom it allows. So every user of Files learns that address; the [metadata next to the archive](#metadata-next-to-the-archive) names it too.
 
@@ -1234,6 +1234,25 @@ The report counts every change and lists up to 100 lines of them. A run with mor
 The Nextcloud log has a warning, with the ID of the document and its path, when an error of a document first occurs or changes; an error that comes back in every run is logged once. A run that fails as a whole is logged as an error.
 <!-- --8<-- [end:status-report] -->
 
+### Look up a document
+
+<!-- --8<-- [start:look-up] -->
+Someone misses a document in Nextcloud? **Look up a document**, below the status on the settings page, says where its copies are, and why there is none. Enter its ID, such as `123` or `P123`, or the address of the document in Paperless:
+
+- **Its copies,** each with its user and its path, and the error of the last run that couldn't update one.
+- **What the next run does with it:** it writes, moves or removes a copy. That comes from a dry-run of the document alone, so it never differs from the run.
+- **The setting that keeps it out,** such as an excluded tag, an inbox tag or a tag to mirror that it lacks, with a button that leads to it.
+- **Whose it is** in [per-user ownership](#per-user-ownership), or why the app can't tell yet.
+- **Why Paperless doesn't show it:** it is in the trash of Paperless, was deleted for good, or the account of the app may not view it.
+
+The ID of a document in the report of a run opens its lookup too, so a click tells why the run moved it, took its copy away or failed. It reads Paperless and changes nothing. On the server, `occ paperless_sync:explain 123` says the same.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lookup-dark.png">
+  <img alt="Look up a document on the settings page with the ID of a document: Paperless has it, its tag Private is one of the excluded tags, so it stays out, and the next run removes the copy of the target user, whose path is named. Below, a link opens the document in Paperless" src="docs/images/lookup-light.png">
+</picture>
+<!-- --8<-- [end:look-up] -->
+
 ### Activity
 
 <!-- --8<-- [start:activity] -->
@@ -1339,18 +1358,19 @@ Nextcloud's `occ` runs the app from the shell, for scripts, cron jobs of your ow
 | `occ paperless_sync:run` | A run now, in the shell, as long as it takes, with its report. It makes at most as many changes as the batch size of the settings, as a scheduled run does. |
 | `occ paperless_sync:run --dry-run` | The changes that a run would make, without making them. |
 | `occ paperless_sync:run --batch-size=1000` | A run with a batch size of its own; `--unlimited` makes every change that is due, such as for the first import of a large archive. |
-| `occ paperless_sync:status` | The status of the last run, as the settings page shows it, with its report, and a stored token that it can't read, as after a restore with another secret. `--exit-code` tells by the exit code how it ended, for a check of a monitoring. |
+| `occ paperless_sync:status` | The status of the last run, as the settings page shows it, with its report, and a stored token that it can't read, as after a restore with another secret. `--exit-code` tells by the exit code how it ended, and `--health` whether the mirror works: also when the runs have stopped, although the last one ended well. A check of a monitoring wants `--health`; with `--output=json`, it reads `healthy`, `health`, `failedRuns` and `failingSince` as from the [status API](#being-notified). |
 | `occ paperless_sync:create-account --admin-token-file=FILE` | Creates the account of the app in Paperless with the token of a superuser in the file, or with `-` from standard input, with the permissions of the modules of the saved settings, stores its token and prints the connection checklist; `--username` names the account, `--update` updates a user that exists. It exits with 0 when every check passed, 1 when a check failed, and 2 when it failed, with no token stored. [The account of the app](#the-account-of-the-app) has the details. |
+| `occ paperless_sync:explain 123` | Where the copies of a document are, what the next run does with it, and why there is none, as [Look up a document](#look-up-a-document) says it. It changes nothing. |
 | `occ paperless_sync:forget 123 P124` | The next runs download these documents again and write each in place of its copy, such as after a copy was damaged; `--all` for every copy, such as after an incident of the storage. A copy keeps its path, its file ID, its shares and its versions, and an edit in Nextcloud gets the content of Paperless again. *Write all copies again* on the settings page does the same as `--all`. |
 
 `--output=json` prints the report of a run, or the status, as the JSON that the settings page reads, on one line, and `--output=json_pretty` indented; messages about failures go to standard error. A run on the command line counts in the status and the log as any other run, and holds the same lock, so it never runs beside a scheduled run or one of *Synchronize now*.
 
-| Exit code | `paperless_sync:run` | `paperless_sync:status --exit-code` | `paperless_sync:forget` |
-| --- | --- | --- | --- |
-| 0 | The run completed. | The last run completed, or none has ended yet. | Every document was forgotten. |
-| 1 | It completed with errors of single documents or files; its report lists them. | It completed with errors. | Some of the documents have no copy. |
-| 2 | It failed or didn't start: an option that isn't valid, an incomplete configuration, or Paperless out of reach. | It failed or was interrupted. | It failed. |
-| 3 | Another run is active. | — | A run is active. |
+| Exit code | `paperless_sync:run` | `paperless_sync:status --exit-code` | `paperless_sync:status --health` | `paperless_sync:forget` |
+| --- | --- | --- | --- | --- |
+| 0 | The run completed. | The last run completed, or none has ended yet. | The mirror works, scheduled runs are off, or none has succeeded yet. | Every document was forgotten. |
+| 1 | It completed with errors of single documents or files; its report lists them. | It completed with errors. | The last run that was no dry-run completed with errors. | Some of the documents have no copy. |
+| 2 | It failed or didn't start: an option that isn't valid, an incomplete configuration, or Paperless out of reach. | It failed or was interrupted. | It failed, or the runs have stopped. | It failed. |
+| 3 | Another run is active. | — | — | A run is active. |
 
 The first import of a large archive in one go: a run without a limit can take hours. Nextcloud lets the lock of a run expire after an hour (`filelocking.ttl` in `config.php`), but the run gives a sign of life every minute, which keeps scheduled runs and those of *Synchronize now* from starting beside it.
 

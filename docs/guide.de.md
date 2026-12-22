@@ -130,6 +130,12 @@ Dieser Testlauf kommt ein paar Tage nach der ersten Synchronisation. Paperless h
 
 --8<-- "README.de.md:status-report"
 
+<a id="look-up-a-document"></a>
+
+### Ein Dokument nachschlagen
+
+--8<-- "README.de.md:look-up"
+
 ### Aktivität
 
 --8<-- "README.de.md:activity"

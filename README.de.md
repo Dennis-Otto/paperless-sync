@@ -976,7 +976,7 @@ Beim [Eigentum je Benutzer](#eigentum-je-benutzer) folgt die App der Aufgabe 30 
 **Eine Datei geht einmal an Paperless,** wo immer sie liegt. Vor jedem Hochladen fragt der Lauf Paperless nach einem Dokument mit der Prüfsumme der Datei. Gibt es eines, etwa nach einem Hochladen, dessen Antwort verloren ging, gilt die Datei als importiert: Sie verlässt den Eingang oder bleibt dort, wie eingestellt, und der Bericht nennt das Dokument.
 
 - **Nur derselbe Inhalt zählt.** Paperless-ngx 2.x kennt ein Original nur über seine MD5, und 3.x tut es noch bei manchen Dokumenten, aber zwei verschiedene Dateien können dieselbe MD5 haben. Also zählt ein Dokument, das nur die MD5 findet, erst, wenn sein Original, das der Lauf einmal herunterlädt, die SHA-256 der Datei hat. Sonst geht die Datei hoch, und Paperless entscheidet. Solange dieses Herunterladen scheitert, wartet die Datei, und nichts wird hochgeladen oder gelöscht.
-- **Mehrere Dateien mit demselben Inhalt** werden ein Dokument: Ein Lauf sendet die erste, und die anderen warten auf den nächsten Lauf, der es findet.
+- **Mehrere Dateien mit demselben Inhalt** werden ein Dokument: Ein Lauf sendet die erste, und die anderen warten, bis Paperless sie importiert hat, auch wenn sie später kommen, aus einem anderen Ordner oder mit *An Paperless senden*. Bei Eigentum je Benutzer gilt das für die Dateien eines Benutzers.
 - **Du darfst eine Datei im Eingang umbenennen oder verschieben,** während sie wartet: Ihr Hochladen geht am neuen Pfad weiter. Nur eine Datei, die Paperless abgelehnt hat, bekommt mit einem neuen Namen eine neue Chance, denn der Name kann sein, was Paperless abgelehnt hat.
 - **Beim [Eigentum je Benutzer](#eigentum-je-benutzer)** zählt nur ein Dokument, das dem Benutzer des Eingangs gehört, wie [Uploads, bis sie ihren Eigentümer haben](#uploads-bis-sie-ihren-eigentümer-haben) erklärt. Eine Datei mit dem Inhalt eines fremden Dokuments geht als eigenes Dokument hoch.
 
@@ -1051,7 +1051,7 @@ Eine Datei muss nicht über den Eingang gehen: **An Paperless senden** im Menü 
 - **Ein Ordner sendet die Dateien unter ihm,** ohne versteckte, höchstens so viele in einem Klick, wie die Batchgröße erlaubt; sende die Unterordner eines größeren Ordners einzeln. Mit *Unterordner werden zu Tags* bekommt eine Datei in `Steuer/2026` unterhalb des gesendeten Ordners die Tags *Steuer* und *2026*, und jede Datei bekommt die *Tags für jeden Import*, wie aus dem [Eingang](#tags-des-eingangs). Ein Tag, den Paperless nicht hat, bleibt weg, wie beim Eingang, und wird genannt: Der Absender bekommt eine Benachrichtigung, *Ohne die Tags … an Paperless gesendet*, die die Dateien aufzählt, und das Nextcloud-Protokoll eine Warnung.
 - **Paperless bekommt jede Datei einmal:** Der Job fragt Paperless zuerst nach einem Dokument mit dem Inhalt der Datei, über ihre Prüfsumme, und hat Paperless eines, gefunden über die SHA-256 der Datei oder bestätigt durch die seines Originals, nennt es die Benachrichtigung statt eines Uploads, den Paperless-ngx 3.x als zweites Dokument importieren würde. Eine Datei, die auf ihren Upload oder ihre Aufgabe wartet, ist schon unterwegs, und ein zweiter Klick sendet sie nicht noch einmal.
 - **Dateien des Archivs bleiben außen vor:** Eine Datei, deren Name eine Markierung wie `[P123]` trägt, ist schon ein Dokument von Paperless, und die Dateien des Basisordners, etwa der Eingang und das Archiv, gehören den Läufen, beim [Eigentum je Benutzer](#eigentum-je-benutzer) die des Basisordners jedes Benutzers: Verschiebe eine Datei in den Eingang, um sie von dort zu senden. Das Menü lässt die Aktion bei Dateien mit Markierung weg; ein Klick auf eine andere Datei des Basisordners antwortet, dass die Läufe sich um sie kümmern. Nextcloud prüft jeden Klick erneut, zusammen mit der Gruppe und dass die Person jede Datei lesen und herunterladen darf: Eine Freigabe, deren Besitzer nur das Ansehen erlaubt, bleibt außen vor.
-- **Kann Paperless eine Datei gerade nicht annehmen,** wartet das Hochladen 15 Minuten, dann jedes Mal doppelt so lange, und gibt nach dem sechsten auf, mit einer Benachrichtigung; eine Datei, die Paperless ablehnt, etwa eine eines Typs, den es nicht nimmt, wird nicht noch einmal hochgeladen. Eine Aufgabe, die Paperless einen Tag nach dem Upload nicht beendet hat, beendet den Import mit einer Benachrichtigung, da Paperless das Dokument noch anlegen kann. Eine Datei, die vor ihrem Upload gelöscht wurde oder deren Absender kein Konto mehr hat, endet mit einer Benachrichtigung; kann Nextcloud die Datei aus einem anderen Grund nicht nachschlagen, etwa solange ein Benutzer-Backend wie LDAP nicht antwortet, wartet die Datei auf ihren nächsten Versuch wie nach einem fehlgeschlagenen Upload.
+- **Kann Paperless eine Datei gerade nicht annehmen,** wartet das Hochladen 15 Minuten, dann jedes Mal doppelt so lange, und gibt nach dem sechsten auf, mit einer Benachrichtigung; eine Datei, die Paperless ablehnt, etwa eine eines Typs, den es nicht nimmt, wird nicht noch einmal hochgeladen. Eine Aufgabe, die Paperless einen Tag nach dem Upload nicht beendet hat oder dem Konto der App nicht zeigt, beendet den Import: als importiert, wenn Paperless bis dahin ein Dokument mit dem Inhalt der Datei hat, und sonst mit einer Benachrichtigung, die sagt, was zu tun ist, da Paperless das Dokument noch anlegen kann. Eine Datei, die vor ihrem Upload gelöscht wurde oder deren Absender kein Konto mehr hat, endet mit einer Benachrichtigung; kann Nextcloud die Datei aus einem anderen Grund nicht nachschlagen, etwa solange ein Benutzer-Backend wie LDAP nicht antwortet, wartet die Datei auf ihren nächsten Versuch wie nach einem fehlgeschlagenen Upload.
 
 **In Paperless öffnen** steht im Menü jeder Datei, deren Name eine Markierung wie `[P123]` trägt, etwa jeder Kopie des Archivs, für alle, die die Datei sehen, auch über eine Freigabe: Es öffnet das Dokument in Paperless, unter der [Paperless-Adresse im Browser](#the-address-of-paperless-in-the-browser), wo Paperless nach seiner eigenen Anmeldung fragt und das Dokument nur denen zeigt, denen es das erlaubt. So erfährt jeder Benutzer von Dateien diese Adresse; die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) nennen sie auch.
 
@@ -1285,6 +1285,25 @@ Der Bericht zählt jede Änderung und listet bis zu 100 Zeilen davon auf. Ein La
 Das Nextcloud-Protokoll hat eine Warnung, mit der ID des Dokuments und seinem Pfad, wenn ein Fehler eines Dokuments zum ersten Mal auftritt oder sich ändert; ein Fehler, der in jedem Lauf wiederkommt, wird einmal protokolliert. Ein Lauf, der als Ganzes scheitert, wird als Fehler protokolliert.
 <!-- --8<-- [end:status-report] -->
 
+### Ein Dokument nachschlagen
+
+<!-- --8<-- [start:look-up] -->
+Jemand vermisst ein Dokument in Nextcloud? **Ein Dokument nachschlagen**, unter dem Status auf der Einstellungsseite, sagt, wo seine Kopien sind und warum es keine gibt. Gib seine ID ein, etwa `123` oder `P123`, oder die Adresse des Dokuments in Paperless:
+
+- **Seine Kopien,** jede mit ihrem Benutzer und ihrem Pfad, und der Fehler des letzten Laufs, der eine nicht aktualisieren konnte.
+- **Was der nächste Lauf mit ihm macht:** Er schreibt, verschiebt oder entfernt eine Kopie. Das kommt aus einem Testlauf des Dokuments allein, weicht also nie vom Lauf ab.
+- **Die Einstellung, die es heraushält,** etwa ein ausgeschlossener Tag, ein Posteingangs-Tag oder ein Tag zum Spiegeln, der ihm fehlt, mit einem Knopf, der zu ihr führt.
+- **Wem es gehört** bei [Eigentum je Benutzer](#eigentum-je-benutzer), oder warum die App es noch nicht weiß.
+- **Warum Paperless es nicht zeigt:** Es liegt im Papierkorb von Paperless, wurde endgültig gelöscht, oder das Konto der App darf es nicht anzeigen.
+
+Auch die ID eines Dokuments im Bericht eines Laufs schlägt es nach, ein Klick sagt also, warum der Lauf es verschoben, seine Kopie weggenommen oder nicht geschafft hat. Es liest Paperless und ändert nichts. Auf dem Server sagt `occ paperless_sync:explain 123` dasselbe.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/de/lookup-dark.png">
+  <img alt="Ein Dokument nachschlagen auf der Einstellungsseite mit der ID eines Dokuments: Paperless hat es, sein Tag Private ist einer der ausgeschlossenen Tags, daher bleibt es draußen, und der nächste Lauf entfernt die Kopie des Zielbenutzers, deren Pfad genannt ist. Darunter öffnet ein Link das Dokument in Paperless" src="docs/images/de/lookup-light.png">
+</picture>
+<!-- --8<-- [end:look-up] -->
+
 ### Aktivität
 
 <!-- --8<-- [start:activity] -->
@@ -1392,18 +1411,19 @@ Das `occ` von Nextcloud führt die App aus der Shell aus, für Skripte, eigene C
 | `occ paperless_sync:run` | Ein Lauf jetzt, in der Shell, so lange er dauert, mit seinem Bericht. Er macht höchstens so viele Änderungen wie die Batchgröße der Einstellungen, wie ein geplanter Lauf. |
 | `occ paperless_sync:run --dry-run` | Die Änderungen, die ein Lauf machen würde, ohne sie zu machen. |
 | `occ paperless_sync:run --batch-size=1000` | Ein Lauf mit eigener Batchgröße; `--unlimited` macht jede fällige Änderung, etwa für den ersten Import eines großen Archivs. |
-| `occ paperless_sync:status` | Der Status des letzten Laufs, wie ihn die Einstellungsseite zeigt, mit seinem Bericht, und ein gespeichertes Token, das er nicht lesen kann, wie nach einer Wiederherstellung mit einem anderen Geheimnis. `--exit-code` sagt mit dem Exit-Code, wie er endete, für eine Prüfung einer Überwachung. |
+| `occ paperless_sync:status` | Der Status des letzten Laufs, wie ihn die Einstellungsseite zeigt, mit seinem Bericht, und ein gespeichertes Token, das er nicht lesen kann, wie nach einer Wiederherstellung mit einem anderen Geheimnis. `--exit-code` sagt mit dem Exit-Code, wie er endete, und `--health`, ob der Spiegel funktioniert: auch wenn keine Läufe mehr starten, obwohl der letzte gut endete. Für eine Überwachung ist `--health` das richtige; mit `--output=json` liest sie `healthy`, `health`, `failedRuns` und `failingSince` wie aus der [Status-API](#benachrichtigungen). |
 | `occ paperless_sync:create-account --admin-token-file=FILE` | Legt das Konto der App in Paperless mit dem Token eines Superusers aus der Datei an, oder mit `-` von der Standardeingabe, mit den Berechtigungen der Module der gespeicherten Einstellungen, speichert sein Token und gibt die Verbindungs-Checkliste aus; `--username` benennt das Konto, `--update` aktualisiert einen Benutzer, den es schon gibt. Es endet mit 0, wenn jede Prüfung bestanden ist, mit 1, wenn eine Prüfung fehlschlug, und mit 2, wenn es fehlschlug, ohne gespeichertes Token. [Das Konto der App](#the-account-of-the-app) hat die Einzelheiten. |
+| `occ paperless_sync:explain 123` | Wo die Kopien eines Dokuments sind, was der nächste Lauf mit ihm macht und warum es keine gibt, wie [Ein Dokument nachschlagen](#ein-dokument-nachschlagen) es sagt. Er ändert nichts. |
 | `occ paperless_sync:forget 123 P124` | Die nächsten Läufe laden diese Dokumente erneut herunter und schreiben jedes an die Stelle seiner Kopie, etwa nachdem eine Kopie beschädigt wurde; `--all` für jede Kopie, etwa nach einem Vorfall des Speichers. Eine Kopie behält ihren Pfad, ihre Datei-ID, ihre Freigaben und ihre Versionen, und eine Bearbeitung in Nextcloud bekommt wieder den Inhalt von Paperless. *Alle Kopien neu schreiben* auf der Einstellungsseite tut dasselbe wie `--all`. |
 
 `--output=json` gibt den Bericht eines Laufs oder den Status als das JSON aus, das die Einstellungsseite liest, in einer Zeile, und `--output=json_pretty` eingerückt; Meldungen über Fehler gehen auf die Standardfehlerausgabe. Ein Lauf auf der Kommandozeile zählt im Status und im Protokoll wie jeder andere Lauf und hält dieselbe Sperre, also läuft er nie neben einem geplanten Lauf oder einem von *Jetzt synchronisieren*.
 
-| Exit-Code | `paperless_sync:run` | `paperless_sync:status --exit-code` | `paperless_sync:forget` |
-| --- | --- | --- | --- |
-| 0 | Der Lauf ist abgeschlossen. | Der letzte Lauf ist abgeschlossen, oder noch keiner hat geendet. | Jedes Dokument wurde vergessen. |
-| 1 | Er ist mit Fehlern einzelner Dokumente oder Dateien abgeschlossen; sein Bericht listet sie auf. | Er ist mit Fehlern abgeschlossen. | Einige der Dokumente haben keine Kopie. |
-| 2 | Er ist gescheitert oder nicht gestartet: eine ungültige Option, eine unvollständige Konfiguration oder ein unerreichbares Paperless. | Er ist gescheitert oder wurde unterbrochen. | Er ist gescheitert. |
-| 3 | Ein anderer Lauf ist aktiv. | — | Ein Lauf ist aktiv. |
+| Exit-Code | `paperless_sync:run` | `paperless_sync:status --exit-code` | `paperless_sync:status --health` | `paperless_sync:forget` |
+| --- | --- | --- | --- | --- |
+| 0 | Der Lauf ist abgeschlossen. | Der letzte Lauf ist abgeschlossen, oder noch keiner hat geendet. | Der Spiegel funktioniert, geplante Läufe sind aus, oder noch keiner ist gelungen. | Jedes Dokument wurde vergessen. |
+| 1 | Er ist mit Fehlern einzelner Dokumente oder Dateien abgeschlossen; sein Bericht listet sie auf. | Er ist mit Fehlern abgeschlossen. | Der letzte Lauf, der kein Testlauf war, ist mit Fehlern abgeschlossen. | Einige der Dokumente haben keine Kopie. |
+| 2 | Er ist gescheitert oder nicht gestartet: eine ungültige Option, eine unvollständige Konfiguration oder ein unerreichbares Paperless. | Er ist gescheitert oder wurde unterbrochen. | Er ist gescheitert, oder es starten keine Läufe mehr. | Er ist gescheitert. |
+| 3 | Ein anderer Lauf ist aktiv. | — | — | Ein Lauf ist aktiv. |
 
 Der erste Import eines großen Archivs in einem Zug: Ein Lauf ohne Grenze kann Stunden dauern. Nextcloud lässt die Sperre eines Laufs nach einer Stunde verfallen (`filelocking.ttl` in `config.php`), aber der Lauf gibt jede Minute ein Lebenszeichen, das geplante Läufe und die von *Jetzt synchronisieren* davon abhält, neben ihm zu starten.
 

@@ -23,6 +23,9 @@
           - lib/Service/UserTags.php
           - lib/Service/TagShares.php
           - lib/Controller/TagSharesController.php
+          - lib/Controller/DocumentController.php
+          - lib/Service/DocumentLookup.php
+          - lib/Model/DocumentLine.php
           - lib/Service/ConnectionChecklist.php
           - lib/Service/AccountPermissions.php
           - lib/Service/AccountSetup.php
@@ -48,6 +51,8 @@
           - tests/Unit/Service/OwnerMappingTest.php
           - tests/Unit/Service/SharedDocumentsTest.php
           - tests/Unit/Service/UserTagsTest.php
+          - tests/Unit/Service/DocumentLookupTest.php
+          - tests/Unit/Controller/DocumentControllerTest.php
           - tests/Unit/Service/TagSharesTest.php
           - tests/Unit/Model/DocumentPermissionsTest.php
           - tests/Unit/Service/AccountPermissionsTest.php
@@ -132,6 +137,7 @@
           - lib/Service/FileActions.php
           - lib/Service/SendService.php
           - lib/Controller/FileActionController.php
+          - lib/Migration/Version000270Date20261222200000.php
           - lib/Listener/**
           - lib/Migration/Version000140Date20261018000000.php
           - js/files.js
@@ -151,6 +157,7 @@
           - tests/Unit/Controller/FolderInfoControllerTest.php
           - tests/Unit/Listener/**
           - tests/Unit/Migration/Version000140*
+          - tests/Unit/Migration/Version000270*
 "area: runs":
   - changed-files:
       - any-glob-to-any-file:

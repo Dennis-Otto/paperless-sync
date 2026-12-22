@@ -222,6 +222,17 @@ final class TestStorage implements NextcloudStorageInterface {
 		return $result;
 	}
 
+	/** How many files the last walk through a folder gave, before its caller had enough. */
+	public int $walked = 0;
+
+	public function walkFiles(string $userId, string $path, bool $recursive): \Generator {
+		$this->walked = 0;
+		foreach ($this->listFiles($userId, $path, $recursive) as $file) {
+			++$this->walked;
+			yield $file;
+		}
+	}
+
 	/**
 	 * A file or folder of the user by its ID: a file that has one, or a folder of the folders of
 	 * $foldersById. Every one is readable unless $unreadable names its path.

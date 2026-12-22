@@ -62,6 +62,15 @@ interface NextcloudStorageInterface {
 	public function listFiles(string $userId, string $path, bool $recursive): array;
 
 	/**
+	 * The files below the folder as listFiles() gives them, one after the other as Nextcloud finds
+	 * them, in no order of their own: a caller that has enough of them stops before the whole tree
+	 * is listed.
+	 *
+	 * @return \Generator<int, array{path: string, name: string, etag: string, id: int}, mixed, void>
+	 */
+	public function walkFiles(string $userId, string $path, bool $recursive): \Generator;
+
+	/**
 	 * The file or folder with the ID as the user sees it among their files, also one that is shared
 	 * with them, or null when they see none with the ID: its path among their files, its name,
 	 * whether it is a folder and whether they may read it. A file or folder of a share whose owner

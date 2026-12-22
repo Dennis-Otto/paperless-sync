@@ -180,6 +180,7 @@ final class NotifierTest extends TestCase {
 			'failed' => [NotificationPublisher::SUBJECT_SEND_FAILED, 'Paperless konnte {file} nicht importieren', self::FILE_LINK, 'Not consuming receipt.pdf'],
 			'refused' => [NotificationPublisher::SUBJECT_SEND_REFUSED, 'Paperless hat {file} abgelehnt', self::FILE_LINK, 'Not consuming receipt.pdf'],
 			'gone' => [NotificationPublisher::SUBJECT_SEND_GONE, 'Paperless Sync konnte {file} nicht senden: Die Datei wurde gelöscht, oder du darfst sie nicht mehr lesen', '', 'Not consuming receipt.pdf'],
+			'unfollowed' => [NotificationPublisher::SUBJECT_SEND_UNFOLLOWED, 'Es ist nicht bekannt, ob {file} in Paperless ist', self::FILE_LINK, 'Einen Tag nach dem Hochladen hat Paperless kein Dokument mit diesem Inhalt, und es zeigt Paperless Sync nicht, was aus dem Hochladen wurde. Suche das Dokument in Paperless, und sende die Datei erneut, wenn es dort nicht ist. Ein Administrator kann dem Konto von Paperless Sync die Berechtigung „Anzeigen“ für Paperless-Aufgaben geben; dann sagt dir Paperless Sync, wie jeder Import endet.'],
 		];
 	}
 
