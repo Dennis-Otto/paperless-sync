@@ -7,9 +7,9 @@ set -euo pipefail
 
 # Git Bash on Windows would turn a path inside the container into a path of Windows before
 # docker or curl sees it: the setting of PHP opcache.file_cache=/tmp of PHP_CLI below, a folder
-# below /var/www/html/ that docker exec gets, and the path=/ of a share that curl sends to
-# Nextcloud.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache=;/var/www/html/;path=/"
+# below /var/www/html/ that docker exec gets, a script below /mock/ that upgrade.sh runs in the
+# container of the mock, and the path=/ of a share that curl sends to Nextcloud.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+${MSYS2_ARG_CONV_EXCL};}opcache.file_cache=;/var/www/html/;/mock/;path=/"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
