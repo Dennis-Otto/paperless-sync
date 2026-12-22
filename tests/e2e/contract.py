@@ -54,6 +54,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from assert_log import error_of_the_app
+
 # The version of the API that every request of the app asks for (decision 0012).
 API_VERSION = "9"
 USERNAME = "contract-admin"
@@ -435,6 +437,8 @@ FIELDS = ",".join(DOCUMENT_FIELDS)
 def document_fields(line):
     """The fields of a document in the answer of a line of Paperless: 2.x knows no versions."""
     return {key: value for key, value in DOCUMENT_FIELDS.items() if line == "3" or key != "versions"}
+
+
 DOCUMENTS_QUERY = f"ordering=id&fields={FIELDS}&truncate_content=true"
 
 
@@ -568,6 +572,14 @@ def api(url, line):
     else:
         check(task["status"] == "SUCCESS", f"Paperless-ngx 3.x refused a duplicate by default: {task!r}")
         duplicate = int(task["related_document"])
+        # Two documents of one content: the look-up gives the highest ID first, so that the record of
+        # an upload tells the document of that upload from one that Paperless had before.
+        checksum = digests(content_of("invoice.pdf"))[checksum_kind(line)]
+        both = paperless.get(f"/api/documents/?checksum__iexact={checksum}&fields=id&ordering=-id&page_size=1")
+        check(
+            duplicate > ids["invoice"] and both["count"] == 2 and both["results"] == [{"id": duplicate}],
+            f"The look-up of the content of the documents {ids['invoice']} and {duplicate} found {both!r}, not the newer one first.",
+        )
         paperless.request("DELETE", f"/api/documents/{duplicate}/", expect=204)
         paperless.request("POST", "/api/trash/", {"action": "empty", "documents": [duplicate]})
     # A task that Paperless doesn't know, such as one that its results expired from.
@@ -875,6 +887,13 @@ def per_user(paperless, url):
     owned = paperless.get(f"/api/documents/?page=1&page_size=1&owner__id={owner['id']}", record="owned-documents")
     expect_page("The documents of an owner", owned, 1)
     check([item["id"] for item in owned["results"]] == [document], f"The documents of the owner are {owned!r}.")
+    # Those of other owners than the account, which the trash of Paperless leaves out, for the note
+    # of the checklist: a filter that Paperless doesn't know would count every document.
+    foreign = paperless.get(f"/api/documents/?page=1&page_size=1000&owner__isnull=0&owner__id__none={owner['id']}&fields=id,owner")
+    check(
+        len(foreign["results"]) == 3 and all(item["owner"] not in (None, owner["id"]) for item in foreign["results"]),
+        f"The documents of other owners than {owner['id']} are {foreign!r}.",
+    )
     unowned = paperless.get("/api/documents/?page=1&page_size=1&owner__isnull=1")
     check(is_count(unowned.get("count")), f"The count of the documents without an owner is {unowned!r}.")
     check(document not in [item["id"] for item in unowned["results"]], f"A document with an owner counts as without one: {unowned!r}")
@@ -1481,12 +1500,7 @@ def log():
     token = load_state()["token"]
     for line in sys.stdin:
         check(token not in line, "The log of Nextcloud shows the token of Paperless.")
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if "paperless_sync" in (str(record.get("app")), str(record.get("message"))):
-            check(record.get("level", 0) < 3, f"Nextcloud logged an error of the app: {record!r}")
+        check(not error_of_the_app(line), f"Nextcloud logged an error of the app: {line.strip()}")
 
 
 def shape(value):

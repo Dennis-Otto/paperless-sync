@@ -15,7 +15,8 @@ use OCA\PaperlessSync\Service\SyncStateRepositoryInterface;
 /**
  * The synchronization state of exports and imports in memory, each owner's apart, as the tables
  * of the database keep it: a run that names another owner than the target user sees and changes
- * only that owner's state.
+ * only that owner's state. A name that is no column of the table, which SyncStateRepository leaves
+ * out without a word, fails the test that saves it.
  */
 final class TestStateRepository implements SyncStateRepositoryInterface {
 	/** The target user of the tests, whose state $exports and $imports hold. */
@@ -68,6 +69,8 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	 * @var (\Closure(array<string, int|string|null>): void)|null
 	 */
 	public ?\Closure $exportSaveFailure = null;
+	/** The ID of the last row of the notes and the held documents, which the database gives no second row. */
+	private int $lastRowId = 0;
 
 	public function findExport(string $ownerUid, int $documentId): ?array {
 		$this->exportCalls[] = 'findExport';
@@ -83,6 +86,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 
 	public function saveExport(string $ownerUid, int $documentId, array $values, ?bool $exists = null): void {
 		$this->exportCalls[] = 'saveExport';
+		self::requireColumns($values, self::EXPORT_COLUMNS);
 		if ($this->exportSaveFailure !== null) {
 			($this->exportSaveFailure)($values);
 		}
@@ -124,6 +128,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	}
 
 	public function saveImport(string $ownerUid, string $path, array $values): void {
+		self::requireColumns($values, self::IMPORT_COLUMNS);
 		$imports = &$this->importsOf($ownerUid);
 		$imports[$path] = array_merge($imports[$path] ?? ['path' => $path], $values);
 	}
@@ -153,6 +158,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	}
 
 	public function saveSend(string $userId, int $fileId, array $values): void {
+		self::requireColumns($values, self::SEND_COLUMNS);
 		$this->sends[$userId . '/' . $fileId] = array_merge($this->sends[$userId . '/' . $fileId] ?? [
 			'user_id' => $userId,
 			'file_id' => $fileId,
@@ -182,6 +188,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	}
 
 	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
+		self::requireColumns($values, self::UPLOAD_COLUMNS);
 		$key = $userId . '/' . $sha256 . '/' . $taskId;
 		$existing = $this->uploads[$key] ?? null;
 		if ($existing !== null) {
@@ -216,7 +223,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 	}
 
 	public function addUploadNote(string $userId, string $name, int $createdAt): void {
-		$this->notes[] = ['id' => count($this->notes) + 1, 'user_id' => $userId, 'name' => $name, 'task_id' => '', 'created_at' => $createdAt];
+		$this->notes[] = ['id' => ++$this->lastRowId, 'user_id' => $userId, 'name' => $name, 'task_id' => '', 'created_at' => $createdAt];
 	}
 
 	public function nameUploadNoteTask(string $userId, string $name, string $taskId): void {
@@ -248,7 +255,7 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 				return;
 			}
 		}
-		$this->held[] = ['id' => count($this->held) + 1, 'document_id' => $documentId, 'user_id' => $userId, 'created_at' => $createdAt];
+		$this->held[] = ['id' => ++$this->lastRowId, 'document_id' => $documentId, 'user_id' => $userId, 'created_at' => $createdAt];
 	}
 
 	public function releaseDocument(int $documentId): void {
@@ -269,6 +276,17 @@ final class TestStateRepository implements SyncStateRepositoryInterface {
 		$this->uploads = array_diff_key($this->uploads, $uploads);
 
 		return $deleted;
+	}
+
+	/**
+	 * @param array<string, int|string|null> $values
+	 * @param list<string> $columns
+	 */
+	private static function requireColumns(array $values, array $columns): void {
+		$unknown = array_diff(array_keys($values), $columns);
+		if ($unknown !== []) {
+			throw new LogicException('The state has no column ' . implode(', ', $unknown) . '; the database would leave it out without a word.');
+		}
 	}
 
 	/** The index of the newest note of this user and name without a task, or null for none. */

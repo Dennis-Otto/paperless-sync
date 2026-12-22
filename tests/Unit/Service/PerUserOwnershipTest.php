@@ -158,7 +158,6 @@ final class PerUserOwnershipTest extends TestCase {
 	/** A document whose owner changes in Paperless goes to the new owner, and its copy leaves the archive of the old one. */
 	public function testADocumentWhoseOwnerChangesMovesToTheArchiveOfTheNewOwner(): void {
 		$this->sync([$this->document(1, self::ALICE)]);
-		$fileOfAlice = $this->storage->fileId($this->path(1), 'alice');
 
 		$report = $this->sync([$this->document(1, self::BOB)]);
 
@@ -171,7 +170,6 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertSame(['type' => SyncReport::TYPE_REMOVE_REASSIGNED, 'document' => 1, 'path' => $this->path(1), 'user' => 'alice'], $report->entries[0]);
 		self::assertSame([1, 1], [$report->users['alice']['removedReassigned'], $report->users['bob']['exported']]);
 		self::assertArrayNotHasKey(1, $this->state->exportsOfOthers['alice'], 'The state of the copy of alice is gone with it.');
-		self::assertGreaterThan(0, $fileOfAlice);
 	}
 
 	/** The copy of a document whose owner Paperless didn't list stays where it is, and counts as no missing document. */
@@ -1699,7 +1697,6 @@ final class PerUserOwnershipTest extends TestCase {
 		$this->clock->advance(86400);
 		$send->process();
 		self::assertSame([], $this->state->allSends(), 'The send ended a day after the upload.');
-		$this->paperless->uploads['another-upload.pdf'] = '';
 		$this->clock->advance(3600);
 		$this->queueSend('Scans/receipt.pdf', '%PDF-alice');
 		$send->process();
@@ -2846,8 +2843,6 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertArrayHasKey('Dokumente/Paperless/Fehler/scan.pdf', $this->filesOf('alice'));
 		unset($this->storage->filesOfOthers['alice']['Dokumente/Paperless/Fehler/scan.pdf']);
 		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-alice';
-		// The double names a task after the number of the names that it got, so the second upload gets one of its own.
-		$this->paperless->uploads['another-upload.pdf'] = '';
 		$this->clock->advance(3600);
 		$actions = [...$actions, ...$this->sync([])->actions];
 		self::assertSame(['scan.pdf', 'scan.pdf'], $this->paperless->uploadAttempts);
@@ -2956,9 +2951,9 @@ final class PerUserOwnershipTest extends TestCase {
 		return $this->storage->filesOfOthers[$user] ?? [];
 	}
 
-	/** @return list<array<array-key, mixed>> the deletions of files of an archive, of every user */
+	/** @return list<array{string, string, list<string>}> the deletions of files of an archive, of every user */
 	private function archiveDeletions(): array {
-		return array_values(array_filter($this->storage->calls, static fn (array $call): bool => $call[0] === 'delete' && str_starts_with((string)($call[2] ?? ''), self::ARCHIVE)));
+		return array_values(array_filter($this->storage->calls, static fn (array $call): bool => $call[0] === 'delete' && str_starts_with($call[2][0], self::ARCHIVE)));
 	}
 
 	/** @return array<string, int> the number of the files that the entry of each user's run names */

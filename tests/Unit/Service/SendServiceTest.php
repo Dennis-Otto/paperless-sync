@@ -63,6 +63,11 @@ final class SendServiceTest extends TestCase {
 		$this->service = new SendService($this->configService, $this->paperless, $this->state, $this->storage, $publisher, $this->clock, $this->logger, $this->ownerMapping());
 	}
 
+	/** Whatever comes of a sent file, it stays where it is and as it is: a round of sending changes no file of anyone, in every test here; what the user does with it is byTheUser(). */
+	protected function assertPostConditions(): void {
+		self::assertSame([], array_values(array_intersect($this->storage->methods(), ['prepare', 'writeStream', 'writeText', 'move', 'delete', 'pruneEmptyParents'])));
+	}
+
 	public function testNothingSentNeedsNoPaperless(): void {
 		$this->service->process();
 
@@ -200,7 +205,7 @@ final class SendServiceTest extends TestCase {
 	/** A file moved after the click still goes, from its new place. */
 	public function testAMovedFileGoesFromItsNewPlace(): void {
 		$id = $this->queue('Scans/receipt.pdf');
-		$this->storage->move(self::SENDER, 'Scans/receipt.pdf', 'Archive/receipt.pdf', 'replace');
+		$this->storage->byTheUser(static fn (TestStorage $files) => $files->move(self::SENDER, 'Scans/receipt.pdf', 'Archive/receipt.pdf', 'replace'));
 
 		$this->service->process();
 
@@ -211,7 +216,7 @@ final class SendServiceTest extends TestCase {
 	/** A moved file whose upload fails waits for its next attempt at its new place. */
 	public function testAMovedFileWhoseUploadFailsWaitsAtItsNewPlace(): void {
 		$id = $this->queue('Scans/receipt.pdf');
-		$this->storage->move(self::SENDER, 'Scans/receipt.pdf', 'Archive/receipt.pdf', 'replace');
+		$this->storage->byTheUser(static fn (TestStorage $files) => $files->move(self::SENDER, 'Scans/receipt.pdf', 'Archive/receipt.pdf', 'replace'));
 		$this->paperless->uploadFailures['receipt.pdf'] = new PaperlessUploadException('Paperless answered HTTP 503.', false, 503);
 
 		$this->service->process();
@@ -547,7 +552,7 @@ final class SendServiceTest extends TestCase {
 	public static function goneFiles(): array {
 		return [
 			'deleted' => [static function (TestStorage $storage): void {
-				$storage->delete(self::SENDER, 'Scans/receipt.pdf');
+				$storage->byTheUser(static fn (TestStorage $files) => $files->delete(self::SENDER, 'Scans/receipt.pdf'));
 			}],
 			'no longer readable' => [static function (TestStorage $storage): void {
 				$storage->unreadable[] = 'Scans/receipt.pdf';
@@ -630,7 +635,7 @@ final class SendServiceTest extends TestCase {
 	public static function endsOfAnUpload(): array {
 		return [
 			'a file that is gone' => [static function (self $test): void {
-				$test->storage->delete(self::SENDER, 'Scans/a.pdf');
+				$test->storage->byTheUser(static fn (TestStorage $files) => $files->delete(self::SENDER, 'Scans/a.pdf'));
 			}],
 			'a content that Paperless has' => [static function (self $test): void {
 				$test->paperless->originals[hash('sha256', 'Synthetic content of Scans/a.pdf')] = 77;
@@ -1074,7 +1079,7 @@ final class SendServiceTest extends TestCase {
 			}, NotificationPublisher::SUBJECT_SEND_KNOWN],
 			'a file that is gone' => [static function (self $test, int $id): void {
 				$test->state->saveSend(self::SENDER, $id, ['status' => SendService::QUEUED]);
-				$test->storage->delete(self::SENDER, 'Scans/receipt.pdf');
+				$test->storage->byTheUser(static fn (TestStorage $files) => $files->delete(self::SENDER, 'Scans/receipt.pdf'));
 			}, NotificationPublisher::SUBJECT_SEND_GONE],
 		];
 	}

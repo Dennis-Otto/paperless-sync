@@ -93,8 +93,8 @@ PLAYWRIGHT_PULL=""
 # E2E_ARTIFACTS, a folder, gets the evidence of a failure for the artifact of the job in the
 # CI (keep_evidence below); run-all.sh and canary.sh give each run a folder of its own.
 E2E_ARTIFACTS="${E2E_ARTIFACTS:-}"
-# A relative folder is one of the directory that the script started in.
-[[ -z "${E2E_ARTIFACTS:-}" || "${E2E_ARTIFACTS}" == /* ]] || E2E_ARTIFACTS="${PWD}/${E2E_ARTIFACTS}"
+# A relative folder is one of the directory that the script started in; C:/… is none, in Git Bash.
+[[ -z "${E2E_ARTIFACTS:-}" || "${E2E_ARTIFACTS}" == /* || "${E2E_ARTIFACTS}" == [A-Za-z]:/* ]] || E2E_ARTIFACTS="${PWD}/${E2E_ARTIFACTS}"
 # E2E_BROWSER_SNAPSHOTS=1 also keeps a snapshot of the page at each action in the trace of a
 # window, with E2E_ARTIFACTS. It takes about a fifth of the time of the checks in the browser,
 # so the first attempt of a job of the CI leaves it out; a failure that stays gets it from the

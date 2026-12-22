@@ -177,6 +177,11 @@ final class ImportExecutor {
 	 * the document of the first.
 	 */
 	private function upload(Upload $action): void {
+		if ($this->tags->unavailableFor($action->folder)) {
+			// The report names the failure with the first file that met it, and the others wait for the next run.
+			++$this->report->skipped;
+			return;
+		}
 		$this->batch->take(SyncBatch::WRITE);
 		$path = $action->path;
 		try {
@@ -281,8 +286,8 @@ final class ImportExecutor {
 
 	/**
 	 * The file waits for its next attempt, as after a failed upload; a dry-run reports why. Without
-	 * the list of the tags, or without Paperless, every other file would fail the same way, so the
-	 * run uploads no more.
+	 * Paperless, every other file would fail the same way, so the run uploads no more; without the
+	 * list of the tags alone, only the files that need no tag still go (upload()).
 	 */
 	private function uploadWaits(Upload $action, \Throwable $exception): void {
 		if ($this->dryRun) {
@@ -290,7 +295,7 @@ final class ImportExecutor {
 		} else {
 			$this->retryUploadLater($action, $exception);
 		}
-		if ($this->tags->unavailable() || $exception instanceof PaperlessRequestException) {
+		if ($exception instanceof PaperlessRequestException) {
 			$this->batch->stop();
 		}
 	}

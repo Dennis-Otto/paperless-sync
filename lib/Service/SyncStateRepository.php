@@ -46,10 +46,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	public function saveExport(string $ownerUid, int $documentId, array $values, ?bool $exists = null): void {
 		$exists ??= $this->findExport($ownerUid, $documentId) !== null;
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip([
-			'path', 'fingerprint', 'source_revision', 'state', 'missing_runs', 'last_seen', 'trash_date', 'last_error',
-			'remote_checksum', 'remote_revision',
-		]));
+		$values = array_intersect_key($values, array_flip(self::EXPORT_COLUMNS));
 		$values['updated_at'] = $now;
 
 		if (!$exists) {
@@ -106,9 +103,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	public function saveImport(string $ownerUid, string $path, array $values): void {
 		$existing = $this->findImport($ownerUid, $path);
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip([
-			'etag', 'file_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error',
-		]));
+		$values = array_intersect_key($values, array_flip(self::IMPORT_COLUMNS));
 		$values['updated_at'] = $now;
 		if ($existing === null) {
 			$values = array_merge([
@@ -170,9 +165,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 	public function saveSend(string $userId, int $fileId, array $values): void {
 		$existing = $this->findSend($userId, $fileId);
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip([
-			'path', 'folder', 'tags', 'rule_id', 'task_id', 'status', 'submitted_at', 'attempts', 'retry_at', 'last_error',
-		]));
+		$values = array_intersect_key($values, array_flip(self::SEND_COLUMNS));
 		$values['updated_at'] = $now;
 		if ($existing === null) {
 			$row = array_merge([
@@ -231,7 +224,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 
 	public function saveUpload(string $userId, string $sha256, string $taskId, array $values): void {
 		$now = $this->timeFactory->getTime();
-		$values = array_intersect_key($values, array_flip(['source', 'path', 'md5', 'known_id', 'task_id', 'last_attempt_at', 'held_at', 'split_name', 'part_name', 'created_at']));
+		$values = array_intersect_key($values, array_flip(self::UPLOAD_COLUMNS));
 		$values['updated_at'] = $now;
 		$id = $this->uploadId($userId, $sha256, $taskId);
 		if ($id === null) {

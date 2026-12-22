@@ -19,6 +19,7 @@ use OCA\PaperlessSync\Service\StatusService;
 use OCA\PaperlessSync\Service\SystemTagService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Config\IUserConfig;
+use OCP\Exceptions\AppConfigTypeConflictException;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IGroupManager;
@@ -168,7 +169,9 @@ trait InMemoryConfiguration {
 
 	/**
 	 * Nextcloud's app configuration: a lazy key comes back only to a lazy read, as Nextcloud loads
-	 * lazy keys only when asked for one, and a lazy read gets every key.
+	 * lazy keys only when asked for one, and a lazy read gets every key. A number or a switch keeps
+	 * its type: Nextcloud throws when it is read or written as another one. A text can be any type,
+	 * as one that `occ config:app:set` stored, and a switch reads it as on for 1, true, yes and on.
 	 *
 	 * @return IAppConfig&MockObject
 	 */
@@ -181,9 +184,13 @@ trait InMemoryConfiguration {
 
 			$settings = $this->keepsLoadedSettings ? ($this->loadedSettings ??= $this->settings) : $this->settings;
 
-			return isset($this->lazyKeys[$key]) && !$lazy ? $default : ($settings[$key] ?? $default);
+			$value = isset($this->lazyKeys[$key]) && !$lazy ? $default : ($settings[$key] ?? $default);
+			self::requireType($key, $value, $default);
+
+			return $value;
 		};
 		$write = function (string $key, bool|int|string $value, bool $lazy): bool {
+			self::requireType($key, $this->settings[$key] ?? '', $value);
 			$this->settings[$key] = $value;
 			if ($this->loadedSettings !== null) {
 				$this->loadedSettings[$key] = $value;
@@ -197,7 +204,7 @@ trait InMemoryConfiguration {
 			return true;
 		};
 		$mock->method('getValueString')->willReturnCallback(fn (string $app, string $key, string $default = '', bool $lazy = false): string => (string)$read($key, $default, $lazy));
-		$mock->method('getValueBool')->willReturnCallback(fn (string $app, string $key, bool $default = false, bool $lazy = false): bool => (bool)$read($key, $default, $lazy));
+		$mock->method('getValueBool')->willReturnCallback(fn (string $app, string $key, bool $default = false, bool $lazy = false): bool => in_array(strtolower(self::databaseText($read($key, $default, $lazy))), ['1', 'true', 'yes', 'on'], true));
 		$mock->method('getValueInt')->willReturnCallback(fn (string $app, string $key, int $default = 0, bool $lazy = false): int => (int)$read($key, $default, $lazy));
 		$mock->method('setValueString')->willReturnCallback(fn (string $app, string $key, string $value, bool $lazy = false): bool => $write($key, $value, $lazy));
 		$mock->method('setValueBool')->willReturnCallback(fn (string $app, string $key, bool $value, bool $lazy = false): bool => $write($key, $value, $lazy));
@@ -225,6 +232,18 @@ trait InMemoryConfiguration {
 		});
 
 		return $mock;
+	}
+
+	/** A value of the settings as the database has it, a text. */
+	private static function databaseText(bool|int|string $value): string {
+		return is_bool($value) ? ($value ? '1' : '0') : (string)$value;
+	}
+
+	/** Whether Nextcloud gives the stored value as the type of the asked one, or else its exception. */
+	private static function requireType(string $key, bool|int|string $stored, bool|int|string $asked): void {
+		if (!is_string($stored) && get_debug_type($stored) !== get_debug_type($asked)) {
+			throw new AppConfigTypeConflictException("The setting {$key} is stored as " . get_debug_type($stored) . ', not as ' . get_debug_type($asked) . '.');
+		}
 	}
 
 	/**
