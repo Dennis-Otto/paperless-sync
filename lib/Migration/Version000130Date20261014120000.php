@@ -21,7 +21,8 @@ use OCP\Migration\IOutput;
  *
  * A migration runs once for each installation, unlike a repair step, which runs with every
  * update: a later update must not give German names to an installation that started with
- * English ones. A new installation runs it too, with nothing set up yet, and keeps nothing.
+ * English ones. Nextcloud takes only the tables of a migration for a new installation, not this
+ * part of it, and an installation that nobody has set up yet keeps nothing.
  */
 final class Version000130Date20261014120000 extends KeepNamesStep {
 	/** The names that every earlier version proposed. */

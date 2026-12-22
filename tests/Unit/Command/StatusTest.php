@@ -129,7 +129,7 @@ final class StatusTest extends TestCase {
 		self::assertSame(Status::OK, $this->execute(['--output' => 'json']));
 
 		$status = json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
-		self::assertSame($this->statusService->overview($this->configService->get()) + ['tagShares' => [], 'tokenUnreadable' => false], $status, 'With the shares that show a user with tags more than their tags, none here.');
+		self::assertSame($this->statusService->overview($this->configService->get()) + ['tagShares' => [], 'tagSharesError' => '', 'tokenUnreadable' => false], $status, 'With the shares that show a user with tags more than their tags, none here.');
 	}
 
 	/**
@@ -149,6 +149,24 @@ final class StatusTest extends TestCase {
 
 		self::assertSame(Status::OK, $this->execute(['--output' => 'json']));
 		self::assertTrue(json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR)['tokenUnreadable']);
+	}
+
+	/** Nextcloud fails to list the shares, as while the app of one kind of them is broken: the command still says how the last run ended. */
+	public function testSharesThatNextcloudDoesNotListLeaveTheStatus(): void {
+		$this->usersOfNextcloud[] = 'katja';
+		$this->configService->save(['user_tags' => 'katja = Household']);
+		$this->statusService->failed(new RuntimeException('Paperless is not reachable.'));
+		$shares = $this->createStub(IManager::class);
+		$shares->method('getSharesBy')->willThrowException(new RuntimeException('The shares are gone.'));
+		$this->command = new CommandTester(new Status($this->statusService, $this->configService, $this->clock, new TagShares($shares, $this->createStub(IGroupManager::class), $this->createStub(ITeamManager::class))));
+
+		self::assertSame(Status::FAILED, $this->execute(['--exit-code' => true]));
+		self::assertStringStartsWith("State:               Failed\n", $this->command->getDisplay());
+		self::assertStringContainsString("Nextcloud did not list the shares of paperless, so a share that shows a user with tags more than their tags is not named here: The shares are gone.\n", $this->command->getDisplay());
+
+		self::assertSame(Status::FAILED, $this->execute(['--exit-code' => true, '--output' => 'json']));
+		$status = json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame(['failed', [], 'The shares are gone.'], [$status['state'], $status['tagShares'], $status['tagSharesError']]);
 	}
 
 	/** @return iterable<string, array{string, int}> */
