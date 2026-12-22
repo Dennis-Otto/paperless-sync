@@ -20,9 +20,11 @@
 	// The tags of Paperless at most that the field suggests for the name being typed.
 	const MAX_SUGGESTIONS = 50
 
+	// The texts go into textContent and an attribute, never into HTML, so their parameters stay as
+	// they are, neither escaped for HTML nor cleaned as HTML.
 	function translate(text, parameters) {
 		if (window.t) {
-			return window.t('paperless_sync', text, parameters, undefined, { escape: false })
+			return window.t('paperless_sync', text, parameters, undefined, { escape: false, sanitize: false })
 		}
 		return text.replace(/{(\w+)}/g, function(placeholder, name) {
 			return parameters && name in parameters ? String(parameters[name]) : placeholder

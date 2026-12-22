@@ -320,6 +320,15 @@ try {
 	await toast.waitFor()
 	console.log('Files: a member of the group sends a file of their own, and a message says so.')
 
+	// The message of the app names files, whose names may have the characters of HTML, as which
+	// Nextcloud reads the text of a message.
+	const named = 'Costs <draft> & more.pdf is in the folder of Paperless Sync.'
+	await admin.page.route('**/apps/paperless_sync/api/v1/send', (route) => route.fulfill({ status: 400, json: { message: named } }))
+	await admin.page.evaluate(() => window._nc_files_scope.v4_0.fileActions.get('paperless_sync-send').exec({ nodes: [{ fileid: 1 }] }))
+	await admin.page.getByText(named, { exact: false }).first().waitFor({ timeout: 10_000 })
+	await admin.page.unroute('**/apps/paperless_sync/api/v1/send')
+	console.log('Files: a message names a file as it is, also with the characters of HTML in its name.')
+
 	const copy = await actionsOf(admin.page, 'Invoice [P123].pdf')
 	expect(copy.includes(OPEN), `A copy of a document of Paperless must have "${OPEN}": ${copy.join(', ')}`)
 	expect(!copy.includes(SEND), `Paperless has a copy of its document already, so it has no "${SEND}": ${copy.join(', ')}`)

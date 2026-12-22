@@ -7,9 +7,11 @@
 	'use strict'
 
 	function translate(text, parameters) {
-		// The text goes into textContent, so Nextcloud need not escape the parameters for HTML.
+		// Every text of this page goes into textContent, an attribute or a question of the browser,
+		// never into HTML. So the parameters stay as they are: escaped for HTML or cleaned as HTML,
+		// which Nextcloud does unless it is told not to, a name such as "Costs <2026>" would change.
 		if (window.t) {
-			return window.t('paperless_sync', text, parameters, undefined, { escape: false })
+			return window.t('paperless_sync', text, parameters, undefined, { escape: false, sanitize: false })
 		}
 		return text.replace(/{(\w+)}/g, function(placeholder, name) {
 			return parameters && name in parameters ? String(parameters[name]) : placeholder
@@ -18,7 +20,7 @@
 
 	function translatePlural(singular, plural, count, parameters) {
 		if (window.n) {
-			return window.n('paperless_sync', singular, plural, count, parameters, { escape: false })
+			return window.n('paperless_sync', singular, plural, count, parameters, { escape: false, sanitize: false })
 		}
 		return translate(count === 1 ? singular : plural, parameters).replace('%n', String(count))
 	}

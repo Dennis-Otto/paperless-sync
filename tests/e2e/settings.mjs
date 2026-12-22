@@ -1164,6 +1164,9 @@ try {
 		[{ type: 'documents-waiting', values: { user: DELEGATE, documents: 'P77', count: 1 } }, 'DOCUMENTS WAITING: no archive gets the documents of the account of the app that may come from uploads of ' + DELEGATE + ' until someone in Paperless gives them their owner: P77.'],
 		[{ type: 'import-error', path: 'Documents/Paperless/Inbox/Broken.pdf', target: 'Documents/Paperless/Inbox/Error/Broken.pdf' }, 'IMPORT ERROR: Documents/Paperless/Inbox/Broken.pdf'],
 		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Twice.pdf' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Twice.pdf'],
+		// Names and reasons with the characters of HTML, which Nextcloud would clean out of a text.
+		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Costs <2026> & more.pdf', detail: 'Costs <2026> & more [P412].pdf is a duplicate.' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Costs <2026> & more.pdf: Costs <2026> & more [P412].pdf is a duplicate.'],
+		[{ type: 'tags-unknown', values: { names: '"R&D <new>"', count: 1 } }, 'TAGS UNKNOWN: "R&D <new>"'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
 		[{ type: 'tags', document: 9, path: 'Documents/Paperless/Archive/P9.pdf', values: { added: 'Taxes', removed: 'Rent' } }, 'TAGS P9: +Taxes -Rent'],
 	]
@@ -1191,6 +1194,8 @@ try {
 		`No archive gets the document P77 of the account of the app, which may come from an upload of ${DELEGATE}, until someone in Paperless gives it its owner.`,
 		'Paperless could not import it, so it moves to the error folder: ',
 		'Paperless refused it, so it stays in the inbox until it changes: ',
+		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
+		'Paperless shows the account no tag named "R&D <new>", so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
 		'Tags: Invoices, Taxes',
 		'Tags in Nextcloud added: Taxes · Tags in Nextcloud removed: Rent',
 	]
