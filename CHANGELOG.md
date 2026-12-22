@@ -6,19 +6,39 @@ All notable changes to this project are documented in this file.
 
 ## [1.11.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.16...v1.11.0) (2026-12-22)
 
-
 ### Features
 
-* **inbox:** imported documents can go without an owner in Paperless ([#716](https://github.com/Dennis-Otto/paperless-sync/issues/716)) ([13e8f67](https://github.com/Dennis-Otto/paperless-sync/commit/13e8f67085af107d0b80cee361187c88f332c9d9))
-
+- **Imported documents without an owner:** with the new setting *Owner of imported documents*, in *4 · Nextcloud inbox*, set to *No owner*, the documents that the app sends to Paperless no longer belong to the account of the app, so that everyone in Paperless who may view documents sees them. It covers the inbox, *Send to Paperless* and the rules of Flow, and never touches a document that Paperless had already or that someone else owns. The account of the app needs the permission **Change** for Documents, which *Test connection* checks. Until you choose it, everything stays as it was. The guide also shows how a workflow of Paperless does it for some documents only.
 
 ### Bug fixes
 
-* a tag that is renamed in Paperless goes on doing what it did ([#714](https://github.com/Dennis-Otto/paperless-sync/issues/714)) ([a812506](https://github.com/Dennis-Otto/paperless-sync/commit/a812506231ddf2a073a280da1ac9de2bdf64f502))
-* an inbox or an upload that fails no longer stops or misleads the runs ([#707](https://github.com/Dennis-Otto/paperless-sync/issues/707)) ([cdcbbe9](https://github.com/Dennis-Otto/paperless-sync/commit/cdcbbe9b4aa17e83aa1b134b6433bc22304fd92f))
-* **inbox:** send the files that need no tag while Paperless lists no tags ([#712](https://github.com/Dennis-Otto/paperless-sync/issues/712)) ([dfb2a1b](https://github.com/Dennis-Otto/paperless-sync/commit/dfb2a1b1b87458689682d69e1e0b07ce510bd97b))
-* **setup:** the overview shows an error as it is written ([#708](https://github.com/Dennis-Otto/paperless-sync/issues/708)) ([1527813](https://github.com/Dennis-Otto/paperless-sync/commit/1527813315a3cb8e002da5f92f53aaafd4b8225f))
-* **storage:** keep copies whose path changes its case, and send only whole files to Paperless ([#709](https://github.com/Dennis-Otto/paperless-sync/issues/709)) ([466ca33](https://github.com/Dennis-Otto/paperless-sync/commit/466ca3357b5eda9db2bb7d8b1136c553f5287044))
+- On a storage that ignores upper and lower case, such as an SMB share or many a NAS, a correspondent, a document type or a title that changes in its case alone, such as ACME to Acme, renames the copies and their folder. Until now, each such copy went to the trash bin with its shares, or was a conflict for good, and pruning could remove a folder with copies in it.
+- A path of the archive that changes in the Unicode form of its letters alone, such as é in the way of macOS, keeps its copy, on every storage. Until now, the copy went to the trash bin, and a new copy with such a name failed with `Could not move`.
+- A folder that looks empty in Nextcloud but still holds files that Nextcloud doesn't know, such as ones saved over SMB, is no longer removed as an empty folder.
+- Paperless gets a file of the inbox or of *Send to Paperless* only whole: one that a scanner still writes, or whose storage breaks off in the middle, waits for the next attempt. Until now, the part went up, and the file left the inbox as imported.
+- In per-user ownership, a file whose upload Paperless answered with a missing permission, too many requests or a redirect goes up again after 15 minutes. Until now, it waited for a day, and the documents of the account of the app waited with it for everyone.
+- A file sent again after a lost answer, whose document Paperless has but doesn't give its owner, ends as imported, with the reason. Until now, the sender heard of a failed import, and a file of the inbox stayed there for good.
+- The next run into the same folder removes the hidden temporary file of a run that a restart of the server stopped in the middle of a write.
+- With *Skip and report conflict*, a file that someone saves at the path of a new copy, while the run writes that copy, stays.
+- A Paperless that hangs holds the job of the files sent from Files up once, not once for each upload that waits.
+- One broken character in *Paperless users with another Nextcloud ID*, as only `occ` can store it, no longer empties the whole table.
+- The report gives a failed upload, and a failed request for one document of the webhook, with the cause, the way out and in the language of its reader, as every other failure.
+- **Errors in the overview:** *Administration → Overview* shows the error of the last run as it is written, as the settings page does.
+- An inbox that Nextcloud can't read, such as one with the external storage of a scanner that is off in it, no longer stops the whole run: the report names it, and the archive and the inboxes of the other users go on.
+- In per-user ownership, a Paperless that no longer answers holds a run up for a minute or two, not for a minute with each upload that waits for its owner. A document that may be another user's upload with the same content waits until Paperless answers for that upload.
+- A run that takes longer than three intervals, such as the first one of a large archive, no longer makes the setup check and the health check for monitors say that the mirror has stopped while it works.
+- In per-user ownership, the webhook answers a call for a document that waits for its owner with `"result": "waiting"`, and the settings page says so. Until now, it answered `404`, as if Paperless had no such document, after every upload of an inbox, and Paperless tried again three times.
+- The list of the shares that show a user with tags more than their tags names a share with a personal Team by its ID, not by a blank.
+- While Paperless doesn't list its tags, as for an account without the permission **View** for Tags, the files of the inbox that get no tag, such as those in the inbox folder itself, still go to Paperless. Until now, a file in a subfolder that needed its tag held them back as well.
+- A tag that you rename in Paperless goes on doing what it did in *Additional excluded Paperless tags*, *Only mirror documents with these tags* and *Tags that a user may see*: the next run follows it, writes the new name into the setting, and says so in its report. Until now, a renamed excluded tag kept no document out any more, without a word, and the other two settings waited for you to correct the name. The app learns the tags with its first run after the update, so look once whether the settings mark a tag as *not in Paperless*.
+- When an excluded tag is deleted in Paperless, the documents without a copy wait, and the report, the setup check and **Test connection** say why, until you remove the tag from the setting. The copies stay up to date meanwhile. The report also names an excluded tag that Paperless never had, such as a typo.
+- In per-user ownership, while Paperless lacks a tag that a user may see, the documents of that user wait where they are, as their archive does.
+
+### Performance
+
+- A Paperless that is too slow for a thousand documents in one answer, such as on a small computer with a large archive, gets its lists asked for in smaller pages, so that a run gets past them. The lists of a large archive keep the status of their run alive.
+- The index of the metadata next to a large archive takes less memory.
+- In per-user ownership, a run compares the documents of the account of the app with the uploads of the last 30 days about a hundred times faster, which took minutes in every run with many of both.
 
 ## [1.10.16](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.15...v1.10.16) (2026-12-22)
 

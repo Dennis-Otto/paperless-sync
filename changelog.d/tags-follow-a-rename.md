@@ -1,5 +1,0 @@
-### Bug fixes
-
-- A tag that you rename in Paperless goes on doing what it did in *Additional excluded Paperless tags*, *Only mirror documents with these tags* and *Tags that a user may see*: the next run follows it, writes the new name into the setting, and says so in its report. Until now, a renamed excluded tag kept no document out any more, without a word, and the other two settings waited for you to correct the name. The app learns the tags with its first run after the update, so look once whether the settings mark a tag as *not in Paperless*.
-- When an excluded tag is deleted in Paperless, the documents without a copy wait, and the report, the setup check and **Test connection** say why, until you remove the tag from the setting. The copies stay up to date meanwhile. The report also names an excluded tag that Paperless never had, such as a typo.
-- In per-user ownership, while Paperless lacks a tag that a user may see, the documents of that user wait where they are, as their archive does.
