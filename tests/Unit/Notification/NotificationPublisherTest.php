@@ -217,8 +217,8 @@ final class NotificationPublisherTest extends TestCase {
 	}
 
 	/**
-	 * In per-user ownership, each user hears of the failed imports of their own inbox; a notification
-	 * that Nextcloud refuses is logged, and a dry-run notifies nobody.
+	 * In per-user ownership, each user hears of the failed imports of their own inbox, and a dry-run
+	 * notifies nobody.
 	 */
 	public function testAUserOfPerUserOwnershipHearsOfTheImportsOfTheirInbox(): void {
 		$report = new SyncReport(false, $this->clock->time, $this->clock->time + 60);
@@ -228,10 +228,25 @@ final class NotificationPublisherTest extends TestCase {
 		$this->publisher->publishImports($this->config->withTargetUser('alice'), new SyncReport(true));
 
 		self::assertSame(['alice'], array_map(static fn (TestNotification $notification): string => $notification->getUser(), $this->notifications));
-		$this->notificationFailure = new RuntimeException('The database is full.');
-		$this->logger->expects(self::once())->method('warning')->with(self::stringContains('could not send its notifications'));
+	}
 
-		$this->publisher->publishImports($this->config->withTargetUser('alice'), $report);
+	/** The state of a failed import is gone after its run, so a notification that Nextcloud refuses is logged and leaves those of the other files. */
+	public function testARefusedNotificationOfAnImportLeavesTheOthers(): void {
+		$report = new SyncReport(false, $this->clock->time, $this->clock->time + 60);
+		$report->importResult(SyncReport::IMPORT_FAILED, 'Documents/Paperless/Errors/broken.pdf', null, 'Unsupported');
+		$report->importResult(SyncReport::IMPORT_REJECTED, 'Documents/Paperless/Inbox/notes.bin', null, 'Unsupported');
+		$this->notificationFailure = new RuntimeException('The database is full.');
+		$warnings = [];
+		$this->logger->method('warning')->willReturnCallback(function (string $message, array $context) use (&$warnings): void {
+			$warnings[] = [$message, $context['user'], $context['path'], $context['error']];
+			// Nextcloud takes the notifications after the first.
+			$this->notificationFailure = null;
+		});
+
+		$this->publisher->publishImports($this->config, $report);
+
+		self::assertSame([['Paperless Sync could not tell {user} of the failed import of {path}: {error}', 'paperless', 'Documents/Paperless/Errors/broken.pdf', 'The database is full.']], $warnings);
+		self::assertSame(['paperless'], $this->notifiedUsers(NotificationPublisher::SUBJECT_IMPORT_REJECTED));
 	}
 
 	/** Whoever sent a file from Files hears how its import ended, with the document of Paperless when there is one. */

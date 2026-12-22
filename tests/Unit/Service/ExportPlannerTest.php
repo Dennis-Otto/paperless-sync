@@ -327,9 +327,19 @@ final class ExportPlannerTest extends TestCase {
 				['delete P1: ' . self::path('A', 1)],
 				1,
 			],
-			'a document marked missing whose copy moved already counts on' => [
+			'the count of a document marked missing ends at the required scans, so that its state costs no write in every run' => [
 				['exported' => [[1, 'A', 'm1', ['state' => 'missing', 'missing_runs' => 3]]]],
+				['save P1: state=missing, missing_runs=3'],
+				0,
+			],
+			'a document marked missing waits for nothing when the settings require more scans and allow no deletion' => [
+				['exported' => [[1, 'A', 'm1', ['state' => 'missing', 'missing_runs' => 3]]], 'settings' => ['missingGraceRuns' => 10]],
 				['save P1: state=missing, missing_runs=4'],
+				0,
+			],
+			'a document marked missing waits for the scans that the settings require before its deletion' => [
+				['exported' => [[1, 'A', 'm1', ['state' => 'missing', 'missing_runs' => 3]]], 'settings' => ['missingGraceRuns' => 10, 'permanentDelete' => true, 'allowDirectDelete' => true]],
+				['wait P1: 4/10'],
 				0,
 			],
 		];
@@ -370,14 +380,38 @@ final class ExportPlannerTest extends TestCase {
 	/**
 	 * A question that changes nothing costs no request: an incomplete scan counts no document as
 	 * missing, a document whose move waits for room in the batch counts nothing in this run, and
-	 * one that is marked missing already only counts on, as its copy has moved or stays.
+	 * one that is marked missing already stays so, as its copy has moved or stays.
 	 */
 	public function testAMissingScanThatChangesNothingCostsNoQuestionToPaperless(): void {
 		$documents = $this->arrange(['exported' => [[1, 'A', 'm1', ['missing_runs' => 2]], [2, 'B', 'm1', ['state' => 'missing', 'missing_runs' => 3]]], 'documents' => [[3, 'C']]]);
 
 		self::assertSame(['export P3: ' . self::path('C', 3)], $this->plan($documents, [], false));
-		self::assertSame(['export P3: ' . self::path('C', 3), 'skipped', 'save P2: state=missing, missing_runs=4'], $this->plan($documents, [], true, ['batchSize' => 1]));
+		self::assertSame(['export P3: ' . self::path('C', 3), 'skipped', 'save P2: state=missing, missing_runs=3'], $this->plan($documents, [], true, ['batchSize' => 1]));
 		self::assertSame([], $this->paperless->documentReads);
+	}
+
+	/**
+	 * A document without a copy that the trash of Paperless keeps for weeks, and one that Paperless
+	 * deleted long ago, change nothing once they are marked, so a run writes neither state again.
+	 */
+	public function testMarkedDocumentsCostNoWriteInTheNextRuns(): void {
+		$this->arrange(['exported' => [[1, 'A', 'm1', ['last_seen' => 5]], [2, 'B', 'm1', ['state' => 'missing', 'missing_runs' => 3]]], 'gone' => [self::path('A', 1)]]);
+		$trash = [self::document(1, 'A') + ['deleted_at' => '2026-08-27T08:00:00+02:00']];
+		$states = new ExportStates($this->state, TestStorage::USER);
+		$run = function () use ($trash, $states): int {
+			$this->clock->advance(300);
+			$before = $this->state->exportWrites();
+			foreach ($this->planner(TestConfig::of([]), new SyncBatch(10), $states)->plan([], $trash, true) as $action) {
+				self::assertInstanceOf(SaveState::class, $action);
+				$states->save($action->document, $action->values);
+			}
+
+			return $this->state->exportWrites() - $before;
+		};
+
+		self::assertSame(1, $run(), 'The run marks the document of the trash.');
+		self::assertSame(['trash', TestClock::START + 300], [$this->state->exports[1]['state'], $this->state->exports[1]['last_seen']]);
+		self::assertSame([0, 0], [$run(), $run()]);
 	}
 
 	/** A copy that is marked missing already is deleted only after Paperless has confirmed its document gone. */
@@ -670,12 +704,12 @@ final class ExportPlannerTest extends TestCase {
 		return $lines;
 	}
 
-	private function planner(SyncConfig $config, SyncBatch $batch): ExportPlanner {
+	private function planner(SyncConfig $config, SyncBatch $batch, ?ExportStates $states = null): ExportPlanner {
 		$this->paperless->tagInfo = self::TAGS;
 
 		return new ExportPlanner(
 			$config,
-			new ExportStates($this->state, TestStorage::USER),
+			$states ?? new ExportStates($this->state, TestStorage::USER),
 			$batch,
 			new TargetFiles($this->storage, TestStorage::USER),
 			$this->paperless,
