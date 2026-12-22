@@ -47,7 +47,14 @@ Paperless-ngx hält deine Dokumente, und Nextcloud ist der Ort, an dem du mit de
 
 ### Paperless Sync
 
-Wähle es, wenn du die fertigen Dokumente von Paperless als aufgeräumtes Archiv in Nextcloud haben möchtest, nach Korrespondent, Typ und Jahr oder einem beliebigen Pfad aus ihren Metadaten, das sich selbst aktuell hält, und wenn auch Dateien aus Nextcloud an Paperless gehen sollen. Es läuft in Nextcloud: kein Container, kein Zugriff auf den Medienordner von Paperless, kein Nextcloud-Passwort, und Paperless darf auf einem anderen Server laufen. Jede Kopie bleibt dieselbe Datei in Nextcloud, mit ihren Freigaben, Kommentaren und Versionen, wenn ihr Dokument einen neuen Titel oder einen neuen Inhalt bekommt. Eine Löschung in Paperless nimmt eine Kopie nie sofort mit: Die Kopie wandert in einen eigenen Ordner und wird erst gelöscht, wenn du es erlaubst und vollständige Scans von Paperless es bestätigen. Ein Testlauf zeigt jede Änderung, bevor sie geschieht. Mit dem [Webhook](guide.de.md#changes-within-seconds) eines Arbeitsablaufs von Paperless kommt ein neues oder geändertes Dokument innerhalb von Sekunden an. Die [Anleitung](guide.de.md) hat die Einzelheiten.
+Wähle es, wenn du die fertigen Dokumente von Paperless als aufgeräumtes Archiv in Nextcloud haben möchtest, nach Korrespondent, Typ und Jahr oder einem beliebigen Pfad aus ihren Metadaten, das sich selbst aktuell hält, und wenn auch Dateien aus Nextcloud an Paperless gehen sollen.
+
+- **Es läuft in Nextcloud:** kein Container, kein Zugriff auf den Medienordner von Paperless, kein Nextcloud-Passwort, und Paperless darf auf einem anderen Server laufen.
+- **Jede Kopie bleibt dieselbe Datei,** mit ihren Freigaben, Kommentaren und Versionen, wenn ihr Dokument einen neuen Titel oder einen neuen Inhalt bekommt.
+- **Eine Löschung in Paperless nimmt eine Kopie nie sofort mit:** Die Kopie wandert in einen eigenen Ordner und wird erst gelöscht, wenn du es erlaubst und vollständige Scans von Paperless es bestätigen.
+- **Ein Testlauf zeigt jede Änderung, bevor sie geschieht.** Mit dem [Webhook](guide.de.md#changes-within-seconds) eines Arbeitsablaufs von Paperless kommt ein neues oder geändertes Dokument innerhalb von Sekunden an.
+
+Die [Anleitung](guide.de.md) hat die Einzelheiten.
 
 Es ist nicht die richtige Wahl, wenn:
 
@@ -76,7 +83,12 @@ Wähle es, wenn du das Skript selbst schreiben und pflegen möchtest.
 
 ### Ein Mount des Medienordners mit externem Speicher
 
-Die App External storage support von Nextcloud bindet den Medienordner von Paperless, `documents/archive` oder `documents/originals`, als Ordner für Benutzer und Gruppen ein: einen lokalen Ordner, wenn beide auf einem Server laufen, oder eine Freigabe über SMB oder SFTP. Es gibt keine Kopie, weil Nextcloud die Dateien von Paperless selbst zeigt. Das ist auch der Haken. Paperless warnt, dass eine von Hand verschobene oder umbenannte Datei in seinem Medienordner als fehlend gemeldet wird, also binde ihn schreibgeschützt ein. Und Nextcloud erfährt von dem, was Paperless ändert, erst, wenn es den Ordner scannt: wenn jemand ihn öffnet, oder mit `occ files_external:scan` aus einem Cron-Job. Bis dahin verpassen die Desktop-Clients eine Änderung tief im Baum, und eine Datei, die Paperless umbenennt, für einen neuen Titel, kommt als neue Datei zurück, ohne die Freigaben, Tags und Kommentare der alten. Die Ordner sind die von `PAPERLESS_FILENAME_FORMAT`; ohne es sind die Dateien nach ihrer Nummer benannt, etwa `0000123.pdf`.
+Die App External storage support von Nextcloud bindet den Medienordner von Paperless, `documents/archive` oder `documents/originals`, als Ordner für Benutzer und Gruppen ein: einen lokalen Ordner, wenn beide auf einem Server laufen, oder eine Freigabe über SMB oder SFTP. Es gibt keine Kopie, weil Nextcloud die Dateien von Paperless selbst zeigt. Das ist auch der Haken:
+
+- **Binde ihn schreibgeschützt ein.** Paperless warnt, dass eine von Hand verschobene oder umbenannte Datei in seinem Medienordner als fehlend gemeldet wird.
+- **Nextcloud erfährt von einer Änderung erst, wenn es den Ordner scannt:** wenn jemand ihn öffnet, oder mit `occ files_external:scan` aus einem Cron-Job. Bis dahin verpassen die Desktop-Clients eine Änderung tief im Baum.
+- **Eine umbenannte Datei ist für Nextcloud eine neue,** ohne die Freigaben, Tags und Kommentare der alten, etwa nach einem neuen Titel in Paperless.
+- **Die Ordner sind die von `PAPERLESS_FILENAME_FORMAT`;** ohne es sind die Dateien nach ihrer Nummer benannt, etwa `0000123.pdf`.
 
 Wähle ihn, wenn beide auf einem Server laufen, eine schreibgeschützte Sicht genügt und eine zweite Kopie zu viel Speicherplatz belegen würde.
 

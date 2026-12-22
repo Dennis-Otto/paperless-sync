@@ -13,7 +13,7 @@ social:
 **Your finished Paperless-ngx documents, as a tidy archive in Nextcloud.**
 { .ps-hero-tagline }
 
-A native Nextcloud app that mirrors finalized Paperless-ngx documents into a structured Nextcloud archive and can submit files from a Nextcloud inbox to Paperless. Paperless remains the source of truth.
+Paperless Sync is a Nextcloud app. It copies your finished documents from Paperless-ngx into folders in Nextcloud Files, by correspondent, type and year, and keeps the copies current. A new file that you put into an inbox folder in Nextcloud becomes a new document in Paperless. Paperless stays the source: no change of a copy goes back.
 
 <!-- On the website, the hook in .github/mkdocs_project.py writes the versions of appinfo/info.xml into the fields. -->
 <ul class="ps-requirements" aria-label="Requirements">
@@ -63,6 +63,10 @@ A native Nextcloud app that mirrors finalized Paperless-ngx documents into a str
     [:octicons-arrow-right-24: Paperless in your local network](guide.md#paperless-in-your-local-network)
 
 </div>
+
+## What it never does
+
+--8<-- "README.md:never"
 
 ## What it does
 
@@ -298,7 +302,7 @@ A native Nextcloud app that mirrors finalized Paperless-ngx documents into a str
 
 </div>
 
-The settings speak English and German. They, the actions in Files and the form of the rule in Flow are checked for accessibility against WCAG 2.1 AA in every change of the app. Every release is signed, the same package in the Nextcloud App Store and on GitHub, with an SBOM and signed build provenance.
+The app speaks English, German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese. Its settings, its actions in Files and its form in Flow are checked for accessibility against WCAG 2.1 AA in every change of the app. Every release is signed, the same package in the Nextcloud App Store and on GitHub, with an SBOM and signed build provenance.
 
 --8<-- "README.md:how-it-works"
 

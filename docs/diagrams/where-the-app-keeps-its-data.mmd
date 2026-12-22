@@ -5,16 +5,16 @@ config:
 ---
 flowchart TB
     accTitle: Where the app keeps its data
-    accDescr: The settings page and the synchronization read and save the configuration, which keeps the settings in the app configuration of Nextcloud and the API token in its credentials manager. The synchronization keeps the state of every exported document and every file of the inbox in two tables of the database, and the status of the latest run in the app configuration.
+    accDescr: The settings page and the synchronization read and save the configuration, which keeps the settings in the app configuration of Nextcloud and the API token in its credentials manager. The synchronization keeps what it wrote, uploaded and still waits for in six tables of the database, and the status of the latest run in the app configuration.
 
     settings["Settings page<br>and controllers"]
-    sync["Synchronization"]
+    sync["Runs of<br>the app"]
     config["Configuration"]
     state["State"]
     status["Status"]
     appconfig[("App<br>configuration")]
     credentials[("Credentials<br>manager:<br>API token")]
-    database[("Database:<br>two tables")]
+    database[("Database:<br>six tables")]
 
     settings --> config
     sync --> config & state & status

@@ -8,15 +8,28 @@ Die Fragen, die aufkommen, wenn Paperless Sync auf ein echtes Archiv trifft, mit
 
 ### Ändert Paperless Sync jemals etwas in Paperless?
 
-An keinem Dokument, das schon da ist. Die App liest die Dokumente, ihre Dateien und Prüfsummen, den Papierkorb, die Tags, Korrespondenten, Dokumenttypen und Speicherpfade, und sie bearbeitet, taggt, verschiebt oder löscht nie ein Dokument von Paperless. Sie schreibt nur beim Hochladen der Dateien des Eingangsordners, jede als neues Dokument mit den Tags, die du für sie gewählt hast, und, mit *Fehlende Tags anlegen*, einen neuen Tag für einen Namen, den Paperless nicht hat; sie liest die Aufgabe von Paperless, die jedem Hochladen folgt. Ist der Eingang aus, braucht das Konto der App keine Berechtigung über das Anzeigen hinaus.
+An keinem Dokument, das schon da ist. Die App liest die Dokumente, ihre Dateien und Prüfsummen, den Papierkorb und die Tags, Korrespondenten, Dokumenttypen und Speicherpfade. Sie bearbeitet, taggt, verschiebt oder löscht nie ein Dokument von dir.
+
+Sie schreibt nur dies:
+
+- **Neue Dokumente:** die Dateien des Eingangsordners und die, die jemand aus Dateien oder durch eine Regel von Flow sendet, mit den Tags, die du für sie gewählt hast.
+- **Neue Tags,** mit *Fehlende Tags anlegen*, für einen Namen, den Paperless nicht hat.
+- **Den Eigentümer der Dokumente, die sie selbst hochgeladen hat,** beim [Eigentum je Benutzer](guide.de.md#eigentum-je-benutzer), damit jedes zu der Person zurückkommt, die es geschickt hat.
+- **Ihr eigenes Konto,** wenn du es [von den Einstellungen anlegen](guide.de.md#the-account-of-the-app) lässt.
+
+Ist der Eingang aus und *Gruppe, die Dateien senden darf* leer, braucht das Konto der App keine Berechtigung über das Anzeigen hinaus.
 
 ### Erreichen meine Änderungen in Nextcloud Paperless?
 
-Nein. Paperless ist die Quelle des Archivs, und die App schickt nichts daraus zurück: keine Bearbeitung, keine Umbenennung, keine Löschung. Eine Synchronisation in beide Richtungen ist [nicht geplant](roadmap.md#not-planned). Der einzige Weg nach Paperless ist der Eingangsordner, dessen Dateien zu neuen Dokumenten werden.
+Nein. Paperless ist die Quelle des Archivs, und die App schickt nichts daraus zurück: keine Bearbeitung, keine Umbenennung, keine Löschung. Eine Synchronisation in beide Richtungen ist [nicht geplant](roadmap.md#not-planned). Die Wege nach Paperless sind der Eingangsordner, *An Paperless senden* in Dateien und Regeln von Flow, und jeder erzeugt ein neues Dokument.
 
 ### Was braucht das Paperless-Konto der App?
 
-Ein eigenes Konto mit einem API-Token, das die zu spiegelnden Dokumente anzeigen und herunterladen kann; gehören sie ihm auch, erreicht ihr Papierkorb den Gelöscht-Ordner sofort. Der Eingang braucht zusätzlich die Berechtigungen `documents.add_document` und `documents.view_paperlesstask`, und seine Tags `documents.view_tag`, mit `documents.add_tag`, um die fehlenden anzulegen; das Konto findet nur Tags ohne Eigentümer, seine eigenen und die, die mit ihm geteilt sind, also teile vorhandene Tags zuerst mit ihm. **Verbindung testen** in den Einstellungen prüft jede Berechtigung und nennt jede, die dem Konto fehlt; mit **Anzeigen** für UI-Einstellungen zählt es auch die Dokumente, die das Konto sieht, die ihm aber nicht gehören. Nimm keinen Superuser: Er sähe den ganzen Papierkorb, aber sein Token beherrscht ganz Paperless. Die [Anleitung](guide.de.md#paperless-verbindung) zeigt, wie du das Konto zum Eigentümer machst, ohne den Menschen, denen die Dokumente jetzt gehören, den Zugriff zu nehmen, und das [Sicherheitsdesign](security.md) erklärt, warum ein eigenes Konto.
+Ein eigenes Konto mit einem API-Token, das die zu spiegelnden Dokumente anzeigen und herunterladen kann. Die Einstellungen [legen es für dich an](guide.de.md#the-account-of-the-app), mit nur den Berechtigungen, die deine Module brauchen, und **Verbindung testen** nennt jede, die ihm fehlt.
+
+- **Gehören ihm die Dokumente auch,** erreicht ihr Papierkorb den Gelöscht-Ordner sofort. Die [Anleitung](guide.de.md#paperless-verbindung) zeigt, wie das geht, ohne den Menschen, denen sie jetzt gehören, den Zugriff zu nehmen.
+- **Der Eingang** braucht zusätzlich **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben, und *Fehlende Tags anlegen* **Hinzufügen** für Tags. Das Konto findet nur Tags ohne Eigentümer, seine eigenen und die, die mit ihm geteilt sind, also teile vorhandene Tags zuerst mit ihm.
+- **Nimm keinen Superuser:** Er sähe den ganzen Papierkorb, aber sein Token beherrscht ganz Paperless. Das [Sicherheitsdesign](security.md) erklärt, warum.
 
 ## Das Archiv in Nextcloud
 
@@ -31,7 +44,9 @@ Eine Kopie, die du umbenennst oder verschiebst, bleibt, wo du sie hingelegt hast
 
 ### Was passiert, wenn ein Dokument in Paperless eine neue Version bekommt?
 
-Paperless-ngx 3.x hält Versionen eines Dokuments, und seine Kopie folgt der neuesten. Eine neue Datei für ein Dokument, etwa ein digital erzeugtes PDF zu einem Scan, ersetzt im nächsten Lauf den Inhalt seiner Kopie, in derselben Datei, sodass die Kopie ihre Freigaben behält, und in einem geplanten Lauf bewahrt Nextcloud den vorherigen Inhalt als Version auf. Eine Version eines anderen Typs gibt der Kopie ihre Dateiendung, etwa `.txt` für einen Text, und eine Version ohne Archivversion ihr Original. Führst du Dokumente als Versionen eines anderen zusammen, was Paperless-ngx 3.1 anbietet, sind die zusammengeführten Dokumente keine eigenen Dokumente mehr: Ihre Kopien zählen als fehlend und wandern nach den erforderlichen Läufen ohne das Dokument in den Gelöscht-Ordner, wie die von Dokumenten, die ohne den Papierkorb gelöscht wurden ([Löscheinstellungen](#welche-löscheinstellungen-brauche-ich)), während die Kopie des Dokuments, das sie aufgenommen hat, ihren Inhalt erhält.
+Paperless-ngx 3.x hält Versionen eines Dokuments, und seine Kopie folgt der neuesten. Eine neue Datei für ein Dokument, etwa ein digital erzeugtes PDF zu einem Scan, ersetzt im nächsten Lauf den Inhalt seiner Kopie. Sie bleibt dieselbe Datei mit ihren Freigaben, und Nextcloud bewahrt den vorherigen Inhalt als Version auf. Eine Version eines anderen Typs gibt der Kopie ihre Dateiendung, etwa `.txt` für einen Text.
+
+Führst du Dokumente als Versionen eines anderen zusammen, was Paperless-ngx 3.1 anbietet, sind die zusammengeführten Dokumente keine eigenen Dokumente mehr. Ihre Kopien zählen als fehlend und wandern nach den erforderlichen Läufen ohne das Dokument in den Gelöscht-Ordner ([Löscheinstellungen](#welche-löscheinstellungen-brauche-ich)), während die Kopie des Dokuments, das sie aufgenommen hat, ihren Inhalt erhält.
 
 ### Wohin gehen gelöschte Dateien?
 
@@ -67,7 +82,12 @@ Das hängt davon ab, wie lange das Archiv eine Kopie behalten soll, die Paperles
 
 ### Kann ich die Pfadvorlage später ändern?
 
-Ja. Die nächsten Läufe verschieben jede Datei an den Pfad der neuen Vorlage, im Rahmen der Batchgröße, ohne sie erneut herunterzuladen, also zeigt ein großes Archiv eine Weile das alte und das neue Schema nebeneinander: 5.000 Dokumente brauchen mit einem Batch von 100 50 Läufe. Die Vorschau unter der Vorlage zeigt die neuen Pfade der neuesten Dokumente, während du tippst, und ein Testlauf vor dem Speichern probiert die neue Vorlage aus und listet eine Verschiebung für jede Datei auf. Die App entfernt die Ordner, die die Verschiebungen leer hinterlassen, wenn *Leere Ordner nach Verschiebungen und Löschungen entfernen* an ist. Ein neuer Archiv- oder Basisordner verschiebt die Dateien des Archivs ebenfalls, aber nicht die Kopien im Gelöscht-Ordner, und die alten Ordner bleiben zurück; entferne sie, sobald die Verschiebungen fertig sind. Teile den Archivordner, den die Vorlage nicht ändert, statt der Ordner, die sie bildet: Ein Ordner, den eine Verschiebung leert, verschwindet mit seinen Freigaben. Eine Freigabe des Basisordners würde auch den Eingangs- und den Fehlerordner einschließen.
+Ja. Die nächsten Läufe verschieben jede Datei an den Pfad der neuen Vorlage, ohne sie erneut herunterzuladen.
+
+- **Probiere sie zuerst aus:** Die Vorschau unter der Vorlage zeigt die neuen Pfade der neuesten Dokumente, während du tippst, und ein Testlauf vor dem Speichern listet eine Verschiebung für jede Datei auf.
+- **In einem großen Archiv dauert es eine Weile,** und es zeigt so lange das alte und das neue Schema nebeneinander: 5.000 Dokumente brauchen mit einem Batch von 100 insgesamt 50 Läufe.
+- **Ordner, die die Verschiebungen leer hinterlassen,** gehen, wenn *Leere Ordner nach Verschiebungen und Löschungen entfernen* an ist, samt ihren Freigaben. Ein Ordner, der in Nextcloud leer aussieht, aber noch Dateien enthält, die Nextcloud nicht kennt, etwa über SMB gespeicherte, bleibt. Teile also den Archivordner, den die Vorlage nicht ändert, statt der Ordner darin.
+- **Ein neuer Archiv- oder Basisordner** verschiebt die Dateien des Archivs ebenfalls, aber nicht die Kopien im Gelöscht-Ordner, und die alten Ordner bleiben zurück. Entferne sie, sobald die Verschiebungen fertig sind.
 
 ### Können mehrere Benutzer das Archiv sehen?
 
@@ -80,11 +100,15 @@ Ja, über Nextcloud: Der Zielbenutzer teilt den Ordner des Archivs mit ihnen ode
 
 ### Kann ich die Kopien nach ihren Tags finden?
 
-Ja, mit den [Tags in Nextcloud](guide.de.md#tags-in-nextcloud). Jede Kopie trägt dann die Tags ihres Dokuments als kollaborative Tags von Nextcloud, also filtert Dateien das Archiv nach ihnen, in seiner Ansicht *Schlagworte*, und die Suche von Nextcloud findet die Kopien nach ihnen; alle, die eine Kopie öffnen können, auch über eine Freigabe, sehen ihre Tags. Die Namen der Tags selbst sehen alle Benutzer von Nextcloud, auch die, die das Archiv nicht öffnen können, also schalte die Einstellung nur ein, wenn die Namen deiner Tags in Paperless für alle sichtbar sein dürfen. Sie folgen jeder Änderung in Paperless mit dem nächsten Lauf, auch der eines Dokuments, dessen Kopie bleibt, wie sie ist, und nur Administratoren können sie zuweisen, damit niemand sie versehentlich an eine Kopie hängt. Die Tags, die Leute in Nextcloud anlegen, bleiben ihre, auch an den Kopien: Die Läufe ändern oder entfernen sie nie.
+Ja, mit den [Tags in Nextcloud](guide.de.md#tags-in-nextcloud). Jede Kopie trägt dann die Tags ihres Dokuments als kollaborative Tags von Nextcloud, also filtert Dateien das Archiv nach ihnen, in seiner Ansicht *Schlagworte*, und die Suche von Nextcloud findet die Kopien nach ihnen. Sie folgen jeder Änderung in Paperless mit dem nächsten Lauf, und nur Administratoren können sie zuweisen. Die Tags, die Leute in Nextcloud anlegen, bleiben ihre.
+
+Die Namen dieser Tags sehen alle Benutzer von Nextcloud, auch die, die das Archiv nicht öffnen können. Schalte die Einstellung nur ein, wenn alle die Namen sehen dürfen.
 
 ### Kann jeder Benutzer seine eigenen Dokumente erhalten?
 
-Ja, wenn die Dokumente deines Paperless Eigentümer haben: Stelle *Wer die Dokumente erhält* auf *Jeder Benutzer, die ihm in Paperless gehören*. Jeder Benutzer von Nextcloud erhält dann die Dokumente des Benutzers von Paperless mit derselben ID, gleich in welcher Schreibung, wie Single Sign-on sie vergibt, oder des Benutzers, den die Tabelle *Paperless-Benutzer mit einer anderen Nextcloud-ID* nennt, in seinen eigenen Dateien; die Dateien seines Eingangs werden in Paperless seine, und der Zielbenutzer erhält nur die Dokumente, die sonst niemand erhält. Mit *Jeder Benutzer, die ihm in Paperless gehören oder die er ansehen darf* erhalten sie auch eine Kopie jedes Dokuments, das Paperless mit ihnen teilt, selbst oder über eine Gruppe, die zu ihrem Kontingent zählt. Ein Administrator verbindet Paperless weiterhin mit einem Token, dessen Konto die Dokumente jedes Benutzers sehen muss. [Eigentum je Benutzer](guide.de.md#eigentum-je-benutzer) und [Dokumente, die Paperless teilt](guide.de.md#dokumente-die-paperless-teilt) haben die Einzelheiten.
+Ja, wenn die Dokumente deines Paperless Eigentümer haben: Stelle *Wer die Dokumente erhält* auf *Jeder Benutzer, die ihm in Paperless gehören*. Jeder Benutzer von Nextcloud erhält dann die Dokumente des Benutzers von Paperless mit derselben ID, oder dessen, den eine Tabelle nennt, in seinen eigenen Dateien. Die Dateien seines Eingangs werden in Paperless seine. Der Zielbenutzer erhält die Dokumente, die sonst niemand erhält.
+
+Mit *Jeder Benutzer, die ihm in Paperless gehören oder die er ansehen darf* erhalten sie auch eine Kopie jedes Dokuments, das Paperless mit ihnen teilt, die zu ihrem Kontingent zählt. Ein Administrator verbindet Paperless weiterhin mit einem Token, dessen Konto die Dokumente jedes Benutzers sehen muss. [Eigentum je Benutzer](guide.de.md#eigentum-je-benutzer) und [Dokumente, die Paperless teilt](guide.de.md#dokumente-die-paperless-teilt) haben die Einzelheiten.
 
 ### Kann ich den Zielbenutzer ändern?
 
@@ -113,7 +137,12 @@ Um ein großes Archiv in einem Zug zu importieren, lass die geplante Synchronisa
 
 ### Wie oft läuft es?
 
-Im Intervall der Einstellungen, standardmäßig 5 Minuten und höchstens ein Tag, als Hintergrundjob von Nextcloud. Nextcloud startet diesen Job höchstens alle fünf Minuten und nur, wenn sein System-Cron läuft, also beträgt das Intervall mindestens fünf Minuten. Ein Lauf, der noch beschäftigt ist, hält den nächsten zurück. *Jetzt synchronisieren* reiht einen Lauf ein, den die nächsten Hintergrundjobs starten, innerhalb von fünf Minuten oder sofort mit einem Worker für ihn ([Hintergrundjobs](guide.de.md#hintergrundjobs)), und das Intervall zählt dann ab ihm; `occ paperless_sync:run` führt sofort einen in der Shell aus. Mit dem [Webhook](guide.de.md#änderungen-in-sekunden) bringt ein Arbeitsablauf von Paperless jedes neue oder geänderte Dokument in Sekunden, zwischen den Läufen. Ein Testlauf zeigt, was ein Lauf ändern würde, ohne es zu ändern, und verschiebt den nächsten Lauf nicht. Einstellungen, die du speicherst, während ein Lauf beschäftigt ist, gelten ab dem nächsten Lauf: Der laufende Lauf endet mit den Einstellungen und dem Paperless, mit denen er begonnen hat.
+Im Intervall der Einstellungen, standardmäßig 5 Minuten und höchstens ein Tag, als Hintergrundjob von Nextcloud, der den System-Cron braucht.
+
+- **Sofort:** *Jetzt synchronisieren* reiht einen Lauf ein, den die nächsten Hintergrundjobs starten, innerhalb von fünf Minuten, und `occ paperless_sync:run` führt einen in der Shell aus. Das Intervall zählt dann ab ihm.
+- **In Sekunden:** Mit dem [Webhook](guide.de.md#änderungen-in-sekunden) bringt ein Arbeitsablauf von Paperless jedes neue oder geänderte Dokument zwischen den Läufen.
+- **Einer auf einmal:** Ein Lauf, der noch beschäftigt ist, hält den nächsten zurück. Einstellungen, die du solange speicherst, gelten ab dem nächsten Lauf.
+- **Ein Testlauf** ändert nichts und verschiebt den nächsten Lauf nicht.
 
 ### Kann eine Änderung Nextcloud in Sekunden erreichen?
 
@@ -121,7 +150,7 @@ Ja, mit einem Arbeitsablauf von Paperless, der bei *Dokument hinzugefügt* und *
 
 ### Gibt es eine Kommandozeile?
 
-Ja: `occ paperless_sync:run`, `occ paperless_sync:status` und `occ paperless_sync:forget`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
+Ja: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:forget` und `paperless_sync:create-account`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
 
 ### Kann ich mehrere Paperless-Instanzen verbinden?
 
@@ -147,7 +176,15 @@ Ja, mit den [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv)
 
 ### Wie deinstalliere ich Paperless Sync?
 
-1. Wähle **Trennen** in seinen Einstellungen, was das API-Token löscht und den Zeitplan und **Paperless läuft in meinem lokalen Netzwerk** ausschaltet. Die übrigen Einstellungen bleiben für eine spätere Verbindung, bis du die Einträge der App unten löschst.
+1. Wähle in seinen Einstellungen **Webhook ausschalten** und bei der Zustandsprüfung **Token widerrufen**, wenn du sie genutzt hast, und dann **Trennen**, was das API-Token löscht und den Zeitplan ausschaltet. Die übrigen Einstellungen bleiben für eine spätere Verbindung.
 2. Entferne die App unter *Apps* oder mit `occ app:remove paperless_sync`.
 
-Paperless bleibt, wie es ist, und das Archiv bleibt als gewöhnliche Dateien in den Dateien des Zielbenutzers, die du behalten, verschieben oder löschen kannst. Nextcloud lässt die beiden Tabellen der App in seiner Datenbank, `paperless_sync_export` und `paperless_sync_import`, mit dem Präfix deiner Installation, etwa `oc_`: Eine spätere Installation macht mit ihnen weiter. Um sie endgültig zu entfernen, löscht ein Administrator der Datenbank beide Tabellen und auch die Einträge der App, die Nextcloud sagen, dass die Tabellen existieren, und ihre Einstellungen enthalten: `DELETE FROM oc_migrations WHERE app = 'paperless_sync'` und `DELETE FROM oc_appconfig WHERE appid = 'paperless_sync'`, mit deinem Präfix. Nur die Tabellen zu löschen, macht eine spätere Installation kaputt, die das Anlegen dann überspringt. Die [Tags der App in Nextcloud](guide.de.md#tags-in-nextcloud), wenn du sie genutzt hast, bleiben an den Kopien; lösche sie unter *Administrationseinstellungen* → *Grundeinstellungen* → *Kollaborative Schlagworte*.
+Paperless bleibt, wie es ist, und das Archiv bleibt als gewöhnliche Dateien in den Dateien des Zielbenutzers, die du behalten, verschieben oder löschen kannst. Eine spätere Installation macht dort weiter, wo diese aufgehört hat, da Nextcloud behält, was die App in seiner Datenbank hat.
+
+**Um das endgültig zu entfernen,** geht ein Administrator der Datenbank nach einer Sicherung so vor:
+
+1. Er löscht ihre sechs Tabellen: `paperless_sync_export`, `paperless_sync_import`, `paperless_sync_send`, `paperless_sync_upload`, `paperless_sync_upload_note` und `paperless_sync_held`.
+2. Er löscht die Einträge, die sagen, dass es die Tabellen gibt, `DELETE FROM oc_migrations WHERE app = 'paperless_sync'`; ohne das würde eine spätere Installation das Anlegen überspringen.
+3. Er löscht die Einstellungen, `DELETE FROM oc_appconfig WHERE appid = 'paperless_sync'`, und wer den Hinweis in Dateien ausgeblendet hat, `DELETE FROM oc_preferences WHERE appid = 'paperless_sync'`.
+
+Die Namen tragen das Präfix deiner Installation, etwa `oc_`. Die [Tags der App in Nextcloud](guide.de.md#tags-in-nextcloud), wenn du sie genutzt hast, bleiben an den Kopien; lösche sie unter *Administrationseinstellungen* → *Grundeinstellungen* → *Kollaborative Schlagworte*.

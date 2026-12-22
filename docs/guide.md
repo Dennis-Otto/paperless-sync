@@ -37,9 +37,22 @@ The archive in Files, one folder per correspondent, document type and year:
 
 ## The settings, section by section
 
-The settings are in **Administration settings → Paperless Sync**. Until the first run has succeeded, [Getting started](guide.md#getting-started-in-the-settings) below the title leads through the first steps. Above the sections, the status shows how the last run ended, when it finished, the last successful run and the next scheduled run, and the errors of the last run when it had any; below them, in a bar that stays at the bottom of the window, the buttons save the settings, start a dry-run or a run, and disconnect Paperless, with the note about unsaved changes and the result of each action next to them. *Saving, pausing and disconnecting* above explains when saving tests the connection, how to pause synchronization and what Disconnect keeps. The *Help* link of each section leads to its part of this guide, in German when Nextcloud speaks German to you and in English otherwise; so does the link of a warning in *Administration → Overview*.
+The settings are in **Administration settings → Paperless Sync**. Until the first run has succeeded, [Getting started](guide.md#getting-started-in-the-settings) below the title leads through the first steps.
 
-**1 · Connection and ownership:** the address of Paperless, its API token, the Nextcloud user who owns the archive, picked from the [users of Nextcloud](guide.md#target-user-and-tags), the base folder in the files of that user, which a new installation names in the default language of Nextcloud, like the other folders, as *Folder names* above describes, whether Paperless runs in your local network, at an address that Nextcloud otherwise refuses, the [address of Paperless in the browser](guide.md#the-address-of-paperless-in-the-browser) for the links to Paperless, when browsers reach it at another address than the server, and who gets the documents: the target user all of them, or [each user those that they own in Paperless](guide.md#per-user-ownership), with the table of the users of Paperless with another ID in Nextcloud and the group whose members alone get theirs, and the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags. **Test connection** below them checks these settings without saving them, and lists every Paperless permission that the enabled modules need, as *Connection checklist* above describes.
+- **Above the sections,** the [status](guide.md#status-report-and-log) shows how the last run ended and when the next one comes, with the errors of the last run when it had any.
+- **At the bottom of the window,** a bar holds the buttons that save the settings, start a dry-run or a run, and disconnect Paperless, with the result of each action. [Saving, pausing and disconnecting](guide.md#saving-pausing-and-disconnecting) explains them.
+- **The *Help* link of each section** leads to its part of this guide, in German when Nextcloud speaks German to you and in English otherwise. So does the link of a warning in *Administration → Overview*.
+
+**1 · Connection and ownership:**
+
+- the address of Paperless and its API token
+- the Nextcloud user who owns the archive, picked from the [users of Nextcloud](guide.md#target-user-and-tags), and the base folder in the files of that user, with [names in the language of Nextcloud](guide.md#folder-names)
+- whether Paperless runs [in your local network](guide.md#paperless-in-your-local-network), at an address that Nextcloud otherwise refuses
+- the [address of Paperless in the browser](guide.md#the-address-of-paperless-in-the-browser), when browsers reach it at another address than the server
+- who gets the documents: the target user all of them, or [each user those that they own in Paperless](guide.md#per-user-ownership)
+- the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags
+
+**Test connection** below them checks these settings without saving them, and lists every Paperless permission that the enabled modules need, as [Connection checklist](guide.md#connection-checklist) describes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-connection-dark.png">
@@ -61,14 +74,25 @@ The settings are in **Administration settings → Paperless Sync**. Until the fi
   <img alt="The section Schedule and modules: switches for the scheduled synchronization, the archive export and the inbox import, the interval in minutes and the maximum changes per module and run" src="images/settings-schedule-light.png">
 </picture>
 
-**3 · Structured archive:** the archive folder, the [conflict policy](guide.md#conflict-policy) for a file in the way, the [path template](guide.md#path-template-variables) with a button for each of its variables and the paths of the newest documents with it while you type, whether a document follows its [storage path of Paperless](guide.md#storage-paths-of-paperless), the archive version or the original, which documents stay out: those in the inbox of Paperless, those with one of the [excluded tags](guide.md#target-user-and-tags), picked from the tags of Paperless, and, with [tags to mirror](guide.md#which-documents-the-archive-mirrors), those without any of them, whether the runs write the [metadata next to the archive](guide.md#metadata-next-to-the-archive), and whether the copies carry the [tags of Paperless as tags of Nextcloud](guide.md#tags-in-nextcloud).
+**3 · Structured archive:**
+
+- the archive folder, and the [conflict policy](guide.md#conflict-policy) for a file in the way
+- the [path template](guide.md#path-template-variables), with a button for each of its variables and the paths of the newest documents with it while you type, or the [storage paths of Paperless](guide.md#storage-paths-of-paperless)
+- the archive version or the original of each document
+- [which documents stay out](guide.md#which-documents-the-archive-mirrors): those in the inbox of Paperless, those with an excluded tag and, with tags to mirror, those without any of them
+- whether the runs write the [metadata next to the archive](guide.md#metadata-next-to-the-archive), and whether the copies carry the [tags of Paperless as tags of Nextcloud](guide.md#tags-in-nextcloud)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-archive-dark.png">
   <img alt="The section Structured archive: archive folder, file conflict policy, archive path template, the choice of the archive version, skipping inbox documents, the excluded tags, the tags to mirror and the switches Write metadata next to the archive and Show Paperless tags as Nextcloud tags" src="images/settings-archive-light.png">
 </picture>
 
-**4 · Nextcloud inbox:** its first line says that videos, programs and archives [stay in the inbox](guide.md#nextcloud-inbox); then the inbox folder, the error folder, the subfolders of the inbox, whether an imported file leaves the inbox, and the [tags of the inbox](guide.md#tags-of-the-inbox): one for each subfolder, tags for every import, picked from the tags of Paperless, and whether the app creates those that Paperless lacks; below them, the [owner of imported documents](guide.md#owner-of-imported-documents) in Paperless, the account of the app or nobody, and the group whose members may [send files to Paperless from Files](guide.md#send-from-files), picked from the groups of Nextcloud.
+**4 · Nextcloud inbox:**
+
+- the [inbox folder](guide.md#nextcloud-inbox), its subfolders, the error folder, and whether an imported file leaves the inbox; videos, programs and archives always stay there
+- the [tags of the inbox](guide.md#tags-of-the-inbox): one for each subfolder, tags for every import, and whether the app creates those that Paperless lacks
+- the [owner of imported documents](guide.md#owner-of-imported-documents) in Paperless: the account of the app or nobody
+- the group whose members may [send files to Paperless from Files](guide.md#send-from-files)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-inbox-dark.png">
@@ -86,7 +110,9 @@ The settings are in **Administration settings → Paperless Sync**. Until the fi
 
 ## The report of a run
 
-A dry-run, a run by hand or a run of `occ paperless_sync:run` ends with its report: how many documents each kind of change concerned, and a line for every file that the run writes, moves or deletes, or would in a dry-run, up to 100 lines with the errors and deletions first. The settings page shows it in your language, with a colored badge for each kind of change, the errors on top, a filter for each kind and, when you are the target user, a link from each file to its folder; **Copy report** copies it for a bug report. The page keeps the report of the last run, also of a scheduled one, for the next visit. A file of the inbox that Paperless refuses appears once, as *Refused* with the reason of Paperless (`IMPORT REJECTED` on the command line), and counts as a failed import; until it changes, the runs after it count it as skipped. This dry-run comes a few days after the first synchronization, when Paperless has two new documents, a new title, a document in its trash, one with the excluded tag *Private* and a finished import:
+Every run ends with its report, a dry-run too: how many documents each kind of change concerned, and a line for every file that the run writes, moves or deletes, or would. [Status, report and log](guide.md#status-report-and-log) explains each part of it.
+
+This dry-run comes a few days after the first synchronization. Paperless has two new documents, a new title, a document in its trash, one with the excluded tag *Private* and a finished import:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/report-dark.png">

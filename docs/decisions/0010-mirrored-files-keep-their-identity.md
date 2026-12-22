@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Amended by [0018](0018-runs-by-hand-in-background-jobs.md): a run by hand is a background job, so every run keeps the previous content of a copy as a version
 
 ## Context
 

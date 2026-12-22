@@ -8,15 +8,28 @@ The questions that come up when Paperless Sync meets a real archive, with short 
 
 ### Does Paperless Sync ever change anything in Paperless?
 
-No document that is already there. The app reads the documents, their files and checksums, the trash, the tags, correspondents, document types and storage paths, and it never edits, tags, moves or deletes a document of Paperless. Its only writes are the upload of the files of the inbox folder, each as a new document with the tags that you chose for it, and, with *Create missing tags*, a new tag for a name that Paperless lacks; it reads the task of Paperless that follows each upload. With the inbox off, the account of the app needs no permission beyond viewing.
+No document that is already there. The app reads the documents, their files and checksums, the trash, and the tags, correspondents, document types and storage paths. It never edits, tags, moves or deletes a document of yours.
+
+It writes only this:
+
+- **New documents:** the files of the inbox folder, and those that someone sends from Files or by a rule of Flow, with the tags that you chose for them.
+- **New tags,** with *Create missing tags*, for a name that Paperless lacks.
+- **The owner of the documents that it uploaded itself,** with [per-user ownership](guide.md#per-user-ownership), so that each comes back to the person who sent it.
+- **Its own account,** when you let the settings [create it](guide.md#the-account-of-the-app).
+
+With the inbox off, and *Group that may send files* empty, the account of the app needs no permission beyond viewing.
 
 ### Do my changes in Nextcloud reach Paperless?
 
-No. Paperless is the source of the archive, and the app sends nothing back from it: not an edit, not a rename, not a deletion. A two-way synchronization is [not planned](roadmap.md#not-planned). The only way into Paperless is the inbox folder, whose files become new documents.
+No. Paperless is the source of the archive, and the app sends nothing back from it: not an edit, not a rename, not a deletion. A two-way synchronization is [not planned](roadmap.md#not-planned). The ways into Paperless are the inbox folder, *Send to Paperless* in Files and rules of Flow, and each makes a new document.
 
 ### What does the Paperless account of the app need?
 
-A dedicated account with an API token, which can view and download the documents to mirror; when it owns them as well, their trash reaches the deleted folder right away. The inbox needs the permissions `documents.add_document` and `documents.view_paperlesstask` as well, and its tags `documents.view_tag`, with `documents.add_tag` to create the missing ones; the account finds only tags without an owner, its own and those shared with it, so share existing tags with it first. **Test connection** in the settings checks every permission and names each one that the account lacks; with **View** for UI Settings, it also counts the documents that the account sees but doesn't own. Don't use a superuser: it would see the whole trash, but its token controls all of Paperless. The [guide](guide.md#paperless-connection) shows how to make the account the owner without taking away the access of the people who own them now, and the [security design](security.md) explains why a dedicated account.
+A dedicated account with an API token, which can view and download the documents to mirror. The settings [create it for you](guide.md#the-account-of-the-app), with only the permissions that your modules need, and **Test connection** names each one that it lacks.
+
+- **When it owns the documents as well,** their trash reaches the deleted folder right away. The [guide](guide.md#paperless-connection) shows how to do that without taking away the access of the people who own them now.
+- **The inbox** also needs **Add** for Documents and **View** for Paperless Tasks, and *Create missing tags* **Add** for Tags. The account finds only tags without an owner, its own and those shared with it, so share existing tags with it first.
+- **Don't use a superuser:** it would see the whole trash, but its token controls all of Paperless. The [security design](security.md) explains why.
 
 ## The archive in Nextcloud
 
@@ -31,7 +44,9 @@ A copy that you rename or move stays where you put it, as a file of your own, an
 
 ### What happens when a document gets a new version in Paperless?
 
-Paperless-ngx 3.x keeps versions of a document, and its copy follows the newest one. A new file for a document, such as a born-digital PDF for a scan, replaces the content of its copy in the next run, in the same file, so the copy keeps its shares, and in a scheduled run Nextcloud keeps the previous content as a version. A version of another type gives the copy its extension, such as `.txt` for a text, and a version without an archived version gives it its original. When you merge documents as versions of another one, which Paperless-ngx 3.1 offers, the merged documents are no documents of their own any longer: their copies count as missing and move to the deleted folder after the required missing scans, as those of documents deleted without the trash do ([deletion settings](#which-deletion-settings-do-i-need)), while the copy of the document that took them in gets their content.
+Paperless-ngx 3.x keeps versions of a document, and its copy follows the newest one. A new file for a document, such as a born-digital PDF for a scan, replaces the content of its copy in the next run. It stays the same file with its shares, and Nextcloud keeps the previous content as a version. A version of another type gives the copy its extension, such as `.txt` for a text.
+
+When you merge documents as versions of another one, which Paperless-ngx 3.1 offers, the merged documents are no documents of their own any longer. Their copies count as missing and move to the deleted folder after the required missing scans ([deletion settings](#which-deletion-settings-do-i-need)), while the copy of the document that took them in gets their content.
 
 ### Where do deleted files go?
 
@@ -67,7 +82,12 @@ It depends on how long the archive should keep a copy that Paperless no longer h
 
 ### Can I change the path template later?
 
-Yes. The next runs move every file to the path of the new template, within the batch size, without downloading it again, so a large archive shows the old and the new layout side by side for a while: 5,000 documents take 50 runs with a batch of 100. The preview under the template shows the new paths of the newest documents while you type, and a dry-run before the save tries the new template and lists a move for every file. The app removes the folders that the moves leave empty when *Remove empty folders after moves and deletions* is on. A new archive or base folder moves the files of the archive as well, but not the copies in the deleted folder, and the old folders stay behind; remove them once the moves are done. Share the archive folder, which the template doesn't change, rather than the folders that it builds: a folder that a move empties disappears with its shares. A share of the base folder would include the inbox and error folders as well.
+Yes. The next runs move every file to the path of the new template, without downloading it again.
+
+- **Try it first:** the preview under the template shows the new paths of the newest documents while you type, and a dry-run before the save lists a move for every file.
+- **It takes a while in a large archive,** which shows the old and the new layout side by side meanwhile: 5,000 documents take 50 runs with a batch of 100.
+- **Folders that the moves leave empty** go when *Remove empty folders after moves and deletions* is on, together with their shares. A folder that looks empty in Nextcloud but still holds files that Nextcloud doesn't know, such as ones saved over SMB, stays. So share the archive folder, which the template doesn't change, rather than the folders in it.
+- **A new archive or base folder** moves the files of the archive as well, but not the copies in the deleted folder, and the old folders stay behind. Remove them once the moves are done.
 
 ### Can several users see the archive?
 
@@ -80,11 +100,15 @@ Yes, through Nextcloud: the target user shares the folder of the archive with th
 
 ### Can I find the copies by their tags?
 
-Yes, with the [tags in Nextcloud](guide.md#tags-in-nextcloud) on. Each copy then carries the tags of its document as collaborative tags of Nextcloud, so Files filters the archive by them, in its view *Tags*, and the search of Nextcloud finds the copies by them; everyone who can open a copy, also through a share, sees its tags. The names of the tags themselves are visible to every user of Nextcloud, also to those who can't open the archive, so turn the setting on only when the names of your Paperless tags may be seen by all of them. They follow every change in Paperless with the next run, also of a document whose copy stays as it is, and only administrators can assign them, so that nobody puts them on a copy by mistake. The tags that people make in Nextcloud stay theirs, also on the copies: the runs never change or remove them.
+Yes, with the [tags in Nextcloud](guide.md#tags-in-nextcloud) on. Each copy then carries the tags of its document as collaborative tags of Nextcloud, so Files filters the archive by them, in its view *Tags*, and the search of Nextcloud finds the copies by them. They follow every change in Paperless with the next run, and only administrators can assign them. The tags that people make in Nextcloud stay theirs.
+
+The names of these tags are visible to every user of Nextcloud, also to those who can't open the archive. Turn the setting on only when all of them may see the names.
 
 ### Can every user get their own documents?
 
-Yes, when the documents of your Paperless have owners: set *Who gets the documents* to *Each user, those they own in Paperless*. Each user of Nextcloud then gets the documents of the user of Paperless with the same ID, whatever its case, as single sign-on gives them, or of the one that the table *Paperless users with another Nextcloud ID* names, in their own files; the files of their inbox become theirs in Paperless, and the target user gets the documents of nobody else. With *Each user, those they own or may view in Paperless*, they also get a copy of each document that Paperless shares with them, by itself or through a group, which counts against their quota. One administrator still connects Paperless with one token, whose account must see the documents of every user. [Per-user ownership](guide.md#per-user-ownership) and [Documents that Paperless shares](guide.md#documents-that-paperless-shares) have the details.
+Yes, when the documents of your Paperless have owners: set *Who gets the documents* to *Each user, those they own in Paperless*. Each user of Nextcloud then gets the documents of the user of Paperless with the same ID, or of the one that a table names, in their own files. The files of their inbox become theirs in Paperless. The target user gets the documents that nobody else gets.
+
+With *Each user, those they own or may view in Paperless*, they also get a copy of each document that Paperless shares with them, which counts against their quota. One administrator still connects Paperless with one token, whose account must see the documents of every user. [Per-user ownership](guide.md#per-user-ownership) and [Documents that Paperless shares](guide.md#documents-that-paperless-shares) have the details.
 
 ### Can I change the target user?
 
@@ -113,7 +137,12 @@ To import a large archive in one go, leave scheduled synchronization off and run
 
 ### How often does it run?
 
-At the interval of the settings, 5 minutes by default and a day at most, as a background job of Nextcloud. Nextcloud starts that job every five minutes at most, and only when its system cron runs, so the interval is at least five minutes. A run that is still busy holds back the next one. *Synchronize now* queues a run that the next background jobs start, within five minutes, or at once with a worker for it ([background jobs](guide.md#background-jobs)), and the interval then counts from it; `occ paperless_sync:run` runs one at once in the shell. With the [webhook](guide.md#changes-within-seconds), a workflow of Paperless brings each new or changed document within seconds, between the runs. A dry-run shows what a run would change without changing it, and doesn't move the next run. Settings that you save while a run is busy apply from the next run: the busy run ends with the settings and the Paperless that it started with.
+At the interval of the settings, 5 minutes by default and a day at most, as a background job of Nextcloud, which needs the system cron.
+
+- **At once:** *Synchronize now* queues a run that the next background jobs start, within five minutes, and `occ paperless_sync:run` runs one in the shell. The interval then counts from it.
+- **Within seconds:** with the [webhook](guide.md#changes-within-seconds), a workflow of Paperless brings each new or changed document between the runs.
+- **One at a time:** a run that is still busy holds back the next one. Settings that you save meanwhile apply from the next run.
+- **A dry-run** changes nothing, and doesn't move the next run.
 
 ### Can a change reach Nextcloud within seconds?
 
@@ -121,7 +150,7 @@ Yes, with a workflow of Paperless that calls the webhook of the app on *Document
 
 ### Is there a command line?
 
-Yes: `occ paperless_sync:run`, `occ paperless_sync:status` and `occ paperless_sync:forget`, with JSON output and exit codes for scripts and monitoring. The [command line](guide.md#command-line) describes them.
+Yes: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:forget` and `paperless_sync:create-account`, with JSON output and exit codes for scripts and monitoring. The [command line](guide.md#command-line) describes them.
 
 ### Can I connect several Paperless instances?
 
@@ -147,7 +176,15 @@ Yes, with the [metadata next to the archive](guide.md#metadata-next-to-the-archi
 
 ### How do I uninstall Paperless Sync?
 
-1. Choose **Disconnect** in its settings, which deletes the API token and turns off the schedule and **Paperless runs in my local network**. The other settings stay, for a later connection, until you delete the records of the app below.
+1. In its settings, choose **Turn the webhook off** and **Revoke the token** of the health check, if you used them, and then **Disconnect**, which deletes the API token and turns off the schedule. The other settings stay, for a later connection.
 2. Remove the app under *Apps*, or with `occ app:remove paperless_sync`.
 
-Paperless stays as it is, and the archive stays in the files of the target user as ordinary files, which you can keep, move or delete. Nextcloud leaves the two tables of the app in its database, `paperless_sync_export` and `paperless_sync_import`, with the prefix of your installation, such as `oc_`: a later installation goes on from them. To remove them for good, an administrator of the database drops both tables and also deletes the records of the app, which tell Nextcloud that the tables exist and hold its settings: `DELETE FROM oc_migrations WHERE app = 'paperless_sync'` and `DELETE FROM oc_appconfig WHERE appid = 'paperless_sync'`, with your prefix. Dropping only the tables breaks a later installation, which then skips creating them. The [tags of the app in Nextcloud](guide.md#tags-in-nextcloud), when you used them, stay on the copies; delete them under *Administration settings* → *Basic settings* → *Collaborative tags*.
+Paperless stays as it is, and the archive stays in the files of the target user as ordinary files, which you can keep, move or delete. A later installation goes on where this one stopped, as Nextcloud keeps what the app has in its database.
+
+**To remove that for good,** an administrator of the database, after a backup,
+
+1. drops its six tables: `paperless_sync_export`, `paperless_sync_import`, `paperless_sync_send`, `paperless_sync_upload`, `paperless_sync_upload_note` and `paperless_sync_held`,
+2. deletes the records that say that the tables exist, `DELETE FROM oc_migrations WHERE app = 'paperless_sync'`; without this, a later installation would skip creating them,
+3. deletes the settings, `DELETE FROM oc_appconfig WHERE appid = 'paperless_sync'`, and who hid the note in Files, `DELETE FROM oc_preferences WHERE appid = 'paperless_sync'`.
+
+The names carry the prefix of your installation, such as `oc_`. The [tags of the app in Nextcloud](guide.md#tags-in-nextcloud), when you used them, stay on the copies; delete them under *Administration settings* → *Basic settings* → *Collaborative tags*.
