@@ -1,4 +1,6 @@
 ---
+title: Paperless-ngx mit Nextcloud synchronisieren
+description: "Kostenlose Nextcloud-App, die deine Dokumente von Paperless-ngx als geordnetes Archiv in Nextcloud ablegt, nach Korrespondent, Typ und Jahr, mit Eingangsordner."
 hide:
   - navigation
   - toc
