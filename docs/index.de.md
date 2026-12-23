@@ -304,7 +304,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
 
 Die App spricht Englisch, Deutsch mit Du und mit Sie, Französisch, Spanisch, Niederländisch, vereinfachtes und traditionelles Chinesisch. Ihre Einstellungen, ihre Aktionen in Dateien und ihr Formular in Flow werden bei jeder Änderung der App auf Barrierefreiheit nach WCAG 2.1 AA geprüft. Jedes Release ist signiert, dasselbe Paket im Nextcloud App Store und auf GitHub, mit einer SBOM und signierter Build-Provenienz.
 
---8<-- "README.de.md:how-it-works"
+--8<-- "docs/guide.de.md:how-it-works"
 
 <a id="try-it"></a>
 

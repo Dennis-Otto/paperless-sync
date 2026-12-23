@@ -4,11 +4,64 @@
 
 How Paperless Sync works, what it needs, how to install and set it up, what it does, how to use it, and what each part of its configuration means.
 
---8<-- "README.md:how-it-works"
+<!-- --8<-- [start:how-it-works] -->
 
---8<-- "README.md:requirements"
+## How it works
 
---8<-- "README.md:quick-start-section"
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/how-paperless-sync-moves-documents.dark.svg">
+  <img src="images/diagrams/how-paperless-sync-moves-documents.svg" alt="How Paperless Sync moves documents: Paperless Sync reads the finished documents and the trash of Paperless-ngx through its REST API. It writes, renames and moves their files in the folder Archive of Nextcloud, by correspondent, type and year, and mirrors the trash into Archive/_Deleted. The other way, it picks up the files of the folder Inbox and uploads them to Paperless-ngx as new documents; a failed import goes to the folder Failed imports. Paperless-ngx is green, the folders of Nextcloud are blue.">
+</picture>
+
+Every few minutes, at the interval that you set, Nextcloud starts a run of the app:
+
+- **From Paperless to Nextcloud:** the run reads the finished documents and writes each one into the archive, in the files of one Nextcloud user, the *target user*. The path comes from a template and the metadata of the document. Others see the archive once the target user shares it with them.
+- **When something changes:** new metadata moves the file, and a document in the Paperless trash moves its copy to `_Deleted`.
+- **From Nextcloud to Paperless:** a file in `Inbox` goes to Paperless as a new document.
+
+<!-- --8<-- [end:how-it-works] -->
+
+## Requirements
+
+<!-- On the website, the hook in .github/mkdocs_project.py writes the versions of appinfo/info.xml into the fields. -->
+
+- **Nextcloud <span data-app="nextcloud">33–35</span>**, with the system cron for its background jobs, as Nextcloud recommends: *Administration settings → Basic settings → Background jobs → Cron*. Every run of the app is one of these jobs. Nextcloud keeps the tables of the app in SQLite, MySQL or MariaDB, or PostgreSQL; Oracle can't hold them, as it stores an empty text as no value.
+- **PHP <span data-app="php">8.2+</span>** on the Nextcloud server.
+- **Paperless-ngx 2.16 or newer, 3.x included**, at an address that the Nextcloud server reaches over HTTP or HTTPS.
+    - For an address of your local network, such as `http://paperless:8000` in Docker or `http://192.168.1.20:8000`, turn on the setting [Paperless runs in my local network](#paperless-in-your-local-network).
+    - Paperless-ngx 3.5 and newer answer only under the host names of `PAPERLESS_ALLOWED_HOSTS` once `PAPERLESS_URL` is set. Add the host name of the address that the app uses, such as `paperless`, as [Messages and their fixes](troubleshooting.md#messages-and-their-fixes) says.
+    - The app asks for version 9 of the Paperless API, which all these versions serve, so that an update of Paperless can't change the answers that it reads.
+- **A Paperless account for the app**, with an API token, that isn't a superuser. The settings [create it for you](#the-account-of-the-app), with only the permissions that it needs. [Paperless connection](#paperless-connection) lists them, and **Test connection** checks them.
+- **Room in the files of the target user**, the Nextcloud user who owns the archive: the archive counts against the quota of that user.
+
+| Tested with | Versions | How |
+| --- | --- | --- |
+| Nextcloud | <span data-app="nextcloud">33–35</span>, the current release of each | the end-to-end tests in Docker, every night and in every change of the app, on SQLite, PostgreSQL, MariaDB and S3 object storage, and the update from the last release on PostgreSQL and MariaDB |
+| Paperless-ngx | 2.20, the last release of 2.x, and the current release of 3.x | the [contract tests](https://github.com/Dennis-Otto/paperless-sync/blob/main/tests/e2e/README.md#contract-tests-against-a-real-paperless-ngx) against a real Paperless in Docker, every week and in every change of how the app talks to Paperless |
+
+## Quick start
+
+--8<-- "README.md:quick-start"
+
+### Getting started in the settings
+
+Until the first run has succeeded, the settings open with **Getting started**, the steps of the quick start in their safe order:
+
+1. Connect to Paperless, until no line of the connection checklist fails.
+2. Choose who gets the documents.
+3. Try a dry-run.
+4. Turn on scheduled synchronization.
+5. Wait for the first run. After a dry-run, this step estimates how long the first synchronization takes, as the [FAQ](faq.md#how-long-does-the-first-synchronization-take) explains.
+
+Each step says whether it is *Done*, *Next* or *To do*, from what Nextcloud stores, and its button leads to its place on the page. A screen reader hears when a step is done and which one comes next. Once the first run has succeeded, the list hides, and **Show getting started** at the top of the settings brings it back.
+
+While the settings lack the URL of Paperless, its token or the target user, *Administration → Overview* says that Paperless Sync is installed but not set up yet, with a link to its settings.
+
+<!-- The picture comes from tests/e2e/screenshots.mjs, on a new installation whose connection is saved. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-getting-started-dark.png">
+  <img alt="Getting started at the top of the settings of Paperless Sync: Connect to Paperless and Choose who gets the documents are done, with a check mark, Try a dry-run is next and highlighted, Turn on scheduled synchronization and Wait for the first run are still to do, and each step has a button that leads to its place on the page" src="images/settings-getting-started-light.png">
+</picture>
 
 The dry-run and the first synchronization of the quick start:
 
@@ -17,7 +70,60 @@ The dry-run and the first synchronization of the quick start:
   <img alt="The settings of Paperless Sync: Run dry-run lists the documents that a run would export, then Synchronize now exports them and the status turns to completed" src="images/dry-run.gif">
 </picture>
 
---8<-- "README.md:features"
+## Features
+
+### Archive
+
+- A folder tree in the files of the configured Nextcloud user, or [of each user, with the documents that they own in Paperless](#per-user-ownership) and, if you choose, [those that it shares with them](#documents-that-paperless-shares), by correspondent, document type and year, from a [path template](#path-template-variables) that you can change, with base, archive, inbox, error and deleted folders of your choice
+- [Tags that a user may see](#tags-that-a-user-may-see): the administrator gives some users only the documents with their tags of Paperless, or [those of a saved view](#a-saved-view-for-one-user), in an archive of their own, also when the target user gets every document, and Paperless Unified Search shows them those with their tags
+- Variables with the names that Paperless-ngx uses for its own file names, such as the archive serial number, the owner, the tags, the name of the month and custom fields, and a preview under the template that shows where the newest documents go while you type, before you save
+- Optionally, each document [goes where its storage path files it in Paperless](#storage-paths-of-paperless), so the folders of your storage paths are those of the archive too
+- The archive PDF of each document, or its original file
+- Renames and moves when the metadata changes in Paperless, and no empty folders left behind
+- Each copy stays the same file in Nextcloud: a new content of its document, such as a new archive version, updates it in place, so its shares, public links, comments, tags, favorites and versions stay with it
+- Documents in the Paperless inbox wait until they are finished, and a document that gets a tag you exclude, or the inbox tag again, stays out, its copy removed; or the archive [mirrors only the documents with the tags that you choose](#which-documents-the-archive-mirrors), such as `Nextcloud`, or [those of a saved view of Paperless](#mirror-a-saved-view)
+- A stable marker such as `[P123]` in every file name, which [Paperless Unified Search](https://github.com/Dennis-Otto/paperless-unified-search) understands
+- Optional [metadata next to the archive](#metadata-next-to-the-archive): a JSON file for each document with its tags, notes, custom fields and dates, and an index of the whole archive as CSV, so that the archive describes itself also without Paperless
+- Optional [tags of Paperless as tags of Nextcloud](#tags-in-nextcloud) on the copies, which follow every change in Paperless, so that Files filters and searches the archive by them; the tags that people make in Nextcloud stay theirs
+
+### Inbox
+
+- Files in an inbox folder of Nextcloud, and in its subfolders if you like, go to Paperless as new documents
+- Each file can bring its tags: one for each of its subfolders, as the consume folder of Paperless does with `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`, and tags for every import; the app creates the tags that Paperless lacks if you let it. A subfolder such as `Type=Invoice` or `Project=House` sets the document type, the correspondent or a custom field instead
+- The documents belong to the account of the app in Paperless, or [to nobody](#owner-of-imported-documents), so that everyone there who may view documents sees them
+- The app follows the Paperless task of each file: after a success, it removes the file or keeps it, as you choose; after a failure, it moves the file to the error folder, next to the reason
+- When Paperless can't take a file now, the upload waits and tries again, from 15 minutes up to a day
+
+### Files
+
+- [Send to Paperless](#send-from-files) in the menu of a file or a folder in Files: the members of a group that you choose, the administrators by default, send it with the tags of the inbox, it stays where it is, and a notification tells them when Paperless has it, with a link to the new document
+- [Rules of Flow](#send-by-a-rule-of-flow) that send files on their own, such as every PDF that a member of a group uploads, with tags of their own; only the administrators make them
+- *Open in Paperless* in the menu of every copy of the archive opens its document in Paperless
+- [A note above the list](use.md#what-edits-renames-and-deletions-do) says what a folder of the app does: that the archive is a mirror, when the inbox sends its files, and where the reasons of failed imports are; also for people who reach the folder through a share
+- A file whose content Paperless has already isn't uploaded again, so Paperless-ngx 3.x makes no duplicate; the sender learns the document that has it, and a document found by its MD5 alone, as on Paperless-ngx 2.x, counts only when its original has the SHA-256 of the file
+
+### Safety
+
+- Synchronization stays off until you turn it on, and a dry run lists every change that a run would make, without making it: it takes the plan of a run, change by change, in the same batch
+- The Paperless trash is mirrored into a folder of its own; permanent deletion is off by default and, when on, waits for the set number of complete scans of Paperless in a row
+- A conflict policy for a file in the way: replace it, or skip it and report the conflict; the app's own copies are never in the way
+- No WebDAV credentials and no password of a Nextcloud user: the app writes through Nextcloud's filesystem API
+- The Paperless API token stays in Nextcloud's credentials manager, never reaches the browser and goes only to the address saved with it
+- A Paperless in your local network, such as `http://paperless:8000`, without turning off Nextcloud's protection against server-side request forgery for the whole server, with [its address in the browser](#the-address-of-paperless-in-the-browser) for the links to Paperless
+
+### Operations
+
+- Nextcloud's cron runs it at the interval that you set, and the batch size limits the changes of one run
+- [Changes within seconds](#changes-within-seconds): a workflow of Paperless calls the webhook of the app when it adds or changes a document, and its copy changes at once, without a container next to Paperless, its media folder or a password of Nextcloud
+- Runs on demand and dry runs from the settings, each with a report of its changes and errors in the language of the administrator, errors first, with a filter for each kind of change, links to the files and a button that copies it for a bug report, and the status of the last run; a dry-run tries changes of the settings before you save them, and a run on demand runs as a background job, so no proxy cuts it off
+- [Delegate the settings](#delegating-the-settings) to a group, for the person who runs Paperless but isn't an administrator of Nextcloud
+- [Pickers in the settings](#target-user-and-tags) offer the users of Nextcloud for the target user and the tags of Paperless for the excluded tags, the tags to mirror and the tags of every import, and mark a user or a tag that doesn't exist, so that a typo shows before the first run
+- The [Activity stream](#activity) of the target user tells what each run changed, with links to its files, and every import, with a link to the new document in Paperless
+- In English, German, formal German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese: the settings, their messages, the Activity stream, the notifications and the folders that a new installation proposes follow the language of Nextcloud, the *Help* links open the guide in English or German, and the times follow the locale of your personal settings
+- [Notifications, setup checks, a health check and a status API](#being-notified) tell the administrators when the mirror keeps failing or has stopped, also in Uptime Kuma or Home Assistant, with a token for the monitor that opens nothing else
+- [`occ` commands](#command-line) for scripts, cron jobs and monitoring: a run or a dry-run with a batch size of its own or none, the status, and copies written again, with JSON output and exit codes
+- Accessible: the settings, the actions in Files and the form of the rule in Flow are checked with axe-core against WCAG 2.1 AA, with no serious or critical finding, in the light and the dark theme, on a computer and on a phone 320 pixels wide, where the settings and the form fit without scrolling sideways, and the settings work by keyboard alone, with a focus that shows and that the bar of the buttons never covers; the end-to-end tests check it in every change of the app
+- Signed releases: the same package in the Nextcloud App Store and on GitHub, with an SBOM and signed build provenance
 
 ## Usage
 
@@ -846,7 +952,7 @@ Files can also go to Paperless on their own: **Send to Paperless** is an operati
   <img src="images/diagrams/how-a-rule-of-flow-sends-a-file-to-paperless.svg" alt="How a rule of Flow sends a file to Paperless: Someone uploads, changes, moves, copies or tags a file in Nextcloud. Flow checks the conditions of the rules of the administrators with the operation Send to Paperless, such as the type of the file, a tag of its folder or the group of the user. When a rule matches, Paperless Sync queues the file for its owner with the tags of every matching rule, unless the app is not connected, the file is in the folder of Paperless Sync, has a marker such as [P123] or waits already. With the next run of cron, the background job uploads it as a file sent from Files, with the tags for every import of the inbox and those of the rule, and follows its task. The owner hears of an import that Paperless refused or that failed; one that worked stays in the log. The file stays where it is.">
 </picture>
 
-- **Only administrators make such rules,** as the uploads use the API token of the app, as from Files. *Group that may send files* is the group of the action in Files and doesn't limit a rule: its conditions choose whose files it sends. The background job sends them with the next run of cron, for the owner of each file; a file without one, as in a group folder, for the user who wrote it. While the app isn't connected to Paperless, a rule sends nothing.
+- **Only administrators make such rules,** as the uploads use the API token of the app, as from Files. *Group that may send files* is the group of the action in Files and doesn't limit a rule: its conditions choose whose files it sends. The background job sends them with the next run of cron, for the owner of each file; a file without one, as in a group folder, for the user who wrote it. While the app isn't connected to Paperless, a rule sends nothing. The account of the app needs **Add** for Documents and **View** for Paperless Tasks for it, also while the inbox is off and no group may send: the settings, and *Test connection*, don't know the rules of Flow.
 - **When the rule runs:** *File created* and *File updated* send a new or a changed file, *File renamed* and *File copied* a file that comes to where the rule matches, and *Tag assigned* a file the moment that someone gives it a tag. A file that waits for its upload or for its task isn't queued again, not by a second event and not by a second rule; the tags of every rule that matches the event go with it.
 - **The tags of the rule** follow the settings of the [inbox](#tags-of-the-inbox): a tag that Paperless lacks is created with *Create missing tags* and else left out, and the owner of the files hears of it in one notification that names the tags and the files, with a warning in the Nextcloud log, as the inbox reports it. Flow refuses to save a name with a comma or a line break, which separate the names, or one longer than the 128 characters that Paperless keeps.
 - **Files of the archive stay out,** as from Files: the files of the base folder, with per-user ownership of every user's, which the runs write, such as the copies of the archive and the files of the inbox, and every file whose name has a marker such as `[P123]`, so that a rule for every new PDF doesn't send the archive back to Paperless. A file whose content Paperless has already, by its checksum, isn't uploaded again.

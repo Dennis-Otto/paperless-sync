@@ -850,7 +850,7 @@ printf '\n== %s\n' "Versions in the README"
 # Nextcloud in badges that read appinfo/info.xml on main, so that they follow every
 # release and every raise of max-version by the upstream bot without an edit, and so
 # does that of README.de.md. The fields such as <span data-app="nextcloud">33–35</span>
-# in both READMEs and in the home pages and comparisons of the website are text on
+# in both READMEs and in the home pages, guides and comparisons of the website are text on
 # GitHub, which the hook of the website fills with the versions of info.xml. They may lag behind a max-version that the upstream bot raised,
 # so that its pull request passes on its own, but they never name another minimum or
 # more than info.xml.
@@ -882,7 +882,7 @@ php_text="$(info_versions "$php_min" "$(attribute max-version "$php")")"
 problems=0
 info_xml='https%3A%2F%2Fraw.githubusercontent.com%2FDennis-Otto%2Fpaperless-sync%2Fmain%2Fappinfo%2Finfo.xml'
 readmes=(README.md README.de.md)
-version_pages=("${readmes[@]}" docs/index.md docs/index.de.md docs/alternatives.md docs/alternatives.de.md)
+version_pages=("${readmes[@]}" docs/index.md docs/index.de.md docs/guide.md docs/guide.de.md docs/alternatives.md docs/alternatives.de.md)
 for readme in "${readmes[@]}"; do
   for query in '%2Finfo%2Fversion' \
     'concat%28%2F%2Fdependencies%2Fnextcloud%2F%40min-version%2C%27%E2%80%93%27%2C%2F%2Fdependencies%2Fnextcloud%2F%40max-version%29'; do
@@ -922,7 +922,7 @@ while IFS= read -r field; do
 done < <(grep -oE 'data-app="[^"]*">[^<]*<' "${version_pages[@]}" || true)
 for readme in "${readmes[@]}"; do
   if ! grep -qF 'data-app="nextcloud">' "$readme" || ! grep -qF 'data-app="php">' "$readme"; then
-    echo "The requirements in $readme name the versions in the fields <span data-app=\"nextcloud\"> and <span data-app=\"php\">; one of them is missing."
+    echo "The question whether the app fits in $readme names the versions in the fields <span data-app=\"nextcloud\"> and <span data-app=\"php\">; one of them is missing."
     problems=$((problems + 1))
   fi
 done
@@ -951,14 +951,15 @@ printf '\n== %s\n' "German documentation"
 # their English twin, README.md or docs/guide.md, which the language switches of GitHub
 # and of the website lead between. So both have the same outline: the same headings at
 # the same levels in the same order, the same snippets of the README for the website,
-# README.de.md in place of README.md, and the same diagrams, the German one NAME.de for
-# each NAME. A section that a change adds to one of them, moves or drops shows here, with
+# README.de.md in place of README.md and docs/guide.de.md in place of docs/guide.md, and
+# the same diagrams, the German one NAME.de for each NAME. A section that a change adds to one of them, moves or drops shows here, with
 # the place in both files; the words are for the translator, not for this check.
 #
 # The outline of a page, one entry per line: what it is, a tab, and its line. A heading
 # is its level, a snippet its marker or its include, and a diagram its source. Front
 # matter and code blocks have no entries. With "twin" as the second argument, the outline
 # that the German twin of the page must have: README.de.md for README.md in an include,
+# docs/guide.de.md for docs/guide.md,
 # and docs/diagrams/NAME.de.mmd for NAME.mmd.
 outline() {
   awk -v twin="${2:-}" '
@@ -974,7 +975,7 @@ outline() {
     }
     /^--8<-- "/ {
       text = $0
-      if (twin != "") sub(/"README\.md/, "\"README.de.md", text)
+      if (twin != "") { sub(/"README\.md/, "\"README.de.md", text); sub(/"docs\/guide\.md/, "\"docs/guide.de.md", text) }
       printf "snippet include %s\t%d\n", text, FNR
     }
     match($0, / src="[^"]*images\/diagrams\/[^"\/]+\.svg"/) {
@@ -1069,21 +1070,21 @@ broken_twin() {
     exit 1
   fi
 }
-broken_twin README.md 'of README.md asks for the heading of level 3 ("### Operations")' -e '/^### Eingang$/d'
-broken_twin README.md 'has the heading of level 4 ("#### Archiv") where line' -e 's/^### Archiv$/#### Archiv/'
+broken_twin docs/guide.md 'of docs/guide.md asks for the heading of level 3 ("### Operations")' -e '/^### Eingang$/d'
+broken_twin docs/guide.md 'has the heading of level 4 ("#### Archiv") where line' -e 's/^### Archiv$/#### Archiv/'
 # shellcheck disable=SC2016 # The $ of sed, the last line, which the shell must not expand.
 broken_twin docs/faq.md 'has the heading of level 2 ("## Mehr"), which docs/faq.md lacks' -e '$a ## Mehr'
-broken_twin README.md 'has the diagram docs/diagrams/how-paperless-sync-moves-documents.mmd where line' \
+broken_twin docs/guide.md 'has the diagram docs/diagrams/how-paperless-sync-moves-documents.mmd where line' \
   -e 's/how-paperless-sync-moves-documents\.de\.svg/how-paperless-sync-moves-documents.svg/'
-broken_twin README.md 'has the dark diagram docs/diagrams/how-paperless-sync-moves-documents.mmd where line' \
+broken_twin docs/guide.md 'has the dark diagram docs/diagrams/how-paperless-sync-moves-documents.mmd where line' \
   -e 's/how-paperless-sync-moves-documents\.de\.dark\.svg/how-paperless-sync-moves-documents.dark.svg/'
 # The last entry before the headings of level 3 that follow it is the diagram of the first
 # synchronization, whose line follows the page, which grows with its answers.
 first_line="$(grep -n 'src="images/diagrams/the-first-synchronization.de.svg"' docs/faq.de.md | cut -d: -f1)"
 broken_twin docs/faq.md "removed somewhere between there and line $first_line, the diagram docs/diagrams/the-first-synchronization.de.mmd, and line" \
   -e '/^### Wie oft läuft es?$/d'
-broken_twin docs/guide.md 'has the snippet include --8<-- "README.md:features" where line' \
-  -e 's/README\.de\.md:features/README.md:features/'
+broken_twin docs/guide.md 'has the snippet include --8<-- "README.md:help" where line' \
+  -e 's/README\.de\.md:help/README.md:help/'
 # shellcheck disable=SC2016 # The $ of sed, the last line, which the shell must not expand.
 broken_twin docs/faq.md 'it ends where line' -e '/^### Wie deinstalliere ich Paperless Sync?$/,$d'
 rm -rf "$twin_copy"
