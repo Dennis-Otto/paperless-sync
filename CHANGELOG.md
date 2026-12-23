@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.11.1](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.0...v1.11.1) (2026-12-23)
+
+### Changes
+
+- **Tags in Nextcloud:** with *Show Paperless tags as Nextcloud tags*, a tag that you rename in Paperless, also in its case alone, is renamed in Nextcloud and stays the same tag on its files. The rules of Nextcloud that name it, such as those of Flow or of *File access control*, go on working, and the run no longer changes every copy.
+- **Setup checks that lead to the fix:** in *Administration → Overview*, the check of a failed run names the error in full, up to 500 characters instead of 200, in your language when the app explains it, and links to the messages and their fixes. The warning about the background jobs of Nextcloud and the one that no run starts link to their part of the troubleshooting page.
+
+### Bug fixes
+
+- **The folders of the inbox stay:** with *Subfolders become tags*, a folder that you prepared, such as `Invoice` or `Letter`, no longer disappears once its last file is imported. The settings page now says which folders *Remove empty folders after moves and deletions* removes.
+- **More names follow a rename in Paperless:** *Tags for every import*, the tags of the subfolders of the inbox and those of the rules of Flow go on reaching new documents after someone renames them in Paperless. The setting takes the new name, a folder and a rule keep theirs, and the report says so.
+- **Per-user ownership:** a user whom you rename in Paperless keeps their archive in Nextcloud. The next run writes the new name into *Paperless users with another Nextcloud ID*. When Nextcloud has another user with that name, their documents stay where they are, and the report asks you to name the user.
+- **Settings page:** the warning on top of the page that the last runs failed goes once a run has succeeded, instead of staying until you load the page again.
+- The report counts the copies that a run moved to the deleted folder as *Moved to deleted folder*, on the settings page and in `occ paperless_sync:run`. *Moved to trash* read as if they were in the trash bin of Nextcloud, above all in French, Spanish and Chinese.
+- The hint below the API token says that *Send to Paperless*, which is on for the administrators by default, needs the permission to add documents as well, not the inbox alone.
+- French, Spanish, Dutch and German name the boxes and buttons of Paperless and of Nextcloud as these show them, such as *Vue* and *Vista* for the permission *View*, *Bearbeiten* for *Change*, the switches of a webhook in a workflow, and *Tâches d’arrière-plan* for the background jobs.
+- Chinese no longer says that every import of the inbox gives its files the tags of a rule of Flow, and the Activity stream joins changes and files with Chinese commas.
+- Many texts in Spanish, French, Dutch, Chinese and formal German read better: one form of address, one word for one thing, and in French no line that starts with a colon.
+- When a run could not add one entry to the Activity stream, such as while the database was locked, those of its other imports appear all the same. No later run told of them.
+- The connection checklist gives the reason why Nextcloud can't store the files of a user in the language of its reader, and `occ paperless_sync:create-account` in English, whatever the default language of Nextcloud is.
+- `occ paperless_sync:create-account` tells a file that it can't read from an empty one and from one with more than a token, and says how to go on when the account exists in Paperless but its token could not be stored.
+- Each change and each error in the output of `occ` stays on a line of its own, also when Paperless or Nextcloud put a line break into it.
+
 ## [1.11.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.16...v1.11.0) (2026-12-22)
 
 ### Features
