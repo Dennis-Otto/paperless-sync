@@ -33,7 +33,7 @@ import threading
 import time
 import webbrowser
 from collections.abc import Callable, Sequence
-from dataclasses import astuple, dataclass, field
+from dataclasses import astuple, dataclass, field, replace
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from blueprint.bootstrap import (
     ANSWERS,
+    SIGNED_OUT,
     Answer,
     CreateError,
     Finding,
@@ -63,6 +64,7 @@ from blueprint.checklist import (
     release_app_name,
 )
 from blueprint.github import API_VERSION_HEADER
+from blueprint.project_files import conflicts, leave_deleted
 
 KEY_NAME = "RELEASE_AUTOMATION_PRIVATE_KEY"
 ENVIRONMENT = "release"
@@ -418,6 +420,17 @@ def name_app(run: Runner, root: Path, steps: list[list[str]]) -> str:
                 f" and the app isn't named yet. Fix that, and go on with:\n{left}"
             )
         pull = result.stdout.strip()
+        if "--defaults" in step:
+            # Copier wrote the files of the sample anew that the owner had deleted.
+            for path in leave_deleted(run, root):
+                print(f"    left away, as this repository had deleted it: {path}")
+            if marked := conflicts(run, root):
+                left = "\n".join(f"  {shlex.join(item)}" for item in steps[place + 1 :])
+                raise AppError(
+                    f"Copier left a conflict in {', '.join(marked)}. The private key is"
+                    " set, and the app isn't named yet: keep the lines that belong, delete"
+                    f" the markers, and go on with:\n{left}"
+                )
     return pull
 
 
@@ -489,6 +502,15 @@ def github_findings(run: Runner, root: Path) -> tuple[list[Finding], str]:
     login = str(body(user).get("login", "")) if user.found else ""
     if not login:
         said = user.text.splitlines()[0] if user.text else "gh said nothing"
+        if user.found is None and user.text and not SIGNED_OUT.search(user.text):
+            # Such as no network or an error of GitHub: signing in again won't help.
+            return [
+                Finding(
+                    False,
+                    f"GitHub didn't say who gh is signed in as: {said}",
+                    "run it again once GitHub answers: https://www.githubstatus.com",
+                )
+            ], ""
         return [
             Finding(
                 False,
@@ -528,48 +550,63 @@ def branch_findings(run: Runner, root: Path) -> list[Finding]:
         else Finding(
             False,
             "This folder isn't on main, where the pull request has to start",
-            "git switch main, or add --no-update",
+            "git switch main",
         ),
         Finding(True, f"No branch {BRANCH} is left of an earlier attempt")
         if left is None
         else Finding(
             False,
             f"The branch {BRANCH} is left of an earlier attempt",
-            f"git branch -D {BRANCH}, or add --no-update",
+            f"git branch -D {BRANCH}",
         ),
     ]
+
+
+def clean_finding(run: Runner, root: Path) -> Finding:
+    """Whether the folder has no changes that no commit holds, which Copier refuses."""
+    status = installed(run, ["git", "status", "--porcelain"], root)
+    if status is None:
+        return Finding(
+            False,
+            "Git can't read this folder, which has to be the copy of the blueprint",
+            f"{TOOL} create",
+        )
+    if not status.stdout.strip():
+        return Finding(True, "This folder has no changes that a commit doesn't hold")
+    return Finding(
+        False,
+        "This folder has changes that no commit holds, which Copier refuses",
+        "commit them or stash them",
+    )
+
+
+def copier_finding(copier: Sequence[str]) -> Finding:
+    """Whether a program runs here that brings Copier, or Copier itself."""
+    if copier:
+        return Finding(True, f"Copier runs with {copier[0]}")
+    return Finding(
+        False,
+        "Neither uv, pipx nor Copier is installed, which the answers need",
+        "install uv, https://docs.astral.sh/uv/",
+    )
 
 
 def local_findings(run: Runner, root: Path) -> tuple[list[Finding], list[str]]:
     """Whether Copier can write the answers: it refuses a folder with changes that no
     commit holds, and the command that runs it; and whether git signs the commit of
-    the answers, which main takes signed only."""
-    status = installed(run, ["git", "status", "--porcelain"], root)
-    clean = (
-        Finding(
-            False,
-            "Git can't read this folder, which has to be the copy of the blueprint",
-            f"{TOOL} create",
-        )
-        if status is None
-        else Finding(True, "This folder has no changes that a commit doesn't hold")
-        if not status.stdout.strip()
-        else Finding(
-            False,
-            "This folder has changes that no commit holds, which Copier refuses",
-            "commit them or stash them, or add --no-update",
-        )
-    )
+    the answers, which main takes signed only. Every one of them but the last makes way
+    for --no-update, which leaves the answers to the owner."""
     copier = copier_command(run, root)
     return [
-        clean,
-        *branch_findings(run, root),
-        Finding(True, f"Copier runs with {copier[0]}")
-        if copier
-        else Finding(
-            False,
-            "Neither uv, pipx nor Copier is installed, which the answers need",
-            "install uv, https://docs.astral.sh/uv/, or add --no-update",
+        *(
+            replace(finding, fix=f"{finding.fix}, or add --no-update")
+            if finding.ok is False and not finding.fix.startswith(TOOL)
+            else finding
+            for finding in (
+                clean_finding(run, root),
+                *branch_findings(run, root),
+                copier_finding(copier),
+            )
         ),
         signing_finding(run, root),
     ], copier
