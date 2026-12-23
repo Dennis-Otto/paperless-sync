@@ -167,6 +167,7 @@ Wer einen Ordner des Archivs teilen darf, sein Eigentümer oder jemand, mit dem 
 
 - **Mit einem Benutzer oder einer Gruppe von Nextcloud:** Tippe den Namen ein und wähle **Nur anzeigen**, damit niemand eine Kopie bearbeitet, die die nächste Änderung in Paperless ersetzt.
 - **Mit jemandem ohne Konto,** etwa einer Steuerberatung: **Link teilen** erstellt einen öffentlichen Link. Wähle **Nur anzeigen**, setze ein **Ablaufdatum** und ein **Passwort**, und sende das Passwort auf einem anderen Weg als den Link. Wer den Link hat, sieht die Dateien, nicht Paperless.
+- **Nur einen Teil, für jemanden mit Konto:** Ein Administrator kann einem Benutzer [die Dokumente einer gespeicherten Ansicht von Paperless](guide.de.md#a-saved-view-for-one-user) geben, etwa einer Steuerberatung die dieses Jahres, in einem eigenen Archiv.
 
 Das Archiv eines Haushalts, geteilt:
 

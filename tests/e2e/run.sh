@@ -904,6 +904,14 @@ SCENARIOS=(
 	'no-owner: connection'
 	'languages: connection'
 )
+# The scenarios that end without the copy of P123, which most of those after them read, each with
+# the later one that brings it back. A selection that runs a scenario of the archive after that one
+# runs it as well, as a full run does: E2E_ONLY="status conflicts" runs restore between them.
+declare -A BRINGS_BACK=(
+	[excluded-tags]=quota
+	[deletion]=restore
+	[inbox]=restore
+)
 # The checks in the browser of the scenario browser, in the order of a full run, with the
 # scenarios that leave what each needs. languages.mjs is the scenario languages of its own, as it
 # takes away what the others read.
@@ -1692,18 +1700,19 @@ scenario_inbox() {
 	fi
 	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Insurance' >/dev/null
 
-	# A folder may name the document type and the correspondent of its files instead of a tag.
-	for folder in 'Documents/Paperless/Inbox/Type%3DInvoice' 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH'; do
+	# A folder may name the document type, the correspondent and a custom field of its files instead of a tag.
+	FIELDS_FOLDER='Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/Invoice%20number%3DINV-7'
+	for folder in 'Documents/Paperless/Inbox/Type%3DInvoice' 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH' "${FIELDS_FOLDER}"; do
 		dav_status sync-target MKCOL "${folder}" >/dev/null
 	done
-	dav_upload sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf' '%PDF-1.4 Synthetic inbox PDF bill.'
+	dav_upload sync-target "${FIELDS_FOLDER}/bill.pdf" '%PDF-1.4 Synthetic inbox PDF bill.'
 	sync_run false "${TMP_DIR}/import-fields.json"
 	assert_json import-fields "${TMP_DIR}/import-fields.json"
 	mock_state > "${TMP_DIR}/mock-fields.json"
 	assert_json mock-fields "${TMP_DIR}/mock-fields.json"
 	control /control/tasks/success >/dev/null
 	sync_run false "${TMP_DIR}/import-fields-success.json"
-	assert_dav_missing sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf'
+	assert_dav_missing sync-target "${FIELDS_FOLDER}/bill.pdf"
 	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Type%3DInvoice' >/dev/null
 	save_settings "${TMP_DIR}/inbox-tags-off-settings.json" inbox_folder_tags=0 inbox_create_tags=0 'inbox_tags='
 
@@ -2537,8 +2546,11 @@ tag_shares() {
 # A share of the base folder that the target user made by hand before still shows them P124: the
 # settings list it, and their removal of it, as the button of the page asks, leaves them only
 # their copy of P123. Once their line is gone, the next run takes P123 from their files as well,
-# into their trash bin.
+# into their trash bin. A saved view in the line does the same for its documents: it gives them both,
+# and then P124 alone; while it shows none, or is deleted in Paperless, their copy of P124 stays,
+# and the archive of the target user goes on.
 scenario_user_tags() {
+	local user_views
 	control /control/scenario/user-tags
 	curl --fail-with-body --silent --show-error \
 		--user "sync-target:${PASSWORD}" \
@@ -2580,6 +2592,28 @@ assert answer["removed"] == 1 and sys.argv[2] not in [share["id"] for share in a
 	assert_dav_missing e2e-other "${INITIAL_PATH}"
 	assert_dav_file sync-target "${INITIAL_PATH}" 'Synthetic Paperless archive document'
 	assert_trashed e2e-other '2026-08-26 - Monthly invoice [P123].pdf' "${TMP_DIR}/trash-before-user-tags.txt"
+
+	control /control/view/invoices
+	save_settings "${TMP_DIR}/user-view-settings.json" 'user_tags=e2e-other = VIEW:3'
+	sync_run false "${TMP_DIR}/user-view.json"
+	assert_dav_file e2e-other "${INITIAL_PATH}" 'Synthetic Paperless archive document'
+	assert_dav_file e2e-other "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
+	control /control/view/statements
+	sync_run false "${TMP_DIR}/user-view-followed.json"
+	assert_dav_missing e2e-other "${INITIAL_PATH}"
+	assert_dav_file sync-target "${INITIAL_PATH}" 'Synthetic Paperless archive document'
+	for user_views in empty deleted; do
+		control "/control/view/${user_views}"
+		sync_run false "${TMP_DIR}/user-view-${user_views}.json"
+		assert_json "user-view-${user_views}" "${TMP_DIR}/user-view-${user_views}.json"
+		assert_dav_file e2e-other "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
+		assert_dav_missing e2e-other "${INITIAL_PATH}"
+	done
+	control /control/view/invoices
+	save_settings "${TMP_DIR}/user-view-removed-settings.json" 'user_tags='
+	sync_run false "${TMP_DIR}/user-view-removed.json"
+	assert_dav_missing e2e-other "${STATEMENT_PATH}"
+	assert_dav_file sync-target "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
 }
 
 # "No owner" for the imported documents: Paperless makes the account of the app the owner of each
@@ -2697,11 +2731,36 @@ check_scenario_list() {
 	fi
 }
 
+# Whether a scenario needs another one, itself or through one of those that it needs.
+needs_scenario() {
+	local need
+	for need in ${NEEDS["$1"]}; do
+		if [[ "${need}" == "$2" ]] || needs_scenario "${need}" "$2"; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Adds to wanted, of plan_scenarios, what its scenarios need. It comes before them in the list, so
+# one pass from the end of the list also finds what those need.
+want_needs() {
+	local name need index
+	for ((index = ${#SCENARIO_NAMES[@]} - 1; index >= 0; index--)); do
+		name="${SCENARIO_NAMES[index]}"
+		if [[ -n "${wanted["${name}"]:-}" ]]; then
+			for need in ${NEEDS["${name}"]}; do
+				wanted["${need}"]=1
+			done
+		fi
+	done
+}
+
 # What this run runs, from E2E_ONLY and E2E_BROWSER, into PLAN and BROWSER_PLAN.
 PLAN=()
 BROWSER_PLAN=""
 plan_scenarios() {
-	local name need index
+	local name need later after
 	local -A wanted=() checks=()
 	for name in ${E2E_ONLY}; do
 		if [[ -z "${NEEDS["${name}"]+set}" ]]; then
@@ -2750,15 +2809,24 @@ plan_scenarios() {
 	if [[ "${E2E_LANGUAGES}" != 1 ]]; then
 		unset 'wanted[languages]'
 	fi
-	# What a scenario needs comes before it in the list, so one pass from the end of the list also
-	# finds what those need.
-	for ((index = ${#SCENARIO_NAMES[@]} - 1; index >= 0; index--)); do
-		name="${SCENARIO_NAMES[index]}"
-		if [[ -n "${wanted["${name}"]:-}" ]]; then
-			for need in ${NEEDS["${name}"]}; do
-				wanted["${need}"]=1
-			done
+	want_needs
+	# A scenario of the archive that comes after the one that brings a copy back needs that one, too.
+	for name in "${SCENARIO_NAMES[@]}"; do
+		need="${BRINGS_BACK["${name}"]:-}"
+		if [[ -z "${need}" || -z "${wanted["${name}"]:-}" || -n "${wanted["${need}"]:-}" ]]; then
+			continue
 		fi
+		after=0
+		for later in "${SCENARIO_NAMES[@]}"; do
+			if [[ "${after}" == 1 && -n "${wanted["${later}"]:-}" ]] && needs_scenario "${later}" moves; then
+				wanted["${need}"]=1
+				want_needs
+				break
+			fi
+			if [[ "${later}" == "${need}" ]]; then
+				after=1
+			fi
+		done
 	done
 	for name in "${SCENARIO_NAMES[@]}"; do
 		if [[ -n "${wanted["${name}"]:-}" ]]; then

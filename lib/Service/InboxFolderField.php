@@ -34,20 +34,32 @@ final class InboxFolderField {
 	) {
 	}
 
-	/** The field that a folder of this name sets, or null for a folder that names a tag. */
+	/** The document type or the correspondent that a folder of this name sets, or null for any other folder. */
 	public static function of(string $folder): ?self {
-		// The equals sign of a Chinese keyboard counts as any other.
-		$parts = preg_split('/[=＝]/u', $folder, 2) ?: [];
-		$name = trim($parts[1] ?? '');
-		if ($name === '') {
-			return null;
-		}
+		[$field, $name] = self::parts($folder) ?? ['', ''];
 		foreach (self::WORDS as $list => $words) {
-			if (in_array(mb_strtolower(trim($parts[0])), $words, true)) {
+			if (in_array(mb_strtolower($field), $words, true)) {
 				return new self($list, $name, trim($folder));
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * What stands before and after the equals sign in the name of a folder, or null without both.
+	 *
+	 * @return array{string, string}|null
+	 */
+	public static function parts(string $folder): ?array {
+		// The equals sign of a Chinese keyboard counts as any other.
+		$parts = array_map(trim(...), preg_split('/[=＝]/u', $folder, 2) ?: []);
+
+		return count($parts) === 2 && $parts[0] !== '' && $parts[1] !== '' ? [$parts[0], $parts[1]] : null;
+	}
+
+	/** Whether a folder may name a custom field of Paperless, which only the list of Paperless tells, and else names a tag. */
+	public static function mayBeCustom(string $folder): bool {
+		return self::parts($folder) !== null && self::of($folder) === null;
 	}
 }

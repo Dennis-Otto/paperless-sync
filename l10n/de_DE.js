@@ -36,6 +36,11 @@ OC.L10N.register(
 		"Paperless Sync %1$s: %2$s": "Paperless Sync hat %1$s: %2$s",
 		"%1$s and %2$s": "%1$s und %2$s",
 		"%1$s, %2$s": "%1$s, %2$s",
+		"%1$s; %2$s": "%1$s; %2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s (Team %3$s)",
+		"%1$s → the members of the Team %2$s": "%1$s → die Mitglieder des Teams %2$s",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → die Mitglieder der Talk-Unterhaltung %2$s",
+		"%1$s → the members of the Deck board %2$s": "%1$s → die Mitglieder des Deck-Boards %2$s",
 		"{file} was imported into Paperless as {document}": "{file} wurde als {document} in Paperless importiert",
 		"{file} was imported into Paperless": "{file} wurde in Paperless importiert",
 		"Paperless could not import {file}": "Paperless konnte {file} nicht importieren",
@@ -196,7 +201,10 @@ OC.L10N.register(
 		"The saved view %s filters by \"More like this\", whose result changes with every new document, so the archive can't follow it. Choose a view without that filter.": "Die gespeicherte Ansicht %s filtert nach „Ähnliche Dokumente“, deren Ergebnis sich mit jedem neuen Dokument ändert, daher kann das Archiv ihr nicht folgen. Wählen Sie eine Ansicht ohne diesen Filter.",
 		"The saved view %1$s has a filter that Paperless Sync does not know (rule %2$s of Paperless), so a run can't tell which documents it shows. Every copy stays as it is. Update Paperless Sync, or choose a view without that filter.": "Die gespeicherte Ansicht %1$s hat einen Filter, den Paperless Sync nicht kennt (Regel %2$s von Paperless), daher weiß ein Lauf nicht, welche Dokumente sie zeigt. Jede Kopie bleibt, wie sie ist. Aktualisieren Sie Paperless Sync oder wählen Sie eine Ansicht ohne diesen Filter.",
 		"Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.": "Paperless hat die gespeicherte Ansicht {from} in {to} umbenannt: Das Archiv spiegelt ihre Dokumente wie zuvor.",
-		"The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.": "Das Archiv hat Kopien von {count} Dokumenten, die die gespeicherte Ansicht {name} nicht zeigt. Sie gehen in den Papierkorb ihres Benutzers in Nextcloud, höchstens {limit} je Lauf.",
+		"_The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each._::_The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run._": [
+			"Das Archiv verliert %n Kopie, da die Einstellungen oder Paperless ihm das Dokument nicht mehr geben. Sie geht mit einem der nächsten Läufe in den Papierkorb ihres Benutzers in Nextcloud, höchstens {limit} je Lauf.",
+			"Das Archiv verliert insgesamt %n Kopien, da die Einstellungen oder Paperless ihm ihre Dokumente nicht mehr geben. Sie gehen in den Papierkorb ihres Benutzers in Nextcloud, höchstens {limit} je Lauf."
+		],
 		"_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again._::_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again._": [
 			"Paperless zeigt in der gespeicherten Ansicht {name} kein Dokument. Eine leere Ansicht leert nie das Archiv, daher bleibt %n Kopie, bis die Ansicht wieder ein Dokument zeigt.",
 			"Paperless zeigt in der gespeicherten Ansicht {name} kein Dokument. Eine leere Ansicht leert nie das Archiv, daher bleiben %n Kopien, bis die Ansicht wieder ein Dokument zeigt."
@@ -350,7 +358,9 @@ OC.L10N.register(
 		"It is in the trash of Paperless. \"Paperless trash behavior\" says what a run does with its copies.": "Es ist im Papierkorb von Paperless. „Verhalten beim Paperless-Papierkorb“ sagt, was ein Lauf mit seinen Kopien macht.",
 		"Paperless has it: P%1$s, %2$s": "Paperless hat es: P%1$s, %2$s",
 		"Add a tag": "Tag hinzufügen",
+		"Add a tag or a saved view": "Tag oder gespeicherte Ansicht hinzufügen",
 		"Tags of Paperless": "Tags von Paperless",
+		"Tags and saved views of Paperless": "Tags und gespeicherte Ansichten von Paperless",
 		"Pick a tag of Paperless, or type its name and press Enter; a tag that Paperless does not have yet works too.": "Wählen Sie einen Tag von Paperless, oder tippen Sie seinen Namen und drücken Sie die Eingabetaste; auch ein Tag, den Paperless noch nicht hat, funktioniert.",
 		"Only mirror documents with these tags": "Nur Dokumente mit diesen Tags spiegeln",
 		"Only the documents of a saved view": "Nur die Dokumente einer gespeicherten Ansicht",
@@ -470,6 +480,7 @@ OC.L10N.register(
 		"Tags: {tags}": "Tags: {tags}",
 		"Document type: {name}": "Dokumenttyp: {name}",
 		"Correspondent: {name}": "Korrespondent: {name}",
+		"Custom fields: {fields}": "Zusatzfelder: {fields}",
 		"The tag {name} is created in Paperless.": "Der Tag {name} wird in Paperless angelegt.",
 		"Tags in Nextcloud added: {tags}": "Tags in Nextcloud hinzugefügt: {tags}",
 		"Tags in Nextcloud removed: {tags}": "Tags in Nextcloud entfernt: {tags}",
@@ -485,9 +496,9 @@ OC.L10N.register(
 			"Paperless zeigt dem Konto keinen Tag namens {names}, daher gehen die Dateien des Eingangs ohne ihn an Paperless. Legen Sie den Tag in Paperless an oder teilen Sie ihn mit dem Konto, oder schalten Sie „Fehlende Tags anlegen“ ein.",
 			"Paperless zeigt dem Konto keine Tags namens {names}, daher gehen die Dateien des Eingangs ohne sie an Paperless. Legen Sie die Tags in Paperless an oder teilen Sie sie mit dem Konto, oder schalten Sie „Fehlende Tags anlegen“ ein."
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"Paperless zeigt dem Konto keinen Dokumenttyp oder Korrespondenten für den Ordner {names}, daher gehen seine Dateien ohne ihn an Paperless. Legen Sie ihn in Paperless an oder teilen Sie ihn mit dem Konto.",
-			"Paperless zeigt dem Konto keinen Dokumenttyp oder Korrespondenten für die Ordner {names}, daher gehen ihre Dateien ohne ihn an Paperless. Legen Sie sie in Paperless an oder teilen Sie sie mit dem Konto."
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"Paperless zeigt dem Konto keinen Dokumenttyp, Korrespondenten oder Wert eines Zusatzfelds für den Ordner {names}, daher gehen seine Dateien ohne ihn an Paperless. Korrigieren Sie den Ordner, legen Sie ihn in Paperless an oder teilen Sie ihn mit dem Konto.",
+			"Paperless zeigt dem Konto keinen Dokumenttyp, Korrespondenten oder Wert eines Zusatzfelds für die Ordner {names}, daher gehen ihre Dateien ohne ihn an Paperless. Korrigieren Sie die Ordner, legen Sie sie in Paperless an oder teilen Sie sie mit dem Konto."
 		],
 		"Open the folder in Files": "Den Ordner in Dateien öffnen",
 		"The report is copied to the clipboard.": "Der Bericht ist in die Zwischenablage kopiert.",
@@ -764,6 +775,8 @@ OC.L10N.register(
 		"Paperless did not list its users, which the archive path template needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless hat seine Benutzer nicht aufgelistet, die die Archiv-Pfadvorlage für {{ owner_username }} braucht; der Benutzer des API-Tokens braucht die Berechtigung, Benutzer anzuzeigen: %s",
 		"Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s": "Paperless hat seine Zusatzfelder nicht aufgelistet, die die Archiv-Pfadvorlage verwendet; der Benutzer des API-Tokens braucht die Berechtigung, Zusatzfelder anzuzeigen: %s",
 		"Archive of %1$s: %2$s Its documents wait until Nextcloud can store them.": "Archiv von %1$s: %2$s Seine Dokumente warten, bis Nextcloud sie speichern kann.",
+		"Archive of %1$s: %2$s": "Archiv von %1$s: %2$s",
+		"The runs leave the archive of this user as it is until they can follow the view.": "Die Läufe lassen das Archiv dieses Benutzers, wie es ist, bis sie der Ansicht folgen können.",
 		"Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s": "Metadaten: Paperless hat seine Zusatzfelder nicht aufgelistet, die die Metadaten neben dem Archiv nennen, daher schreibt der Lauf keine Metadaten; der Benutzer des API-Tokens braucht die Berechtigung, Zusatzfelder anzuzeigen: %s",
 		"Not enough free space in Nextcloud: the file needs %1$s bytes, and %2$s are free.": "Nextcloud hat nicht genug freien Speicherplatz: Die Datei braucht %1$s Bytes, und %2$s sind frei.",
 		"View for Documents": "„Anzeigen“ für Dokumente",
@@ -888,7 +901,7 @@ OC.L10N.register(
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "Jeder Lauf schlägt fehl, bis Sie einen anderen Zielbenutzer wählen. Ein neues Konto mit der ID %s bekäme jedes Dokument.",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "Import %1$s: Paperless konnte den früheren Inhalt nicht importieren: %2$s; die Datei hat sich seit dem Hochladen geändert, daher lädt ein Lauf ihren neuen Inhalt hoch",
 		"Sent to Paperless without %s": "Ohne %s an Paperless gesendet",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Das Konto von Paperless Sync sieht in Paperless keinen Tag mit einem solchen Namen oder keinen Dokumenttyp oder Korrespondenten, den ein solcher Ordner nennt, daher gingen diese Dateien ohne ihn dorthin: %s. Bitten Sie einen Administrator, ihn in Paperless anzulegen oder mit dem Konto zu teilen oder, für Tags, „Fehlende Tags anlegen“ einzuschalten.",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Das Konto von Paperless Sync sieht in Paperless keinen Tag mit einem solchen Namen oder keinen Dokumenttyp, Korrespondenten oder Wert eines Zusatzfelds, den ein solcher Ordner nennt, daher gingen diese Dateien ohne ihn dorthin: %s. Bitten Sie einen Administrator, ihn in Paperless anzulegen oder mit dem Konto zu teilen oder, für Tags, „Fehlende Tags anlegen“ einzuschalten.",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless oder ein Proxy davor leitet die Anfragen von Paperless Sync nach %1$s um (HTTP %2$s). Tragen Sie %3$s als Adresse von Paperless in den Einstellungen von Paperless Sync ein.",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless oder ein Proxy davor leitet die Anfragen von Paperless Sync nach %1$s um (HTTP %2$s). Tragen Sie die Adresse ein, unter der Paperless ohne Umleitung antwortet: Ein Proxy, der eine Anmeldung verlangt, muss die API von Paperless durchlassen.",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless oder ein Proxy davor leitet nach %1$s um (HTTP %2$s).",
@@ -961,7 +974,7 @@ OC.L10N.register(
 		"Enter it when browsers reach Paperless at another address than Nextcloud does, such as https://paperless.example.com instead of http://paperless:8000. The links to Paperless then lead there.": "Geben Sie sie ein, wenn Browser Paperless unter einer anderen Adresse erreichen als Nextcloud, etwa https://paperless.example.com statt http://paperless:8000. Die Links zu Paperless führen dann dorthin.",
 		"Deletes the stored token and turns scheduled synchronization off. The other settings and the files stay.": "Löscht das gespeicherte Token und schaltet die geplante Synchronisation aus. Die anderen Einstellungen und die Dateien bleiben.",
 		"With \"Each user\", everyone finds the documents of their user of Paperless in their own files. The target user gets those without an owner and those whose owner has no user of Nextcloud.": "Mit „Jeder Benutzer“ findet jeder die Dokumente seines Benutzers von Paperless in seinen eigenen Dateien. Der Zielbenutzer erhält die ohne Eigentümer und die, deren Eigentümer keinen Benutzer von Nextcloud hat.",
-		"Each user in this table gets the documents with at least one of their tags in an archive of their own, and no other document. The target user always gets every document.": "Jeder Benutzer in dieser Tabelle erhält die Dokumente mit mindestens einem seiner Tags in einem eigenen Archiv, und kein anderes Dokument. Der Zielbenutzer erhält immer jedes Dokument.",
+		"Each user in this table gets the documents with at least one of their tags, or in one of their saved views of Paperless, in an archive of their own, and no other document. The target user always gets every document.": "Jeder Benutzer in dieser Tabelle erhält die Dokumente mit mindestens einem seiner Tags oder aus einer seiner gespeicherten Ansichten von Paperless in einem eigenen Archiv, und kein anderes Dokument. Der Zielbenutzer erhält immer jedes Dokument.",
 		"When it synchronizes": "Wann synchronisiert wird",
 		"A large archive arrives in several runs: 4,000 documents take 40 runs of 100.": "Ein großes Archiv kommt in mehreren Läufen: 4.000 Dokumente brauchen 40 Läufe zu je 100.",
 		"Which documents come to Nextcloud": "Welche Dokumente nach Nextcloud kommen",
@@ -992,7 +1005,7 @@ OC.L10N.register(
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "Schreiben Sie Variablen als {{ name }} und ein Zusatzfeld von Paperless als {{ custom_fields.Name }}; {{ id }} ist Pflicht.",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "Jeder Dateiname behält die Markierung [P{{ id }}] und endet mit {{ extension }}; fehlen sie in der Vorlage, werden sie ergänzt.",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "Mit „Unterordner werden zu Tags“ bekommt eine Datei im Unterordner Steuer/2026 des Eingangs die Tags Steuer und 2026, gefunden über ihre Namen in jeder Schreibweise.",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "Ein Unterordner namens Dokumenttyp=Rechnung oder Korrespondent=Example GmbH setzt den Dokumenttyp oder den Korrespondenten statt eines Tags.",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "Ein Unterordner namens Dokumenttyp=Rechnung oder Korrespondent=Example GmbH setzt den Dokumenttyp oder den Korrespondenten statt eines Tags, und Projekt=Haus das Zusatzfeld Projekt, sobald Paperless eines mit diesem Namen hat.",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Ein Arbeitsablauf von Paperless ruft diesen Webhook auf, wenn er ein Dokument hinzufügt oder ändert, und die Kopie des Dokuments ändert sich in Sekunden statt mit dem nächsten geplanten Lauf.",
 		"_%n file so far_::_%n files so far_": [
 			"%n Datei bisher",

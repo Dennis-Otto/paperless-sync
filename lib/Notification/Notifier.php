@@ -167,7 +167,7 @@ final class Notifier implements INotifier {
 			throw new UnknownNotificationException();
 		}
 		$notification->setParsedSubject($l->t('Sent to Paperless without %s', [$tags]))
-			->setParsedMessage($l->t('The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on "Create missing tags".', [$files]));
+			->setParsedMessage($l->t('The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on "Create missing tags".', [$files]));
 	}
 
 	/**

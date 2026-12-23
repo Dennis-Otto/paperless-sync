@@ -143,12 +143,14 @@ final class SendServiceTest extends TestCase {
 	public function testASubfolderSetsTheDocumentType(): void {
 		$this->configService->save(['inbox_folder_tags' => true, 'send_group' => 'scanners'] + self::validSettings());
 		$this->paperless->documentTypes = ['7' => 'Invoice'];
-		$this->queue('Scans/Type=Invoice/a.pdf', 'Type=Invoice');
+		$this->paperless->customFields = ['3' => ['name' => 'Project', 'type' => 'string', 'options' => []]];
+		$this->queue('Scans/Type=Invoice/a.pdf', 'Type=Invoice/Project=House');
 		$this->queue('Scans/Correspondent=Nobody/b.pdf', 'Correspondent=Nobody');
 
 		$this->service->process();
 
 		self::assertSame(['a.pdf' => ['correspondent' => null, 'documentType' => 7], 'b.pdf' => ['correspondent' => null, 'documentType' => null]], $this->paperless->uploadFields);
+		self::assertSame(['a.pdf' => [3 => 'House'], 'b.pdf' => []], $this->paperless->uploadValues);
 		self::assertSame([['tags' => 'Correspondent=Nobody', 'files' => 'b.pdf']], array_map(static fn (TestNotification $notification): array => $notification->getSubjectParameters(), $this->notifications));
 	}
 
@@ -1223,6 +1225,28 @@ final class SendServiceTest extends TestCase {
 		$this->service->process();
 
 		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_IMPORTED, $id, 'Scans/receipt.pdf', 77);
+		self::assertCount(1, $this->paperless->uploads);
+	}
+
+	/**
+	 * A Paperless that answers every question but the one for the task, such as with an error of its
+	 * own for a task that it can't read, would keep the file on its way for good: after a week, its
+	 * sender hears of it, once Paperless has said that it has no document with the content.
+	 */
+	public function testAnImportWhoseTaskPaperlessNeverAnswersForEndsAfterAWeek(): void {
+		$id = $this->sent('Scans/receipt.pdf', new PaperlessRequestException('Paperless answered with HTTP 500.', status: 500));
+		$this->clock->advance(7 * 86400 - 1);
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'Its task has a week.');
+		$this->clock->advance(1);
+		$this->paperless->findException = new RuntimeException('Paperless could not search its documents.');
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'A Paperless that is down ends no import, however long.');
+		$this->paperless->findException = null;
+
+		$this->service->process();
+
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_FAILED, $id, 'Scans/receipt.pdf', null, 'Paperless has not said for a week how the import ended (Paperless answered with HTTP 500.), so look for the document there before you send the file again.');
 		self::assertCount(1, $this->paperless->uploads);
 	}
 

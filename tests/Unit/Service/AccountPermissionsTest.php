@@ -76,7 +76,7 @@ final class AccountPermissionsTest extends TestCase {
 			],
 			'the tags of the folders of the inbox, created when missing' => [
 				['inbox_enabled' => true, 'inbox_folder_tags' => true, 'inbox_create_tags' => true] + $none,
-				['view_document', 'add_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'add_tag', 'view_paperlesstask', 'view_uisettings'],
+				['view_document', 'add_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'add_tag', 'view_customfield', 'view_paperlesstask', 'view_uisettings'],
 			],
 			'missing tags to create, without tags of the inbox' => [
 				['inbox_enabled' => true, 'inbox_create_tags' => true] + $none,

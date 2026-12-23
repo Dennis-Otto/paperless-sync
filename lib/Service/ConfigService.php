@@ -55,12 +55,14 @@ final class ConfigService {
 	private const KNOWN_FIELDS_KEY = 'known_custom_fields';
 	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
 	private const KNOWN_TAGS_KEY = 'known_tags';
-	/** The IDs of the tags, correspondents and document types that uploads found, see uploadNames(); no settings. */
-	private const UPLOAD_KEYS = [UploadLists::TAGS, UploadLists::CORRESPONDENTS, UploadLists::DOCUMENT_TYPES];
+	/** The IDs of the tags, correspondents, document types and custom fields that uploads found, see uploadNames(); no settings. */
+	private const UPLOAD_KEYS = [UploadLists::TAGS, UploadLists::CORRESPONDENTS, UploadLists::DOCUMENT_TYPES, UploadLists::CUSTOM_FIELDS];
 	/** The user of Nextcloud of each user of Paperless, see knownUsers(); no setting. */
 	private const KNOWN_USERS_KEY = 'known_users';
 	/** The saved view that the archive mirrors, with its last name, see knownView(); no setting. */
 	private const KNOWN_VIEW_KEY = 'known_saved_view';
+	/** The saved views that users may see, with their last names, see knownUserViews(); no setting. */
+	private const KNOWN_USER_VIEWS_KEY = 'known_user_views';
 
 	private const DEFAULTS = [
 		'paperless_url' => '',
@@ -328,8 +330,8 @@ final class ConfigService {
 			'user_group' => static fn (mixed $value): string => trim(is_scalar($value) ? (string)$value : ''),
 			// The tags of a user decide which archives a run reaches, and what each gets.
 			'user_tags' => static fn (mixed $value): string => implode("\n", array_map(
-				static fn (array $line): string => mb_strtolower($line['user']) . ' = ' . mb_strtolower(implode(', ', $line['tags'])),
-				array_values(array_filter(UserTags::parse(is_scalar($value) ? (string)$value : '', false), static fn (array $line): bool => $line['tags'] !== [])),
+				static fn (array $line): string => mb_strtolower($line['user']) . ' = ' . mb_strtolower(UserTags::list($line)),
+				array_values(array_filter(UserTags::parse(is_scalar($value) ? (string)$value : '', false), static fn (array $line): bool => UserTags::list($line) !== '')),
 			)),
 		];
 		foreach ($same as $key => $normalize) {
@@ -345,12 +347,14 @@ final class ConfigService {
 	 * Saves the settings. With $listedTags, the names of the tags of Paperless by their IDs as the
 	 * checklist of the save read them, it keeps the IDs of the tags that the settings name at once,
 	 * so that a tag that is renamed before the next run goes on doing what it did as well.
-	 * $listedView is the saved view of the settings as that checklist read it.
+	 * $listedView is the saved view of the settings as that checklist read it, and $listedUserViews
+	 * those that users may see, by their IDs.
 	 *
 	 * @param array<string, mixed> $settings
 	 * @param array<string, string>|null $listedTags
+	 * @param array<int, SavedView> $listedUserViews
 	 */
-	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = '', ?array $listedTags = null, ?SavedView $listedView = null): SyncConfig {
+	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = '', ?array $listedTags = null, ?SavedView $listedView = null, array $listedUserViews = []): SyncConfig {
 		$config = $this->validate($settings, $tokenCandidate);
 		$token = $this->resolveToken($tokenCandidate, $config->paperlessUrl);
 		$sameConnection = $this->storedToken() === ['url' => $config->paperlessUrl, 'token' => $token];
@@ -394,6 +398,11 @@ final class ConfigService {
 			$this->storeKnownTags($known);
 		}
 		$this->saveView($config->savedView, $listedView, $sameConnection);
+		$views = [];
+		foreach (UserTags::of($config)->views() as $id) {
+			$views[$id] = self::savedView($id, $listedUserViews[$id] ?? null, $this->knownUserViews()[$id] ?? null, $sameConnection);
+		}
+		$this->storeKnownUserViews($views);
 
 		return $this->get();
 	}
@@ -405,12 +414,17 @@ final class ConfigService {
 	 */
 	private function saveView(int $id, ?SavedView $listed, bool $sameConnection): void {
 		$known = $this->knownView();
-		if ($id === 0) {
-			$this->storeKnownView(null);
-		} elseif ($sameConnection || $known === null || $known['id'] !== $id) {
-			$name = $listed !== null ? $listed->name : ($known !== null && $known['id'] === $id ? $known['name'] : '');
-			$this->storeKnownView(['id' => $id, 'name' => $name, 'other' => false]);
-		}
+		$this->storeKnownView($id === 0 ? null : self::savedView($id, $listed, $known !== null && $known['id'] === $id ? $known : null, $sameConnection));
+	}
+
+	/**
+	 * What the app keeps of a saved view that an administrator saved, with its name as far as anyone knows it.
+	 *
+	 * @param KnownView|null $known the same view as the app knew it before
+	 * @return KnownView
+	 */
+	private static function savedView(int $id, ?SavedView $listed, ?array $known, bool $sameConnection): array {
+		return $sameConnection || $known === null ? ['id' => $id, 'name' => $listed->name ?? $known['name'] ?? '', 'other' => false] : $known;
 	}
 
 	/**
@@ -489,6 +503,7 @@ final class ConfigService {
 			}
 			$view = $this->knownView();
 			$this->storeKnownView($view !== null ? ['other' => true] + $view : null);
+			$this->storeKnownUserViews(array_map(static fn (array $known): array => ['other' => true] + $known, $this->knownUserViews()));
 		}
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, ['url' => $url, 'token' => $token]);
 		$this->rememberTokenUrl($url);
@@ -818,8 +833,8 @@ final class ConfigService {
 	/**
 	 * The tags that some users of Nextcloud may see, one line for each as user = Tag, Tag, with the
 	 * ID of each user as Nextcloud spells it and each tag once, whatever its case, as Paperless
-	 * Unified Search reads them too. A line without tags means every document, as no line does, so
-	 * it goes. A user twice, a user that doesn't exist, whom someone could create later under that
+	 * Unified Search reads them too, then its saved views as view:3. A line without either means every
+	 * document, as no line does, so it goes. A user twice, a user that doesn't exist, whom someone could create later under that
 	 * name, and the target user, who gets every document, are refused with their line.
 	 *
 	 * @throws InvalidSettingException for a line that is no such line, a user twice, an unknown user or the target user
@@ -840,8 +855,9 @@ final class ConfigService {
 			if (mb_strtolower($uid) === mb_strtolower($targetUser)) {
 				throw new InvalidSettingException('"Tags that a user may see", line %1$s: %2$s is the target user, who gets every document.', [(string)$line['line'], $uid], 'user_tags');
 			}
-			if ($line['tags'] !== []) {
-				$lines[] = $uid . ' = ' . implode(', ', $line['tags']);
+			$list = UserTags::list($line);
+			if ($list !== '') {
+				$lines[] = $uid . ' = ' . $list;
 			}
 		}
 
@@ -1085,6 +1101,51 @@ final class ConfigService {
 			$this->appConfig->deleteKey(AppConstants::APP_ID, self::KNOWN_VIEW_KEY);
 		} elseif ($view !== $this->knownView()) {
 			$this->storeList(self::KNOWN_VIEW_KEY, $view);
+		}
+	}
+
+	/**
+	 * The saved views that the lines of "Tags that a user may see" name, by their IDs, each as
+	 * knownView() has that of the archive.
+	 *
+	 * @return array<int, KnownView>
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function knownUserViews(): array {
+		$known = [];
+		foreach ($this->storedList(self::KNOWN_USER_VIEWS_KEY) as $id => $view) {
+			$view = is_array($view) ? $view : [];
+			$name = $view['name'] ?? null;
+			if (is_int($id) && $id > 0 && is_string($name)) {
+				$known[$id] = ['id' => $id, 'name' => $name, 'other' => ($view['other'] ?? null) === true];
+			}
+		}
+
+		return $known;
+	}
+
+	/**
+	 * Keeps the saved views of users as a run read them. One that the run couldn't follow stays as the
+	 * app knew it, and one that no line names any more goes.
+	 *
+	 * @param array<int, SavedView> $views
+	 */
+	public function keepUserViews(array $views): void {
+		$kept = array_map(static fn (SavedView $view): array => ['id' => $view->id, 'name' => $view->name, 'other' => false], $views) + $this->knownUserViews();
+		if ($kept !== []) {
+			// An administrator may have saved other lines since the run read them.
+			$this->appConfig->clearCache();
+			$this->storeKnownUserViews(array_intersect_key($kept, array_flip(UserTags::of($this->settings())->views())));
+		}
+	}
+
+	/** @param array<int, KnownView> $views */
+	private function storeKnownUserViews(array $views): void {
+		ksort($views);
+		if ($views === []) {
+			$this->appConfig->deleteKey(AppConstants::APP_ID, self::KNOWN_USER_VIEWS_KEY);
+		} elseif ($views !== $this->knownUserViews()) {
+			$this->storeList(self::KNOWN_USER_VIEWS_KEY, $views);
 		}
 	}
 

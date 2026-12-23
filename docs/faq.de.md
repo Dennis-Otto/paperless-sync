@@ -110,6 +110,8 @@ Ja, wenn die Dokumente deines Paperless Eigentümer haben: Stelle *Wer die Dokum
 
 Mit *Jeder Benutzer, die ihm in Paperless gehören oder die er ansehen darf* erhalten sie auch eine Kopie jedes Dokuments, das Paperless mit ihnen teilt, die zu ihrem Kontingent zählt. Ein Administrator verbindet Paperless weiterhin mit einem Token, dessen Konto die Dokumente jedes Benutzers sehen muss. [Eigentum je Benutzer](guide.de.md#eigentum-je-benutzer) und [Dokumente, die Paperless teilt](guide.de.md#dokumente-die-paperless-teilt) haben die Einzelheiten.
 
+Ohne Eigentümer in Paperless gibt eine Tabelle jedem Benutzer die Dokumente [mit einigen Tags](guide.de.md#tags-die-ein-benutzer-sehen-darf) oder [aus einer gespeicherten Ansicht](guide.de.md#a-saved-view-for-one-user), etwa einer Steuerberatung die dieses Jahres, während dein Archiv vollständig bleibt.
+
 ### Kann ich den Zielbenutzer ändern?
 
 Ja, aber die App merkt sich, was sie für jeden Zielbenutzer geschrieben hat. Ein anderer Zielbenutzer beginnt ein neues Archiv, das die Läufe neu aus Paperless schreiben, und das Archiv des vorigen Benutzers bleibt, wie es ist, ohne weitere Aktualisierung. Um ein Archiv einem anderen Benutzer zu geben, teile es stattdessen mit ihm, oder lösche das alte, sobald das neue vollständig ist.

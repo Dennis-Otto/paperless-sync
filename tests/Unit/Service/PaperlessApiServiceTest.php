@@ -1041,6 +1041,42 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame([['name' => 'document_type', 'contents' => '7']], $parts[1]);
 	}
 
+	/** The values of the custom fields that a folder of the inbox names go with the file as one JSON object, by the IDs of the fields. */
+	public function testUploadSendsTheValuesOfCustomFields(): void {
+		$this->responses = [[200, '"task"']];
+
+		$this->service->uploadDocument($this->source('%PDF-inbox'), 'police.pdf', [12], null, null, null, [3 => 'Größe/Haus', 1 => 12, 4 => true]);
+
+		self::assertSame([['name' => 'tags', 'contents' => '12'], ['name' => 'custom_fields', 'contents' => '{"3":"Größe\\/Haus","1":12,"4":true}']], array_slice($this->requests[0]['options']['multipart'], 1));
+	}
+
+	/** @return array<string, array{array<string, string>, bool}> the header of the answer, and whether an upload may set the fields */
+	public static function uploadVersions(): array {
+		return [
+			'2.18.4, which refuses a file with values' => [['X-Version' => '2.18.4'], false],
+			'2.19.0' => [['X-Version' => '2.19.0'], true],
+			'3.6.3' => [['X-Version' => '3.6.3'], true],
+			'an answer without its version' => [[], false],
+		];
+	}
+
+	/** @param array<string, string> $headers */
+	#[DataProvider('uploadVersions')]
+	public function testAnUploadSetsCustomFieldsOnlyWherePaperlessTakesThem(array $headers, bool $taken): void {
+		$this->responses = [[200, ['count' => 1, 'results' => [['id' => 3, 'name' => 'Project', 'data_type' => 'string']]], $headers]];
+
+		self::assertSame($taken ? ['3' => ['name' => 'Project', 'type' => 'string', 'options' => []]] : [], $this->service->uploadFields());
+	}
+
+	/** An account without the permission for custom fields sends its files as before; any other failure holds those that may need the list. */
+	public function testAnAccountThatMayNotListTheCustomFieldsSetsNone(): void {
+		$this->responses = [[403, ['detail' => 'You do not have permission to perform this action.']], [500, 'Server Error']];
+
+		self::assertSame([], $this->service->uploadFields());
+		$this->expectException(PaperlessRequestException::class);
+		$this->service->uploadFields();
+	}
+
 	/** The saved views by their names, and one with its rules, as Paperless-ngx 2.x and 3.x answer. */
 	public function testReadsTheSavedViews(): void {
 		$view = ['id' => 3, 'name' => 'Taxes', 'show_on_dashboard' => false, 'sort_field' => 'created', 'filter_rules' => [['rule_type' => 6, 'value' => '5'], ['rule_type' => 4, 'value' => null]], 'owner' => 3];

@@ -1,4 +1,6 @@
 ---
+title: Paperless-ngx mit Nextcloud synchronisieren
+description: "Kostenlose Nextcloud-App, die deine Dokumente von Paperless-ngx als geordnetes Archiv in Nextcloud ablegt, nach Korrespondent, Typ und Jahr, mit Eingangsordner."
 hide:
   - navigation
   - toc
@@ -122,9 +124,9 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
       <img alt="Die Gruppe Wer die Dokumente erhält: die Nextcloud-Zielbenutzer-ID, der Basisordner und die Auswahl Wer die Dokumente erhält mit dem, was Jeder Benutzer bedeutet" src="images/de/settings-owner-light.png">
     </picture>
 
-    Ein Benutzer kann das Archiv besitzen und teilen. Oder jeder Benutzer von Nextcloud erhält die Dokumente, die ihm in Paperless gehören, in seinen eigenen Dateien, über die eine Verbindung der App, und auf Wunsch auch die, die Paperless mit ihm teilt.
+    Ein Benutzer kann das Archiv besitzen und teilen. Oder jeder Benutzer von Nextcloud erhält die Dokumente, die ihm in Paperless gehören, in seinen eigenen Dateien, über die eine Verbindung der App, und auf Wunsch auch die, die Paperless mit ihm teilt. Wer nur einen Teil sehen soll, etwa deine Steuerberatung, erhält die Dokumente mit einigen Tags oder aus einer gespeicherten Ansicht.
 
-    [:octicons-arrow-right-24: Eigentum je Benutzer](guide.de.md#per-user-ownership)
+    [:octicons-arrow-right-24: Eigentum je Benutzer](guide.de.md#per-user-ownership) · [Tags und Ansichten eines Benutzers](guide.de.md#tags-that-a-user-may-see)
 
 </div>
 
@@ -304,7 +306,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
 
 Die App spricht Englisch, Deutsch mit Du und mit Sie, Französisch, Spanisch, Niederländisch, vereinfachtes und traditionelles Chinesisch. Ihre Einstellungen, ihre Aktionen in Dateien und ihr Formular in Flow werden bei jeder Änderung der App auf Barrierefreiheit nach WCAG 2.1 AA geprüft. Jedes Release ist signiert, dasselbe Paket im Nextcloud App Store und auf GitHub, mit einer SBOM und signierter Build-Provenienz.
 
---8<-- "README.de.md:how-it-works"
+--8<-- "docs/guide.de.md:how-it-works"
 
 <a id="try-it"></a>
 

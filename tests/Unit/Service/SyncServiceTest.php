@@ -3265,11 +3265,11 @@ final class SyncServiceTest extends TestCase {
 		$inbox = 'Dokumente/Paperless/Eingang/';
 		$this->storage->files[$inbox . 'Dokumenttyp=Rechnung/Steuer/Korrespondent=Example GmbH/a.pdf'] = '%PDF-a';
 		$this->storage->files[$inbox . 'Dokumenttyp=Rechnugn/b.pdf'] = '%PDF-b';
-		$this->logger->expects(self::once())->method('warning')->with('Paperless shows the account of Paperless Sync no document type or correspondent for the folders {names} of the inbox, so their files went to Paperless without it. Create it in Paperless, or share it with the account.', ['names' => 'Dokumenttyp=Rechnugn']);
+		$this->logger->expects(self::once())->method('warning')->with('Paperless shows the account of Paperless Sync no document type, correspondent or value of a custom field for the folders {names} of the inbox, so their files went to Paperless without it. Correct the folder, create it in Paperless, or share it with the account.', ['names' => 'Dokumenttyp=Rechnugn']);
 		$lines = [
 			"IMPORT: {$inbox}Dokumenttyp=Rechnugn/b.pdf",
 			"IMPORT: {$inbox}Dokumenttyp=Rechnung/Steuer/Korrespondent=Example GmbH/a.pdf (tags: Steuer; document type: Rechnung; correspondent: Example GmbH)",
-			'FOLDERS UNKNOWN: Paperless shows the account no document type or correspondent for Dokumenttyp=Rechnugn, so the files of the inbox go to Paperless without it. Create it in Paperless, or share it with the account.',
+			'FOLDERS UNKNOWN: Paperless shows the account no document type, correspondent or value of a custom field for Dokumenttyp=Rechnugn, so the files of the inbox go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account.',
 		];
 
 		self::assertSame($lines, $this->service->run(true)->actions);
@@ -3286,6 +3286,30 @@ final class SyncServiceTest extends TestCase {
 		$this->storage->files[$inbox . 'Dokumenttyp=Rechnung/c.pdf'] = '%PDF-c';
 		$this->service->run();
 		self::assertSame(['correspondent' => null, 'documentType' => 7], $this->paperless->uploadFields['c.pdf']);
+	}
+
+	/** A folder that names a custom field gives its files the value, also after a rename of the field in Paperless; the report says it, in a dry-run too, and a value that the field can't have goes without. */
+	public function testAFolderOfTheInboxSetsACustomField(): void {
+		$this->configService->save(['export_enabled' => false, 'inbox_folder_tags' => true]);
+		$this->paperless->customFields = ['3' => ['name' => 'Projekt', 'type' => 'string', 'options' => []], '4' => ['name' => 'Betrag', 'type' => 'monetary', 'options' => []]];
+		$inbox = 'Dokumente/Paperless/Eingang/';
+		$this->storage->files[$inbox . 'Projekt=Haus/Betrag=12,50/a.pdf'] = '%PDF-a';
+		$this->storage->files[$inbox . 'Betrag=viel/b.pdf'] = '%PDF-b';
+		$line = "IMPORT: {$inbox}Projekt=Haus/Betrag=12,50/a.pdf (custom fields: Projekt=Haus, Betrag=12,50)";
+
+		self::assertContains($line, $this->service->run(true)->actions);
+		self::assertSame([], $this->paperless->uploadValues);
+		$report = $this->service->run();
+
+		self::assertContains($line, $report->actions);
+		self::assertSame(['customFields' => 'Projekt=Haus, Betrag=12,50'], $report->entries[1]['values'] ?? null);
+		self::assertSame(['names' => 'Betrag=viel', 'count' => 1], $report->entries[2]['values'] ?? null);
+		self::assertSame(['b.pdf' => [], 'a.pdf' => [3 => 'Haus', 4 => '12.50']], $this->paperless->uploadValues);
+
+		$this->paperless->customFields['3']['name'] = 'Vorhaben';
+		$this->storage->files[$inbox . 'Projekt=Garten/c.pdf'] = '%PDF-c';
+		$this->service->run();
+		self::assertSame([3 => 'Garten'], $this->paperless->uploadValues['c.pdf']);
 	}
 
 	/** The files of a folder that names a document type wait while Paperless refuses the list, as those that need a tag do; the others go. */
@@ -4218,11 +4242,38 @@ final class SyncServiceTest extends TestCase {
 		$first = $this->service->run();
 		$second = $this->service->run();
 
-		self::assertSame(['REMOVE EXCLUDED P3: ' . $this->archivePath(3)], $first->actions, 'The batch of one leaves the second removal to the next run.');
+		self::assertSame([
+			'REMOVE EXCLUDED P3: ' . $this->archivePath(3),
+			'COPIES GO (2): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most 1 in each run.',
+		], $first->actions, 'The batch of one leaves the second removal to the next run, and the report says how many there are.');
 		self::assertSame(['REMOVE EXCLUDED P1: ' . $this->archivePath(1)], $second->actions);
 		self::assertSame([1, 0], [$second->removedExcluded, $second->exported]);
 		self::assertSame([2], array_keys($this->state->exports));
 		self::assertSame([$this->archivePath(2)], array_keys($this->storage->files));
+	}
+
+	/**
+	 * The lines of a report end with the batch, so a dry-run says how many copies a list of tags takes
+	 * away in all, before anyone saves it, also when the exports of the run took the batch first. One
+	 * run that removes them all needs no such line, and the run of one document says nothing of others.
+	 */
+	public function testADryRunSaysHowManyCopiesAListOfTagsTakesAwayInAll(): void {
+		$this->paperless->tagInfo = ['names' => ['5' => 'Nextcloud'], 'inbox' => []];
+		$this->exportDocuments($this->documents(4));
+		$report = fn (int $batchSize): SyncReport => $this->service->run(true, $this->configService->validateForDryRun(['included_tags' => 'Nextcloud', 'batch_size' => $batchSize]));
+
+		$three = $report(3);
+		self::assertSame(['type' => SyncReport::TYPE_COPIES_GO, 'values' => ['count' => 4, 'limit' => 3]], $three->entries[3]);
+		self::assertSame(3, $three->removedExcluded);
+		self::assertCount(4, $report(4)->entries, 'Four lines say it themselves.');
+		$this->paperless->documents[] = ['tags' => [5]] + $this->document(9);
+		$first = $report(1);
+		self::assertSame('EXPORT P9: ' . $this->archivePath(9), $first->actions[0]);
+		self::assertSame(['count' => 4, 'limit' => 1], $first->entries[1]['values'] ?? null, 'Also when none of them goes in this run.');
+		self::assertCount(4, $this->storage->files);
+
+		$this->configService->save(['included_tags' => 'Nextcloud', 'enabled' => true]);
+		self::assertSame(['REMOVE EXCLUDED P2: ' . $this->archivePath(2)], $this->service->syncDocument(2)->actions);
 	}
 
 	/**
@@ -4316,7 +4367,10 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run();
 
-		self::assertSame(['EXPORT P130: ' . $this->archivePath(130)], $report->actions);
+		self::assertSame([
+			'EXPORT P130: ' . $this->archivePath(130),
+			'COPIES GO (1): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most 1 in each run.',
+		], $report->actions);
 		self::assertSame(0, $report->removedExcluded, 'The batch is full, so the copy waits for the next run.');
 		self::assertArrayHasKey($this->archivePath(125), $this->storage->files);
 		self::assertSame(1, $report->unchanged, 'The document behind it is still counted.');

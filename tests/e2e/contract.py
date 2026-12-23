@@ -78,8 +78,8 @@ BASE = "Documents/Paperless"
 ARCHIVE = f"{BASE}/Archive"
 DELETED = f"{ARCHIVE}/_Deleted"
 INBOX = f"{BASE}/Inbox"
-# The folders of the receipt in the inbox, which name its document type and its correspondent.
-RECEIPT_FOLDERS = "Type=Invoice/Correspondent=Example GmbH"
+# The folders of the receipt in the inbox, which name its document type, its correspondent and a custom field.
+RECEIPT_FOLDERS = "Type=Invoice/Correspondent=Example GmbH/Priority=high"
 ERRORS = f"{BASE}/Errors"
 
 # The documents of the scenario: the key, the file, the title after the edit, the
@@ -301,10 +301,14 @@ class Paperless:
         if form:
             boundary = uuid.uuid4().hex
             name, content, mime = form["upload"]
+            # What else Paperless is to know of the new document, before its file.
+            fields = "".join(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n{value}\r\n' for field, value in form.get("fields", {}).items()
+            )
             # As Guzzle writes it for the app, which sends the name without its quotation marks
             # (PaperlessApiService::sentName()).
             data = (
-                f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{name.replace(chr(34), "")}"\r\n'
+                f'{fields}--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{name.replace(chr(34), "")}"\r\n'
                 f"Content-Type: {mime}\r\n\r\n"
             ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
@@ -807,6 +811,7 @@ def api(url, line):
     split_of_a_file_named_like_a_part(paperless, app)
     split_of_a_part_again(paperless, app)
     names(app, line)
+    values_of_an_upload(paperless, app, line)
 
     save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids, "invoice_type": types["Invoice"]})
     print(f"Paperless-ngx {version} answers as the app reads it.")
@@ -1325,6 +1330,49 @@ def names(app, line):
         check(str(task.get("result") or "").startswith(f"{original}: "), f"Paperless names the upload {name!r} in the reason {task.get('result')!r} otherwise than {original!r}.")
 
 
+# A custom field of each type that a folder of the inbox can set, with the value that the app makes of
+# its text (CustomFieldValue), and one that Paperless refuses with the whole file.
+UPLOAD_VALUES = {
+    "string": ("House", "x" * 129),
+    "select": ("CHOICE", "no such choice"),
+    "integer": (-42, "4.2"),
+    "float": (4.25, None),
+    "monetary": ("EUR12.50", "12.505"),
+    "date": ("2026-12-23", "23.12.2026"),
+    "boolean": (True, None),
+    "longtext": ("x" * 129, None),
+}
+
+
+def values_of_an_upload(paperless, app, line):
+    """The values of custom fields that a folder of the inbox sets, such as Project=House, as one
+    JSON object beside the file: Paperless keeps each with the new document, and refuses the whole
+    file for a value that isn't one of its field, which is why the app sends none that may not be."""
+    kinds = [kind for kind in UPLOAD_VALUES if kind != "longtext" or line == "3"]
+    fields = {}
+    try:
+        for kind in kinds:
+            choices = {"extra_data": {"select_options": [{"label": "High"}, {"label": "Low"}]}} if kind == "select" else {}
+            fields[kind] = paperless.request("POST", "/api/custom_fields/", {"name": f"Upload {kind}", "data_type": kind, **choices}, expect=201)[2]
+        choice = fields["select"]["extra_data"]["select_options"][0]["id"]
+        values = {str(fields[kind]["id"]): choice if kind == "select" else UPLOAD_VALUES[kind][0] for kind in kinds}
+        content = pdf("Synthetic contract test of the custom fields of an upload")
+        for kind in kinds:
+            refused = UPLOAD_VALUES[kind][1]
+            if refused is not None:
+                app.upload("refused.pdf", content, fields={"custom_fields": json.dumps({str(fields[kind]["id"]): refused})}, expect=400)
+        task = app.task(app.upload("fields.pdf", content, fields={"custom_fields": json.dumps(values)})[2])
+        check(task["status"] == "SUCCESS", f"The upload with the values of custom fields ended as {task!r}.")
+        found = paperless.results("/api/documents/?fields=id,custom_fields&title__icontains=fields&page_size=10")
+        check(len(found) == 1, f"The upload with the values of custom fields made the documents {found!r}.")
+        kept = {str(item["field"]): item["value"] for item in found[0]["custom_fields"]}
+        check(kept == values, f"Paperless kept the values {kept!r} instead of {values!r}.")
+        delete_documents(paperless, [found[0]["id"]])
+    finally:
+        for field in fields.values():
+            paperless.request("DELETE", f"/api/custom_fields/{field['id']}/", expect=204)
+
+
 def notes_of_an_account(paperless, app, app_user, invoice, version):
     """The notes of a document for an account of the app that is no superuser and may view the
     document, as a run reads them for the metadata next to the archive: before Paperless-ngx 3.6.2
@@ -1686,7 +1734,7 @@ def report(mode):
         # and Nextcloud, which Paperless lacks, so the run creates it.
         expect(importsSubmitted=2, errors=0)
         check("NEW TAG: Nextcloud" in actions, f"import-submitted: the run created no tag Nextcloud: {actions!r}")
-        for name in (f"{RECEIPT_FOLDERS}/receipt.pdf (tags: Contract, Nextcloud; document type: Invoice; correspondent: Example GmbH)", "broken.pdf (tags: Contract, Nextcloud)"):
+        for name in (f"{RECEIPT_FOLDERS}/receipt.pdf (tags: Contract, Nextcloud; document type: Invoice; correspondent: Example GmbH; custom fields: Priority=high)", "broken.pdf (tags: Contract, Nextcloud)"):
             line = f"IMPORT: {INBOX}/{name}"
             check(line in actions, f"import-submitted: the run lists no {line!r}: {actions!r}")
     elif mode == "import-ended":
@@ -1747,6 +1795,10 @@ def imported(name, document):
     for kind, field, name in (("document_types", "document_type", "Invoice"), ("correspondents", "correspondent", "Example GmbH")):
         found = {entry["name"]: entry["id"] for entry in paperless.results(f"/api/{kind}/?page_size=100")}
         check(item[field] == found[name], f"P{document} has {field}={item[field]!r}, not {name}.")
+    # And the choice High of the custom field Priority, which the folder writes in small letters.
+    priority = next(field for field in paperless.results("/api/custom_fields/?page_size=100") if field["name"] == "Priority")
+    high = [{"field": priority["id"], "value": priority["extra_data"]["select_options"][0]["id"]}]
+    check(item["custom_fields"] == high, f"P{document} has the custom fields {item['custom_fields']!r}, not {high!r}.")
 
 
 def status():

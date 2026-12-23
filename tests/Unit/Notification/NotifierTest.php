@@ -266,7 +266,7 @@ final class NotifierTest extends TestCase {
 		$german = $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_SENT_WITHOUT_TAGS, $parameters), 'de');
 
 		self::assertSame('Sent to Paperless without Scans, Taxes', $notification->getParsedSubject());
-		self::assertSame('The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: receipt.pdf, letter.pdf. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on "Create missing tags".', $notification->getParsedMessage());
+		self::assertSame('The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: receipt.pdf, letter.pdf. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on "Create missing tags".', $notification->getParsedMessage());
 		self::assertSame('Ohne Scans, Taxes an Paperless gesendet', $german->getParsedSubject());
 		self::assertStringContainsString('„Fehlende Tags anlegen“', $german->getParsedMessage());
 	}

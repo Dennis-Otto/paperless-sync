@@ -56,6 +56,8 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $searchesAsked = [];
 	/** The failure of every request for the saved views, as for a token without the permission to view them. */
 	public ?\Throwable $savedViewsException = null;
+	/** The failure of every question which documents the search index holds. */
+	public ?\Throwable $searchableException = null;
 	/** @var array<string, string> */
 	public array $correspondents = [];
 	/** @var array<string, string> */
@@ -132,6 +134,8 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $uploadTags = [];
 	/** @var array<string, array{correspondent: int|null, documentType: int|null}> the correspondent and the document type of each upload, by the name of its file */
 	public array $uploadFields = [];
+	/** @var array<string, array<int, bool|int|float|string>> the values of the custom fields of each uploaded file, by its name */
+	public array $uploadValues = [];
 	/** The failure of the list of the document types, as for a token without the permission to view them. */
 	public ?\Throwable $documentTypesException = null;
 	/** @var list<string> the names of the tags that a run created, which $tagInfo lists from then on */
@@ -286,6 +290,9 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 
 	public function searchableDocuments(array $documentIds): PaperlessScan {
 		$this->searchesAsked[] = $documentIds;
+		if ($this->searchableException !== null) {
+			throw $this->searchableException;
+		}
 
 		return self::scan(self::idsOf(array_diff($documentIds, $this->unindexed)), null);
 	}
@@ -447,6 +454,10 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		return $this->customFields;
 	}
 
+	public function uploadFields(): array {
+		return $this->customFields();
+	}
+
 	/** The documents with the latest "added" first, as Paperless orders them for ordering=-added. */
 	public function newestDocuments(int $count): array {
 		$documents = $this->documents;
@@ -519,7 +530,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		return null;
 	}
 
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null, array $customFields = []): string {
 		$this->uploadAttempts[] = $filename;
 		$failure = $this->uploadFailures[$filename] ?? $this->uploadException;
 		if ($failure !== null) {
@@ -533,6 +544,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		$this->uploads[$filename] = $sent;
 		$this->uploadTags[$filename] = $tags;
 		$this->uploadFields[$filename] = ['correspondent' => $correspondent, 'documentType' => $documentType];
+		$this->uploadValues[$filename] = $customFields;
 		$taskId = 'task-' . ++$this->accepted;
 
 		return $taskId;

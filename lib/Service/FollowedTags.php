@@ -108,8 +108,9 @@ final class FollowedTags {
 				}
 				foreach (array_diff($there, $present) as $id) {
 					$new = trim($listed[$id]);
-					// Commas and line breaks separate the names of a setting, so it can't hold such a name.
-					$holds = InboxTags::names($new) === [$new];
+					// Commas and line breaks separate the names of a setting, so it can't hold such a name,
+					// nor, in the line of a user, one that stands for a saved view there.
+					$holds = InboxTags::names($new) === [$new] && ($setting !== self::USERS || UserTags::viewOf($new) === null);
 					$kept[$setting][$id] = $holds ? self::newestNames([$new, ...$tags[$id]]) : $tags[$id];
 					if (!$holds) {
 						$names[$id] = $name;

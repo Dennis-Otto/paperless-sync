@@ -531,6 +531,49 @@ try {
 	const gone = await owner.get(`/ocs/v2.php/apps/files_sharing/api/v1/shares/${shareId}`, { headers: { 'OCS-APIRequest': 'true', Accept: 'application/json' } })
 	expect(gone.status() === 404, `The share must be gone: ${gone.status()}`)
 	await owner.dispose()
+	// The list offers the saved views of Paperless as well, by their names, and the line keeps the ID.
+	// A page that loads names the view before Paperless answers, and says why when it doesn't.
+	const ROW_VIEWS = '/apps/paperless_sync/settings/paperless/views'
+	const rowChips = () => tagRows.first().locator('.paperless-sync-chip span:first-child').allTextContents()
+	await page.route(`**${ROW_VIEWS}`, (route) => route.fulfill({ status: 502, json: { message: 'To choose a saved view, give the account the permission.' } }))
+	await rowTags.fill('house')
+	await tagRows.first().locator('[data-row-tags] [role="option"]', { hasText: 'Add "house"' }).waitFor()
+	expect((await tagRows.first().locator('[data-part="status"]').textContent()) === '', 'Without a view in the row, nobody has to hear that Paperless lists none.')
+	await rowTags.press('Escape')
+	await page.unroute(`**${ROW_VIEWS}`)
+	await rowTags.fill('house')
+	const viewOption = tagRows.first().locator('[data-row-tags] [role="option"]', { hasText: 'Household invoices' })
+	await viewOption.waitFor()
+	expect((await viewOption.textContent()) === 'Household invoices Saved view', `The list must say what is a view: ${await viewOption.textContent()}`)
+	await viewOption.click()
+	expect((await userTags()) === `${DELEGATE} = insurance, view:3`, `The row must keep the ID of the view: ${await userTags()}`)
+	expect(JSON.stringify(await rowChips()) === '["insurance","Saved view: Household invoices"]', `The row must name the view: ${JSON.stringify(await rowChips())}`)
+	expect((await tagRows.first().locator('[data-part="announcement"]').textContent()) === 'Added: Saved view: Household invoices', 'A screen reader must hear the name of the view.')
+	await rowTags.fill('house')
+	await tagRows.first().locator('[data-row-tags] [role="option"]', { hasText: 'Add "house"' }).waitFor()
+	expect(await viewOption.count() === 0, 'A view that the row has already must not be offered again.')
+	await rowTags.fill('')
+	await save.click()
+	await settle()
+	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === `${DELEGATE} = insurance, view:3`, `The save of the view failed: ${await message.textContent()} ${await userTags()}`)
+	await page.route(`**${ROW_VIEWS}`, (route) => route.fulfill({ status: 502, json: { message: 'To choose a saved view, give the account the permission.' } }))
+	await page.reload()
+	await showEverySetting(page)
+	await tagRows.first().locator('[data-part="status"]', { hasText: 'give the account the permission' }).waitFor()
+	expect((await rowChips())[1].startsWith('Saved view'), `The row must show a view that Paperless doesn't list: ${JSON.stringify(await rowChips())}`)
+	await page.route(`**${ROW_VIEWS}`, (route) => route.fulfill({ json: { views: [{ id: 7, name: 'Taxes' }, { id: 9, name: 'Taxes' }] } }))
+	await page.reload()
+	await showEverySetting(page)
+	await tagRows.first().locator('.paperless-sync-chip--new', { hasText: 'Saved view' }).waitFor()
+	await rowTags.fill('taxes')
+	await tagRows.first().locator('[data-row-tags] [role="option"]', { hasText: 'Taxes (9)' }).click()
+	expect((await userTags()) === `${DELEGATE} = insurance, view:3, view:9` && (await rowChips())[2] === 'Saved view: Taxes (9)', `Two views of one name must show their IDs: ${JSON.stringify(await rowChips())}`)
+	await tagRows.first().getByRole('button', { name: 'Remove Saved view: Taxes (9)' }).click()
+	await tagRows.first().locator('.paperless-sync-chip--new button').click()
+	await page.unroute(`**${ROW_VIEWS}`)
+	await save.click()
+	await settle()
+	expect((await message.textContent()) === SAVED_UNTESTED && (await userTags()) === `${DELEGATE} = insurance`, `Without the view, the row is as before: ${await message.textContent()} ${await userTags()}`)
 	// A user whom Nextcloud doesn't know is marked in the row at once, and a refused save leads to
 	// that row, not to the first one; so does tags without a user, which only the save refuses.
 	await page.locator('#paperless-sync-user-tags-add').click()
@@ -570,7 +613,7 @@ try {
 	expect(await focused(save), 'A button that the keyboard pressed must have the focus again after its action.')
 	// The page looks at the shares after the save, which clears what it said about the last ones.
 	await page.locator('#paperless-sync-user-tags-shares-status:empty').waitFor({ state: 'attached' })
-	console.log('Settings: the tags that a user may see are a row for each user, picked from the users of Nextcloud and the tags of Paperless, and a share of the archive with that user is listed and removed with one click.')
+	console.log('Settings: the tags that a user may see are a row for each user, picked from the users of Nextcloud and the tags and saved views of Paperless, and a share of the archive with that user is listed and removed with one click.')
 
 	// The tags for every import come from the same tags of Paperless, picked with the keyboard.
 	const inboxTags = () => page.locator('[data-setting="inbox_tags"]').inputValue()
@@ -1405,11 +1448,13 @@ try {
 		[{ type: 'tags-unknown', values: { names: '"R&D <new>"', count: 1 } }, 'TAGS UNKNOWN: "R&D <new>"'],
 		[{ type: 'fields-unknown', values: { names: 'Type=Invoce', count: 1 } }, 'FOLDERS UNKNOWN: Type=Invoce'],
 		[{ type: 'view-renamed', values: { from: 'Taxes', to: 'Taxes 2026' } }, 'SAVED VIEW RENAMED: Paperless renamed the saved view Taxes to Taxes 2026, whose documents the archive mirrors as before.'],
-		[{ type: 'view-copies-go', values: { name: 'Taxes', count: 250, limit: 100 } }, 'COPIES GO: the archive has copies of 250 documents that the saved view Taxes doesn\'t show.'],
+		[{ type: 'copies-go', values: { count: 250, limit: 100 } }, 'COPIES GO (250): the settings or Paperless no longer give the archive their documents.'],
+		// As version 1.14.0 stored it.
+		[{ type: 'view-copies-go', values: { name: 'Taxes', count: 300, limit: 100 } }, 'COPIES GO: the archive has copies of 300 documents that the saved view Taxes doesn\'t show.'],
 		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 2, reason: 'empty' } }, 'COPIES STAY (2): the saved view Taxes shows no document at all, and an empty view never empties the archive.'],
 		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 1, reason: 'search' } }, 'COPIES STAY (1): the search of Paperless doesn\'t find them at all'],
 		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 3, reason: 'incomplete' } }, 'COPIES STAY (3): the list of the saved view Taxes came back incomplete or changed while the run read it.'],
-		[{ type: 'import', path: 'Documents/Paperless/Inbox/Type=Invoice/Power.pdf', values: { documentType: 'Invoice', correspondent: 'Example GmbH' } }, 'IMPORT: Documents/Paperless/Inbox/Type=Invoice/Power.pdf (document type: Invoice; correspondent: Example GmbH)'],
+		[{ type: 'import', path: 'Documents/Paperless/Inbox/Type=Invoice/Power.pdf', values: { documentType: 'Invoice', correspondent: 'Example GmbH', customFields: 'Project=House' } }, 'IMPORT: Documents/Paperless/Inbox/Type=Invoice/Power.pdf (document type: Invoice; correspondent: Example GmbH; custom fields: Project=House)'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Bill.pdf', values: { tags: 'Household', owner: 'none' } }, 'IMPORT: Documents/Paperless/Inbox/Bill.pdf (tags: Household), without an owner'],
 		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Rent.pdf', document: 88, values: { owner: 'none' } }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Rent.pdf -> P88, without an owner'],
@@ -1474,13 +1519,14 @@ try {
 		'Paperless refused it, so it stays in the inbox until it changes: ',
 		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
 		'Paperless shows the account no tag named "R&D <new>", so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
-		'Paperless shows the account no document type or correspondent for the folder Type=Invoce, so its files go to Paperless without it. Create it in Paperless, or share it with the account.',
+		'Paperless shows the account no document type, correspondent or value of a custom field for the folder Type=Invoce, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account.',
 		'Paperless renamed the saved view Taxes to Taxes 2026: the archive mirrors its documents as before.',
-		'The archive has copies of 250 documents that the saved view Taxes does not show. They go to the trash bin of their user in Nextcloud, at most 100 in each run.',
+		'The archive loses 250 copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most 100 in each run.',
+		'The archive loses 300 copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most 100 in each run.',
 		'Paperless shows no document in the saved view Taxes. An empty view never empties the archive, so 2 copies stay until the view shows a document again.',
 		'The saved view Taxes no longer shows 1 document that the search of Paperless does not find at all, as while Paperless builds its search index anew, so its copy stays. If this lasts, run document_index reindex in Paperless.',
 		'The list of the saved view Taxes came back incomplete or changed while the run read it, so 3 copies that it does not name stay until the next run.',
-		'Document type: Invoice · Correspondent: Example GmbH',
+		'Document type: Invoice · Correspondent: Example GmbH · Custom fields: Project=House',
 		'Tags: Invoices, Taxes',
 		'Tags: Household · Without an owner: everyone in Paperless who may view documents sees it.',
 		'Paperless imported it as document P88. Without an owner: everyone in Paperless who may view documents sees it.',

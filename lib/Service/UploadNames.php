@@ -12,7 +12,8 @@ namespace OCA\PaperlessSync\Service;
 /**
  * What the uploads of one run, or of one round of Send to Paperless, find in a list of Paperless by
  * its name: the tags of "Tags for every import", of the folders of the inbox and of the rules of
- * Flow, and the correspondents and the document types that a folder of the inbox names (UploadLists).
+ * Flow, and the correspondents, the document types and the custom fields that a folder of the inbox
+ * names (UploadLists).
  * A folder and a rule keep the name that people gave them, while someone may rename the tag in
  * Paperless. So the app keeps the ID of each entry that an upload found, with the names that it had,
  * and a name that Paperless lists no entry of any more still finds the one that had it. The tags that

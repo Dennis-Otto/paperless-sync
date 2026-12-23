@@ -30,7 +30,7 @@ The larger pieces of work of the recent releases, and those that `main` holds fo
 - **More languages** ([#316](https://github.com/Dennis-Otto/paperless-sync/issues/316)): English, German with *du* and with *Sie*, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese, each with [the default names of its folders](guide.md#folder-names), and a check, `scripts/check-l10n.mjs`, that keeps every language complete, so that [a translation by a native speaker](development.md#translate-paperless-sync) is easy to add.
 - **A demo to try it:** [one command of Docker](index.md#try-it) starts Nextcloud, Paperless-ngx and the app with sample documents, on ports of your own machine only, so that you can look at the app without touching your own Nextcloud or Paperless.
 - **The archive as Paperless files it:** each document can follow [its storage path of Paperless](guide.md#storage-paths-of-paperless) instead of the path template.
-- **Tags as a key to the archive:** the administrator sets [which tags of Paperless a user may see](guide.md#tags-that-a-user-may-see), and that user gets every document with one of them in an archive of their own.
+- **Tags as a key to the archive:** the administrator sets [which tags of Paperless a user may see](guide.md#tags-that-a-user-may-see), and that user gets every document with one of them in an archive of their own, or those of [a saved view](guide.md#a-saved-view-for-one-user).
 
 ## Not planned
 

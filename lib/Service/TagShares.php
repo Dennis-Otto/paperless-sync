@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Service;
 
 use OCA\PaperlessSync\Model\ConnectionCheck;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCP\Files\NotFoundException;
 use OCP\IGroupManager;
@@ -108,19 +109,19 @@ final class TagShares {
 		}
 		$known = self::described(array_filter($shares, static fn (array $share): bool => $share['known']));
 		$unknown = self::described(array_filter($shares, static fn (array $share): bool => !$share['known']));
-		if ($known === '') {
+		if ($known === null) {
 			return new ConnectionCheck(
 				ConnectionCheck::TAG_SHARES,
 				ConnectionCheck::WARNING,
 				'These shares of %1$s may show a user with tags every document in them, as Nextcloud does not name who is in them: %2$s.',
-				[$config->targetUser, $unknown],
+				[$config->targetUser, $unknown ?? ''],
 				'Check who is in them, and remove those that reach a user with tags under "Tags that a user may see", or in Files.',
 				[],
 				false,
 				self::SETTING,
 			);
 		}
-		if ($unknown !== '') {
+		if ($unknown !== null) {
 			return new ConnectionCheck(
 				ConnectionCheck::TAG_SHARES,
 				ConnectionCheck::FAILED,
@@ -152,20 +153,32 @@ final class TagShares {
 	 * @param TagShare $share
 	 */
 	public static function describe(array $share): string {
-		$users = implode(', ', $share['users']);
+		return self::line($share)->message();
+	}
 
-		return $share['path'] . ' → ' . match ($share['type']) {
-			'user' => $users,
-			'group' => $users . ' (' . $share['with'] . ')',
-			'team' => $share['known'] ? $users . ' (Team ' . $share['with'] . ')' : 'the members of the Team ' . $share['with'],
-			'conversation' => 'the members of the Talk conversation ' . $share['with'],
-			'board' => 'the members of the Deck board ' . $share['with'],
+	/**
+	 * The same line, which the connection checklist shows in the language of its reader.
+	 *
+	 * @param TagShare $share
+	 */
+	private static function line(array $share): RunError {
+		$users = implode(', ', $share['users']);
+		$with = $share['with'];
+
+		return match ($share['type']) {
+			'user' => RunError::plain("{$share['path']} → {$users}"),
+			'group' => RunError::plain("{$share['path']} → {$users} ({$with})"),
+			'team' => $share['known'] ? new RunError('%1$s → %2$s (Team %3$s)', [$share['path'], $users, $with]) : new RunError('%1$s → the members of the Team %2$s', [$share['path'], $with]),
+			'conversation' => new RunError('%1$s → the members of the Talk conversation %2$s', [$share['path'], $with]),
+			'board' => new RunError('%1$s → the members of the Deck board %2$s', [$share['path'], $with]),
 		};
 	}
 
 	/** @param array<array-key, TagShare> $shares */
-	private static function described(array $shares): string {
-		return implode('; ', array_map(self::describe(...), $shares));
+	private static function described(array $shares): ?RunError {
+		$lines = array_map(self::line(...), array_values($shares));
+
+		return array_reduce($lines, static fn (?RunError $before, RunError $line): RunError => $before === null ? $line : new RunError('%1$s; %2$s', [$before, $line]));
 	}
 
 	/**

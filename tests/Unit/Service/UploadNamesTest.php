@@ -75,21 +75,22 @@ final class UploadNamesTest extends TestCase {
 		$paperless->tagInfo = ['names' => ['5' => 'Taxes'], 'inbox' => []];
 		$paperless->correspondents = ['4' => 'Example GmbH'];
 		$paperless->documentTypes = ['7' => 'Invoice'];
+		$paperless->customFields = ['3' => ['name' => 'Project', 'type' => 'string', 'options' => []]];
 		$lists = new UploadLists($paperless);
 		$config->keepUploadNames($lists);
 		self::assertSame([], array_filter(array_keys($this->settings), static fn (string $key): bool => str_starts_with($key, 'upload_') && $key !== 'upload_owner'), 'Nothing to keep.');
-		foreach ([UploadLists::TAGS => 'Taxes', UploadLists::CORRESPONDENTS => 'example gmbh', UploadLists::DOCUMENT_TYPES => 'Invoice'] as $list => $name) {
+		foreach ([UploadLists::TAGS => 'Taxes', UploadLists::CORRESPONDENTS => 'example gmbh', UploadLists::DOCUMENT_TYPES => 'Invoice', UploadLists::CUSTOM_FIELDS => 'project'] as $list => $name) {
 			self::assertNotNull($lists->names[$list]->find($name));
 		}
 
 		$config->keepUploadNames($lists);
 
 		self::assertSame('{"5":{"0":"Taxes"}}', $this->settings['upload_tags']);
-		self::assertSame(['upload_tags' => [5 => ['Taxes']], 'upload_correspondents' => [4 => ['Example GmbH']], 'upload_document_types' => [7 => ['Invoice']]], $config->uploadNames());
+		self::assertSame(['upload_tags' => [5 => ['Taxes']], 'upload_correspondents' => [4 => ['Example GmbH']], 'upload_document_types' => [7 => ['Invoice']], 'upload_custom_fields' => [3 => ['Project']]], $config->uploadNames());
 		$paperless->documentTypes = ['7' => 'Bill'];
 		self::assertSame(['id' => 7, 'name' => 'Bill', 'renamed' => true], (new UploadLists($paperless, $config->uploadNames()))->names[UploadLists::DOCUMENT_TYPES]->find('Invoice'), 'A folder goes on giving its type after a rename.');
 		$config->save([], 'other-token');
-		self::assertSame(['upload_tags' => [], 'upload_correspondents' => [], 'upload_document_types' => []], $config->uploadNames());
+		self::assertSame(['upload_tags' => [], 'upload_correspondents' => [], 'upload_document_types' => [], 'upload_custom_fields' => []], $config->uploadNames());
 		foreach (['', '5', '{"5": 7}', '{"5": [7]}'] as $value) {
 			$this->settings['upload_tags'] = $value;
 			self::assertSame([], $config->uploadNames()['upload_tags'], $value);
