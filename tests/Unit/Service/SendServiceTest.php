@@ -143,12 +143,14 @@ final class SendServiceTest extends TestCase {
 	public function testASubfolderSetsTheDocumentType(): void {
 		$this->configService->save(['inbox_folder_tags' => true, 'send_group' => 'scanners'] + self::validSettings());
 		$this->paperless->documentTypes = ['7' => 'Invoice'];
-		$this->queue('Scans/Type=Invoice/a.pdf', 'Type=Invoice');
+		$this->paperless->customFields = ['3' => ['name' => 'Project', 'type' => 'string', 'options' => []]];
+		$this->queue('Scans/Type=Invoice/a.pdf', 'Type=Invoice/Project=House');
 		$this->queue('Scans/Correspondent=Nobody/b.pdf', 'Correspondent=Nobody');
 
 		$this->service->process();
 
 		self::assertSame(['a.pdf' => ['correspondent' => null, 'documentType' => 7], 'b.pdf' => ['correspondent' => null, 'documentType' => null]], $this->paperless->uploadFields);
+		self::assertSame(['a.pdf' => [3 => 'House'], 'b.pdf' => []], $this->paperless->uploadValues);
 		self::assertSame([['tags' => 'Correspondent=Nobody', 'files' => 'b.pdf']], array_map(static fn (TestNotification $notification): array => $notification->getSubjectParameters(), $this->notifications));
 	}
 

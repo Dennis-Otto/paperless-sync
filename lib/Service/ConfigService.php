@@ -55,8 +55,8 @@ final class ConfigService {
 	private const KNOWN_FIELDS_KEY = 'known_custom_fields';
 	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
 	private const KNOWN_TAGS_KEY = 'known_tags';
-	/** The IDs of the tags, correspondents and document types that uploads found, see uploadNames(); no settings. */
-	private const UPLOAD_KEYS = [UploadLists::TAGS, UploadLists::CORRESPONDENTS, UploadLists::DOCUMENT_TYPES];
+	/** The IDs of the tags, correspondents, document types and custom fields that uploads found, see uploadNames(); no settings. */
+	private const UPLOAD_KEYS = [UploadLists::TAGS, UploadLists::CORRESPONDENTS, UploadLists::DOCUMENT_TYPES, UploadLists::CUSTOM_FIELDS];
 	/** The user of Nextcloud of each user of Paperless, see knownUsers(); no setting. */
 	private const KNOWN_USERS_KEY = 'known_users';
 	/** The saved view that the archive mirrors, with its last name, see knownView(); no setting. */

@@ -59,7 +59,7 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_TRASH_EMPTY = 'trash-empty';
 	/** A notice: Paperless lacks tags of the inbox, so its files went to Paperless without them. */
 	public const TYPE_TAGS_UNKNOWN = 'tags-unknown';
-	/** A notice: folders of the inbox name a document type or a correspondent that Paperless lacks, so their files went to Paperless without it. */
+	/** A notice: folders of the inbox name a document type, a correspondent or a value of a custom field that Paperless lacks, so their files went to Paperless without it. */
 	public const TYPE_FIELDS_UNKNOWN = 'fields-unknown';
 	/** A notice: Nextcloud has tags with the names of tags of Paperless that the app did not make, so the copies don't get them. */
 	public const TYPE_TAGS_TAKEN = 'tags-taken';
@@ -217,21 +217,21 @@ final class SyncReport implements \JsonSerializable {
 
 	/**
 	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there,
-	 * whether its document is to have no owner, and its correspondent and its document type, if a
-	 * folder names them.
+	 * whether its document is to have no owner, and its correspondent, its document type and the
+	 * values of its custom fields, such as Project=House, if a folder names them.
 	 *
 	 * @param list<string> $tags
 	 */
-	public function upload(string $path, array $tags = [], bool $withoutOwner = false, string $correspondent = '', string $documentType = ''): void {
+	public function upload(string $path, array $tags = [], bool $withoutOwner = false, string $correspondent = '', string $documentType = '', string $customFields = ''): void {
 		$entry = ['type' => self::TYPE_UPLOAD, 'path' => $path];
-		$given = array_filter(['tags' => implode(', ', $tags), 'documentType' => $documentType, 'correspondent' => $correspondent], static fn (string $value): bool => $value !== '');
+		$given = array_filter(['tags' => implode(', ', $tags), 'documentType' => $documentType, 'correspondent' => $correspondent, 'customFields' => $customFields], static fn (string $value): bool => $value !== '');
 		$values = $given + ($withoutOwner ? ['owner' => 'none'] : []);
 		if ($values !== []) {
 			$entry['values'] = $values;
 		}
 		$texts = [];
 		foreach ($given as $key => $value) {
-			$texts[] = ($key === 'documentType' ? 'document type' : $key) . ": {$value}";
+			$texts[] = (['documentType' => 'document type', 'customFields' => 'custom fields'][$key] ?? $key) . ": {$value}";
 		}
 		$this->action("IMPORT: {$path}" . ($texts !== [] ? ' (' . implode('; ', $texts) . ')' : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}

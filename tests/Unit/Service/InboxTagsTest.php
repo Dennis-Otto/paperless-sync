@@ -142,6 +142,54 @@ final class InboxTagsTest extends TestCase {
 		self::assertSame(self::fileTags(), $this->tags(['inbox_folder_tags' => false])->forFolder($folder), 'Without "Subfolders become tags", a folder is a folder.');
 	}
 
+	/** @return iterable<string, array{string, array<string, mixed>}> the folder of a file and what the file gets */
+	public static function customFields(): iterable {
+		$house = [3 => ['name' => 'Project', 'text' => 'House', 'value' => 'House']];
+		yield 'a value' => ['Project=House', ['customFields' => $house]];
+		yield 'whatever its case, with a tag and a type' => ['Steuer/project = House/Type=Invoice', ['ids' => [5], 'names' => ['Steuer'], 'documentType' => ['id' => 7, 'name' => 'Invoice'], 'customFields' => $house]];
+		yield 'two fields' => ['Project=House/Priority=high', ['customFields' => $house + [4 => ['name' => 'Priority', 'text' => 'high', 'value' => 'aB3']]]];
+		yield 'the deeper of two values' => ['Project=Garden/Project=House', ['customFields' => $house]];
+		yield 'a value that the field can not have' => ['Priority=Highest', ['missing' => ['Priority=Highest']]];
+		yield 'a word that both Paperless and the app know is a document type' => ['Typ=Invoice', ['documentType' => ['id' => 7, 'name' => 'Invoice']]];
+		yield 'no field of that name, which is a tag' => ['Year=2026', ['ids' => [6], 'names' => ['Year=2026']]];
+		yield 'no value, which is a tag' => ['Project=', ['missing' => ['Project=']]];
+	}
+
+	/** @param array<string, mixed> $expected */
+	#[DataProvider('customFields')]
+	public function testAFolderMaySetACustomField(string $folder, array $expected): void {
+		$this->paperless->tagInfo = ['names' => ['5' => 'Steuer', '6' => 'Year=2026'], 'inbox' => []];
+		$this->paperless->documentTypes = ['7' => 'Invoice'];
+		$this->paperless->customFields = ['3' => ['name' => 'Project', 'type' => 'string', 'options' => []], '4' => ['name' => 'Priority', 'type' => 'select', 'options' => ['aB3' => 'High']], '5' => ['name' => 'Typ', 'type' => 'string', 'options' => []]];
+
+		self::assertSame(self::fileTags($expected), $this->tags(['inbox_folder_tags' => true])->forFolder($folder));
+		self::assertSame(self::fileTags(), $this->tags(['inbox_folder_tags' => false])->forFolder($folder));
+	}
+
+	/** Only a folder with an equals sign that names neither a type nor a correspondent asks Paperless for its custom fields, once; a list that fails holds the files that may need it, before a tag of theirs is created. */
+	public function testAListOfTheCustomFieldsThatFailedHoldsOnlyTheFilesThatMayNeedIt(): void {
+		$this->paperless->customFieldsException = new RuntimeException('Paperless could not read /api/custom_fields/: HTTP 500.');
+		$tags = $this->tags(['inbox_folder_tags' => true, 'inbox_create_tags' => true]);
+		$tags->forFolder('Steuer/Type=Invoice');
+		self::assertSame([], $this->paperless->listsRead);
+		self::assertFalse($tags->unavailable());
+
+		foreach (['Post/Project=House', 'Year=2026'] as $folder) {
+			self::assertSame($folder === 'Year=2026', $tags->unavailableFor($folder), 'The list is known to fail once a file needed it.');
+			try {
+				$tags->forFolder($folder);
+				self::fail('A file whose folder may name a custom field must wait for the list.');
+			} catch (RuntimeException $exception) {
+				self::assertSame($this->paperless->customFieldsException, $exception);
+			}
+		}
+
+		self::assertSame(['custom fields'], $this->paperless->listsRead);
+		self::assertSame(['Steuer'], $this->paperless->createdTags);
+		self::assertTrue($tags->unavailable());
+		self::assertFalse($tags->unavailableFor('Steuer/Type=Invoice'));
+	}
+
 	/** Each folder that names something Paperless doesn't have, once; "Create missing tags" makes no type or correspondent. */
 	public function testAnUnknownDocumentTypeIsReportedOnce(): void {
 		$tags = $this->tags(['inbox_folder_tags' => true, 'inbox_create_tags' => true]);
@@ -178,7 +226,7 @@ final class InboxTagsTest extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	private static function fileTags(array $values = []): array {
-		return array_replace(['ids' => [], 'names' => [], 'missing' => [], 'correspondent' => null, 'documentType' => null], $values);
+		return array_replace(['ids' => [], 'names' => [], 'missing' => [], 'correspondent' => null, 'documentType' => null, 'customFields' => []], $values);
 	}
 
 	/** @param array<string, mixed> $settings */

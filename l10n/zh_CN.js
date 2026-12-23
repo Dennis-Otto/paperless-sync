@@ -99,6 +99,7 @@ OC.L10N.register(
 		"Tags: {tags}": "标签：{tags}",
 		"Document type: {name}": "文档类型：{name}",
 		"Correspondent: {name}": "往来方：{name}",
+		"Custom fields: {fields}": "自定义字段：{fields}",
 		"The tag {name} is created in Paperless.": "将在 Paperless 中创建标签 {name}。",
 		"Tags in Nextcloud added: {tags}": "已添加的 Nextcloud 标签：{tags}",
 		"Tags in Nextcloud removed: {tags}": "已移除的 Nextcloud 标签：{tags}",
@@ -229,8 +230,8 @@ OC.L10N.register(
 		"_Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on \"Create missing tags\"._::_Paperless shows the account no tags named {names}, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on \"Create missing tags\"._": [
 			"该账号在 Paperless 中看不到名为 {names} 的标签，因此收件箱中的文件发送到 Paperless 时不会带上这些标签。请在 Paperless 中创建这些标签或将其共享给该账号，或启用“创建缺失的标签”。"
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"该账号在 Paperless 中看不到文件夹 {names} 所对应的文档类型或往来方，因此其中的文件发送到 Paperless 时不会带上它。请在 Paperless 中创建它，或将其共享给该账号。"
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"该账号在 Paperless 中看不到文件夹 {names} 所对应的文档类型、往来方或自定义字段的值，因此其中的文件发送到 Paperless 时不会带上它。请更正文件夹名称，在 Paperless 中创建它，或将其共享给该账号。"
 		],
 		"_%n document of the archive is gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._::_%n documents of the archive are gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._": [
 			"归档中有 %n 个文档已从 Paperless 中消失，而其回收站中一个也没有列出。Paperless 的回收站只显示本应用账号拥有的文档和没有所有者的文档，因此位于其他所有者回收站中的文档会被视为缺失：连续 {scans} 次扫描都缺失后，它们的副本会被删除，尽管这些文档仍可在 Paperless 中恢复。可选：将本应用的账号设为这些文档的所有者，删除就会在下次运行时同步过来。这与按用户分配所有权不能同时使用。"
@@ -857,7 +858,7 @@ OC.L10N.register(
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "在您选择其他目标用户之前，每次运行都会失败。ID 为 %s 的新账号将获得所有文档。",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "导入 %1$s：Paperless 无法导入其之前的内容：%2$s；文件在上传后已更改，因此运行会上传其新内容",
 		"Sent to Paperless without %s": "已发送到 Paperless，但没有 %s",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的账号在 Paperless 中看不到这样名称的标签，或看不到此类文件夹所指的文档类型或往来方，因此这些文件在没有它的情况下发送到了那里：%s。请让管理员在 Paperless 中创建它或与该账号共享，或者（对于标签）开启“创建缺失的标签”。",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的账号在 Paperless 中看不到这样名称的标签，或看不到此类文件夹所指的文档类型、往来方或自定义字段的值，因此这些文件在没有它的情况下发送到了那里：%s。请让管理员在 Paperless 中创建它或与该账号共享，或者（对于标签）开启“创建缺失的标签”。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless 或其前端代理将 Paperless Sync 的请求重定向到 %1$s（HTTP %2$s）。请在 Paperless Sync 的设置中将 %3$s 填写为 Paperless 的 URL。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless 或其前端代理将 Paperless Sync 的请求重定向到 %1$s（HTTP %2$s）。请填写 Paperless 无需重定向即可应答的 URL：要求登录的代理必须放行 Paperless 的 API。",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless 或其前端代理重定向到 %1$s（HTTP %2$s）。",
@@ -954,7 +955,7 @@ OC.L10N.register(
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "变量写作 {{ name }}，Paperless 的自定义字段写作 {{ custom_fields.Name }}；{{ id }} 为必填项。",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "每个文件名都会保留标记 [P{{ id }}] 并以 {{ extension }} 结尾，模板中省略时会自动添加。",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "启用“子文件夹作为标签”后，收件箱子文件夹“税务/2026”中的文件会获得标签“税务”和“2026”，标签按名称查找，不区分大小写。",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "名为“文档类型=发票”或“往来方=Example GmbH”的子文件夹会设置文档类型或往来方，而不是标签。",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "名为“文档类型=发票”或“往来方=Example GmbH”的子文件夹会设置文档类型或往来方，而不是标签；当 Paperless 中有名为“项目”的自定义字段时，“项目=房屋”会设置该字段。",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流在添加或更改文档时会调用此 Webhook，文档的副本会在几秒内更新，而不必等待下次定时运行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前为止 %n 个文件"

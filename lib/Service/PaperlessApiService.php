@@ -40,6 +40,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	public const API_VERSION = '9';
 	/** The first version of Paperless-ngx that serves version 9 of its API. */
 	public const MINIMUM_VERSION = '2.16';
+	/** The first version that takes the values of custom fields with an upload; an earlier one refuses the file. */
+	private const UPLOAD_FIELDS_VERSION = '2.19';
 	/** The longest version of Paperless-ngx that the status keeps, such as 3.3.0 or 3.4.0-beta.1. */
 	private const VERSION_LENGTH = 32;
 	/** The longest message of a task that the app keeps, such as the reason of a failed import. */
@@ -141,6 +143,8 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	private IClient $client;
 	/** The entries that a page of a list asks for, which Paperless gave in time. */
 	private int $pageSize = self::PAGE_SIZE;
+	/** The version of Paperless-ngx that the last page of a list named, or ''. */
+	private string $version = '';
 
 	/**
 	 * A client of the Paperless of $connection alone, which PaperlessClientFactory makes: it never
@@ -543,6 +547,19 @@ final class PaperlessApiService implements PaperlessClientInterface {
 		return $fields;
 	}
 
+	public function uploadFields(): array {
+		try {
+			$fields = $this->customFields();
+		} catch (PaperlessRequestException $exception) {
+			if ($exception->getCode() === Http::STATUS_FORBIDDEN) {
+				return [];
+			}
+			throw $exception;
+		}
+
+		return version_compare($this->version, self::UPLOAD_FIELDS_VERSION, '>=') ? $fields : [];
+	}
+
 	public function newestDocuments(int $count): array {
 		$page = $this->requestPage(
 			'/api/documents/',
@@ -682,7 +699,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	/** @psalm-suppress DocblockTypeContradiction */
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null, array $customFields = []): string {
 		if (!is_resource($source)) {
 			throw new UnexpectedValueException('A readable upload stream is required.');
 		}
@@ -717,6 +734,9 @@ final class PaperlessApiService implements PaperlessClientInterface {
 				if ($id !== null) {
 					$fields[] = ['name' => $name, 'contents' => (string)$id];
 				}
+			}
+			if ($customFields !== []) {
+				$fields[] = ['name' => 'custom_fields', 'contents' => json_encode($customFields, JSON_FORCE_OBJECT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
 			}
 
 			return $this->postDocument($upload, $filename, $fields, $size);
@@ -1106,6 +1126,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			],
 		);
 		$this->requireSuccess($response->getStatusCode(), 'query ' . $path);
+		$this->version = self::serverVersion($response);
 		$data = $this->decodeBody($response->getBody());
 		if (!is_array($data)) {
 			throw new UnexpectedValueException('Paperless returned an invalid JSON object.');
@@ -1131,7 +1152,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 			'count' => $counted ? (int)$data['count'] : count($results),
 			'results' => $results,
 			'paginated' => $counted && isset($data['results']) && is_array($data['results']),
-			'version' => self::serverVersion($response),
+			'version' => $this->version,
 		];
 	}
 

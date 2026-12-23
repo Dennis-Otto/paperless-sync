@@ -97,7 +97,7 @@ Verwende ein eigenes Dienstkonto in Paperless, das kein Superuser ist, mit nur d
 | [Eine gespeicherte Ansicht](#eine-gespeicherte-ansicht-spiegeln) als Archiv oder [für einen Benutzer](#eine-gespeicherte-ansicht-für-einen-benutzer) | **Anzeigen** für gespeicherte Ansichten, und die Ansicht selbst mit dem Konto geteilt | liest die Filter der Ansicht |
 | [Speicherpfade von Paperless](#speicherpfade-von-paperless) | **Anzeigen** für Benutzer und für Zusatzfelder | findet den Eigentümer und die Zusatzfelder, die die Vorlage eines Speicherpfads verwenden kann |
 | Nextcloud-Eingang, oder [*An Paperless senden*](#aus-dateien-senden), standardmäßig für die Administratoren an | **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben | lädt die Dateien hoch und erfährt, ob Paperless sie importiert hat |
-| [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen*; **Anzeigen** für Dokumenttypen und Korrespondenten für Ordner, die einen nennen | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen, und findet den Dokumenttyp und den Korrespondenten eines Ordners |
+| [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen*; **Anzeigen** für Dokumenttypen, Korrespondenten und Zusatzfelder für Ordner, die einen oder eines nennen | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen, und findet den Dokumenttyp, den Korrespondenten und die Zusatzfelder eines Ordners |
 | [Importierte Dokumente ohne Eigentümer](#eigentümer-importierter-dokumente) | **Bearbeiten** für Dokumente | nimmt den Dokumenten, die die App gesendet hat, den Eigentümer |
 | Verbindungs-Checkliste | **Anzeigen** für UI-Einstellungen | liest die Berechtigungen des Kontos, damit **Verbindung testen** die des Eingangs und das Eigentum an den Dokumenten prüfen kann |
 | [Eigentum je Benutzer](#eigentum-je-benutzer) | **Anzeigen** für Benutzer, **Anzeigen** auf den Dokumenten jedes Benutzers, und mit dem Eingang **Bearbeiten** für Dokumente | findet den Eigentümer jedes Dokuments, spiegelt die Dokumente jedes Benutzers, und gibt dem Dokument eines Uploads den Benutzer von Paperless seines Benutzers |
@@ -167,7 +167,7 @@ rm -rf "${SECRETS}"
 Der letzte Befehl gibt `{"token":"…"}` aus: Gib dieses Token in **Paperless-API-Token** ein und klicke auf **Verbindung testen**. Für die anderen Module ergänze ihre Berechtigungen in der Liste, wie die Tabelle oben sie nennt:
 
 - `"add_tag"` für *Fehlende Tags anlegen*
-- `"view_customfield"` für Zusatzfelder in der Pfadvorlage, und mit `"view_note"` für die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv)
+- `"view_customfield"` für Zusatzfelder in der Pfadvorlage und für Ordner des Eingangs, die eines setzen, und mit `"view_note"` für die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv)
 - `"view_user"` und `"view_customfield"` für die [Speicherpfade von Paperless](#speicherpfade-von-paperless)
 - `"view_user"` für `{{ owner_username }}` und für das Eigentum je Benutzer, das mit Uploads auch `"change_document"` braucht
 - `"view_group"` für die Dokumente, die Paperless teilt
@@ -799,6 +799,18 @@ Eine Datei kann ihre Tags zu Paperless mitbringen, wie es der Consume-Ordner von
 </picture>
 
 - **Ein Ordner kann statt eines Tags den Dokumenttyp oder den Korrespondenten nennen:** Eine Datei in `Eingang/Dokumenttyp=Rechnung` kommt als *Rechnung* in Paperless an, und eine in `Eingang/Dokumenttyp=Rechnung/Korrespondent=Example GmbH` als Rechnung der *Example GmbH*, sodass ein Scanner mit einem Ordner für jede seiner Tasten seine Scans von selbst einordnet. Das geht mit *Unterordner werden zu Tags*, zusammen mit Ordnern für Tags und in jeder Sprache der App, etwa auch `Type=Invoice`. Namen werden gefunden wie die von Tags, auch nach einer Umbenennung, und von zwei Ordnern für dasselbe Feld zählt der innere. Die App legt weder einen Dokumenttyp noch einen Korrespondenten an: Eine Datei, deren Ordner einen nennt, den das Konto nicht sieht, geht ohne ihn, und der Bericht sagt es einmal (`FOLDERS UNKNOWN: …` auf der Kommandozeile).
+- **Ein Ordner kann ein Zusatzfeld setzen:** Sobald Paperless ein Zusatzfeld *Projekt* hat, bekommt eine Datei in `Eingang/Projekt=Haus` darin den Wert *Haus*, neben den Tags, dem Dokumenttyp und dem Korrespondenten ihrer anderen Ordner. Der Name vor dem Gleichheitszeichen ist der des Felds, gleich in welcher Schreibweise, und findet es auch nach einer Umbenennung. Was dahinter steht, muss ein Wert des Felds sein:
+
+    | Typ in Paperless | Im Namen des Ordners |
+    | --- | --- |
+    | Text, Langer Text | `Projekt=Haus`, im Typ Text höchstens 128 Zeichen |
+    | Auswählen | `Priorität=Hoch`, eine der Optionen |
+    | Zahl, Ganzzahl | `Seiten=12`, `Gewicht=4,25` oder `Gewicht=4.25` |
+    | Währung | `Betrag=12,50` oder `Betrag=EUR12,50` |
+    | Datum | `Fällig=2026-12-23` |
+    | Wahrheitswert | `Bezahlt=ja` oder `Bezahlt=nein`, in jeder Sprache der App |
+
+    Ein Wert, der keiner seines Felds ist, geht den Weg eines Namens, den Paperless nicht hat: Die Datei geht ohne ihn, und der Bericht sagt es. Eine Webadresse und ein Verweis auf ein Dokument passen in keinen Ordnernamen. Ohne ein Zusatzfeld seines Namens ist ein solcher Ordner ein Tag wie bisher, ebenso auf Paperless-ngx vor 2.19, das beim Hochladen keinen Wert annimmt, und für ein Konto ohne die Berechtigung **Anzeigen** für Zusatzfelder.
 - **Das Konto der App findet nur die Tags, die es anzeigen darf:** die ohne Eigentümer, seine eigenen und die, die mit ihm geteilt sind. Paperless macht den Menschen, der einen Tag anlegt, zu seinem Eigentümer, also teile einen vorhandenen Tag mit dem Konto (oder entferne seinen Eigentümer), bevor du die Funktion einschaltest; sonst findet das Konto ihn nicht, und mit *Fehlende Tags anlegen* legt der Lauf einen zweiten Tag mit demselben Namen an.
 - **Ein Name, zu dem das Konto keinen Tag findet,** hält die Datei nicht auf: Sie geht ohne diesen Tag, und der Bericht des Laufs sagt das einmal, in einem Hinweis auf der Einstellungsseite (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` auf der Kommandozeile), mit einer Warnung im Nextcloud-Protokoll. Lege den Tag in Paperless an oder teile ihn mit dem Konto, und die nächsten Dateien bekommen ihn.
 - **Ein Ordner, dessen Tag du in Paperless umbenennst,** gibt diesen Tag unter seinem neuen Namen weiter, und der Bericht sagt es einmal. Hat Paperless wieder einen Tag mit dem Namen des Ordners, gibt der Ordner diesen.
@@ -1127,7 +1139,7 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
 
 ### Dateien an Paperless senden
 
-- der [Eingangsordner](guide.de.md#nextcloud-inbox), seine Unterordner und ob sie zu [Tags](guide.de.md#tags-des-eingangs) werden oder den Dokumenttyp oder den Korrespondenten nennen, und ob eine importierte Datei den Eingang verlässt; Videos, Programme und Archive bleiben immer dort
+- der [Eingangsordner](guide.de.md#nextcloud-inbox), seine Unterordner und ob sie zu [Tags](guide.de.md#tags-des-eingangs) werden oder den Dokumenttyp, den Korrespondenten oder ein Zusatzfeld nennen, und ob eine importierte Datei den Eingang verlässt; Videos, Programme und Archive bleiben immer dort
 - die Gruppe, deren Mitglieder [Dateien aus Dateien an Paperless senden](guide.de.md#aus-dateien-senden) dürfen
 - zugeklappt: die Tags für jeden Import, ob die App die anlegt, die Paperless fehlen, der [Eigentümer importierter Dokumente](guide.de.md#eigentümer-importierter-dokumente) in Paperless und der Fehlerordner
 

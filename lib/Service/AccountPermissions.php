@@ -75,8 +75,8 @@ final class AccountPermissions {
 	 *   view, or a user who may see one, View for Saved Views;
 	 * - an upload, from the inbox or with "Send to Paperless", Add for Documents and View for
 	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them,
-	 *   and with "Subfolders become tags" View for Correspondents and Document Types, which a folder
-	 *   may name instead of a tag;
+	 *   and with "Subfolders become tags" View for Correspondents, Document Types and Custom Fields,
+	 *   which a folder may name instead of a tag;
 	 *   when the imported documents are to have no owner, also Change for Documents;
 	 * - per-user ownership View for Users, and with uploads Change for Documents, which gives the
 	 *   document of an upload its owner; with the documents that Paperless shares also View for
@@ -111,8 +111,8 @@ final class AccountPermissions {
 			if ($config->inboxFolderTags || $config->inboxTags !== '') {
 				$permissions[] = self::VIEW_TAG;
 				if ($config->inboxFolderTags) {
-					// A folder may name the document type or the correspondent of its files instead.
-					array_push($permissions, self::VIEW_CORRESPONDENT, self::VIEW_DOCUMENT_TYPE);
+					// A folder may name the document type, the correspondent or a custom field of its files instead.
+					array_push($permissions, self::VIEW_CORRESPONDENT, self::VIEW_DOCUMENT_TYPE, self::VIEW_CUSTOM_FIELD);
 				}
 				if ($config->inboxCreateTags) {
 					$permissions[] = self::ADD_TAG;

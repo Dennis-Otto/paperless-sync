@@ -94,6 +94,7 @@
           - lib/Service/InboxFileTypes.php
           - lib/Service/InboxTags.php
           - lib/Service/InboxFolderField.php
+          - lib/Service/CustomFieldValue.php
           - lib/Service/ImportPlanner.php
           - lib/Service/ImportExecutor.php
           - lib/Service/KnownContent.php
@@ -112,6 +113,7 @@
           - tests/Unit/Service/InboxFileTypesTest.php
           - tests/Unit/Service/OwnerlessUploadsTest.php
           - tests/Unit/Service/InboxTagsTest.php
+          - tests/Unit/Service/CustomFieldValueTest.php
           - tests/Unit/Service/UploadRecordsTest.php
           - tests/Unit/Service/UploadSettlementTest.php
           - tests/Unit/Service/UploadNotesTest.php

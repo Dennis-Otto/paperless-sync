@@ -1176,6 +1176,7 @@
 					values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '',
 					values.documentType ? translate('Document type: {name}', { name: values.documentType }) : '',
 					values.correspondent ? translate('Correspondent: {name}', { name: values.correspondent }) : '',
+					values.customFields ? translate('Custom fields: {fields}', { fields: values.customFields }) : '',
 					withoutOwner(values),
 				].filter(Boolean).join(' · ')
 			case 'new-tag':
@@ -1326,8 +1327,8 @@
 				)
 			case 'fields-unknown':
 				return translatePlural(
-					'Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account.',
-					'Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account.',
+					'Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account.',
+					'Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account.',
 					Number(values.count) || 0,
 					{ names: values.names },
 				)

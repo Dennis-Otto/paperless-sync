@@ -267,10 +267,10 @@ fi
 
 # The inbox: a PDF that Paperless takes, and one that it can't read. The first run uploads
 # both, with the tag Contract, which contract.py made, and the tag Nextcloud, which the run
-# creates, and the first one in folders that name its document type and its correspondent; the
+# creates, and the first one in folders that name its document type, its correspondent and a custom field; the
 # second reads their tasks once Paperless has ended them.
-FIELDS='Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH'
-for folder in "${FIELDS%/*}" "${FIELDS}"; do
+FIELDS='Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/Priority%3Dhigh'
+for folder in "${FIELDS%/*/*}" "${FIELDS%/*}" "${FIELDS}"; do
 	dav_status MKCOL "${folder}" >/dev/null
 done
 contract pdf receipt.pdf | dav_put "${FIELDS}/receipt.pdf"

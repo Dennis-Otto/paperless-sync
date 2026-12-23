@@ -98,6 +98,7 @@
 		"Tags: {tags}": "標籤：{tags}",
 		"Document type: {name}": "文件類型：{name}",
 		"Correspondent: {name}": "關聯方：{name}",
+		"Custom fields: {fields}": "自訂欄位：{fields}",
 		"The tag {name} is created in Paperless.": "將在 Paperless 中建立標籤 {name}。",
 		"Tags in Nextcloud added: {tags}": "已新增的 Nextcloud 標籤：{tags}",
 		"Tags in Nextcloud removed: {tags}": "已移除的 Nextcloud 標籤：{tags}",
@@ -228,8 +229,8 @@
 		"_Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on \"Create missing tags\"._::_Paperless shows the account no tags named {names}, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on \"Create missing tags\"._": [
 			"該帳號在 Paperless 中看不到名為 {names} 的標籤，因此收件匣中的檔案傳送到 Paperless 時不會帶上這些標籤。請在 Paperless 中建立這些標籤或將其分享給該帳號，或啟用「建立缺少的標籤」。"
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"該帳號在 Paperless 中看不到資料夾 {names} 所對應的文件類型或關聯方，因此其中的檔案傳送到 Paperless 時不會帶上它。請在 Paperless 中建立它，或將其分享給該帳號。"
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"該帳號在 Paperless 中看不到資料夾 {names} 所對應的文件類型、關聯方或自訂欄位的值，因此其中的檔案傳送到 Paperless 時不會帶上它。請更正資料夾名稱，在 Paperless 中建立它，或將其分享給該帳號。"
 		],
 		"_%n document of the archive is gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._::_%n documents of the archive are gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._": [
 			"封存中有 %n 個文件已從 Paperless 中消失，而其垃圾桶中一個也沒有列出。Paperless 的垃圾桶只顯示本應用程式的帳號擁有的文件和沒有擁有者的文件，因此位於其他擁有者垃圾桶中的文件會被視為遺失：連續 {scans} 次掃描都遺失後，它們的副本會被刪除，儘管這些文件仍可在 Paperless 中還原。可選：將本應用程式的帳號設為這些文件的擁有者，刪除就會在下次執行時同步過來。這與按使用者分配所有權不能同時使用。"
@@ -856,7 +857,7 @@
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "在您選擇其他目標使用者之前，每次執行都會失敗。ID 為 %s 的新帳號將取得所有文件。",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "匯入 %1$s：Paperless 無法匯入其先前的內容：%2$s；檔案在上傳後已變更，因此執行會上傳其新內容",
 		"Sent to Paperless without %s": "已傳送到 Paperless，但沒有 %s",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的帳號在 Paperless 中看不到這樣名稱的標籤，或看不到此類資料夾所指的文件類型或關聯方，因此這些檔案在沒有它的情況下傳送到了那裡：%s。請讓管理員在 Paperless 中建立它或與該帳號分享，或者（對於標籤）開啟「建立缺少的標籤」。",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的帳號在 Paperless 中看不到這樣名稱的標籤，或看不到此類資料夾所指的文件類型、關聯方或自訂欄位的值，因此這些檔案在沒有它的情況下傳送到了那裡：%s。請讓管理員在 Paperless 中建立它或與該帳號分享，或者（對於標籤）開啟「建立缺少的標籤」。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless 或其前端代理伺服器將 Paperless Sync 的請求重新導向至 %1$s（HTTP %2$s）。請在 Paperless Sync 的設定中將 %3$s 填寫為 Paperless 的 URL。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless 或其前端代理伺服器將 Paperless Sync 的請求重新導向至 %1$s（HTTP %2$s）。請填寫 Paperless 不經重新導向即可回應的 URL：要求登入的代理伺服器必須放行 Paperless 的 API。",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless 或其前端代理伺服器重新導向至 %1$s（HTTP %2$s）。",
@@ -953,7 +954,7 @@
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "變數寫作 {{ name }}，Paperless 的自訂欄位寫作 {{ custom_fields.Name }}；{{ id }} 為必填項。",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "每個檔名都會保留標記 [P{{ id }}] 並以 {{ extension }} 結尾，範本中省略時會自動新增。",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "啟用「子資料夾作為標籤」後，收件匣子資料夾「稅務/2026」中的檔案會取得標籤「稅務」和「2026」，標籤按名稱查詢，不區分大小寫。",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "名為「文件類型=發票」或「關聯方=Example GmbH」的子資料夾會設定文件類型或關聯方，而不是標籤。",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "名為「文件類型=發票」或「關聯方=Example GmbH」的子資料夾會設定文件類型或關聯方，而不是標籤；當 Paperless 中有名為「專案」的自訂欄位時，「專案=房屋」會設定該欄位。",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流程在新增或變更文件時會呼叫此 Webhook，文件的副本會在幾秒內更新，而不必等待下次排程執行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前為止 %n 個檔案"

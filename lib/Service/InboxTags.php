@@ -22,21 +22,22 @@ use OCA\PaperlessSync\Model\SyncReport;
  * renamed in Paperless goes on giving that tag, as UploadNames finds it.
  *
  * With "Subfolders become tags", a folder such as Type=Invoice or Correspondent=Example GmbH gives
- * its files that document type or correspondent of Paperless instead of a tag (InboxFolderField); of
- * two in one path, the deeper one counts. The app creates none, and the run reports one that
- * Paperless doesn't have, whose files go without it.
+ * its files that document type or correspondent of Paperless instead of a tag (InboxFolderField), and
+ * one such as Project=House the value of the custom field Project, once Paperless has a field of that
+ * name; of two in one path, the deeper one counts. The app creates none, and the run reports one that
+ * Paperless doesn't have, or a value that isn't one of the field, whose files go without it.
  *
  * UploadLists reads each list of Paperless once, when the first file needs it; a dry-run reports
  * the tags that a run would create and creates none.
  *
- * @psalm-type FileTags = array{ids: list<int>, names: list<string>, missing: list<string>, correspondent: array{id: int, name: string}|null, documentType: array{id: int, name: string}|null}
+ * @psalm-type FileTags = array{ids: list<int>, names: list<string>, missing: list<string>, correspondent: array{id: int, name: string}|null, documentType: array{id: int, name: string}|null, customFields: array<int, array{name: string, text: string, value: bool|int|float|string}>}
  */
 final class InboxTags {
 	/** @var list<string> the names of "Tags for every import" */
 	private array $defaultNames;
 	private UploadNames $tags;
 	private UploadLists $lists;
-	/** @var array<string, string> the folders whose correspondent or document type Paperless doesn't have, by their names in lower case */
+	/** @var array<string, string> the folders whose correspondent, document type or value of a custom field Paperless doesn't have, by their names in lower case */
 	private array $unknownFields = [];
 	/** @var array<string, \Throwable> the failed creation of a tag, by its name in lower case, which every file that needs it meets in this run */
 	private array $creationFailures = [];
@@ -71,8 +72,8 @@ final class InboxTags {
 	 * The tags of a file in $folder, the path of its folder below the inbox, such as Taxes/2026, or
 	 * '' for a file in the inbox itself, and with the names of $more, the tags of a rule of Flow that
 	 * sends it: the IDs to upload it with, the names of the tags as Paperless writes them, for
-	 * the report, the names that the file goes without, as they were written, and the correspondent
-	 * and the document type of its folders. The tags of a rule follow the settings of the inbox as
+	 * the report, the names that the file goes without, as they were written, and the correspondent,
+	 * the document type and the custom fields of its folders. The tags of a rule follow the settings of the inbox as
 	 * well: one that Paperless doesn't have is created with "Create missing tags", and else left out.
 	 *
 	 * @param list<string> $more
@@ -80,7 +81,18 @@ final class InboxTags {
 	 * @throws \Throwable when Paperless can't list its tags or create one that the file needs, so that the file waits
 	 */
 	public function forFolder(string $folder, array $more = []): array {
-		$names = [...$this->namesFor($folder), ...$more];
+		$names = $this->defaultNames;
+		/** @var array<int, array{name: string, text: string, value: bool|int|float|string|null, folder: string}> $custom */
+		$custom = [];
+		foreach ($this->foldersOf($folder) as $name) {
+			$field = $this->customField($name);
+			if ($field !== null) {
+				$custom[$field['id']] = $field;
+			} elseif (InboxFolderField::of($name) === null) {
+				$names[] = $name;
+			}
+		}
+		$names = [...$names, ...$more];
 		$ids = [];
 		$found = [];
 		$missing = [];
@@ -101,11 +113,18 @@ final class InboxTags {
 		foreach ($this->fieldsOf($folder) as $list => $field) {
 			$entry = $this->lists->names[$list]->find($field->name);
 			if ($entry === null || $entry['id'] === null) {
-				$missing[] = $field->folder;
-				$this->unknownFields[mb_strtolower($field->folder)] ??= $field->folder;
+				$missing[] = $this->unknownField($field->folder);
 				continue;
 			}
 			$fields[$list] = ['id' => $entry['id'], 'name' => $entry['name']];
+		}
+		$values = [];
+		foreach ($custom as $id => $field) {
+			if ($field['value'] === null) {
+				$missing[] = $this->unknownField($field['folder']);
+				continue;
+			}
+			$values[$id] = ['name' => $field['name'], 'text' => $field['text'], 'value' => $field['value']];
 		}
 
 		return [
@@ -114,7 +133,34 @@ final class InboxTags {
 			'missing' => $missing,
 			'correspondent' => $fields[UploadLists::CORRESPONDENTS],
 			'documentType' => $fields[UploadLists::DOCUMENT_TYPES],
+			'customFields' => $values,
 		];
+	}
+
+	/** A folder whose files go without what it names, which the run reports once. */
+	private function unknownField(string $folder): string {
+		$this->unknownFields[mb_strtolower($folder)] ??= $folder;
+
+		return $folder;
+	}
+
+	/**
+	 * The custom field of Paperless that a folder names, with its value for an upload, null for a value
+	 * that the field can't have, or null for any other folder. A field that someone renamed in
+	 * Paperless goes on being set, as UploadNames finds it.
+	 *
+	 * @return array{id: int, name: string, text: string, value: bool|int|float|string|null, folder: string}|null
+	 * @throws \Throwable when Paperless can't list its custom fields, so that the file waits
+	 */
+	private function customField(string $folder): ?array {
+		$parts = InboxFolderField::mayBeCustom($folder) ? InboxFolderField::parts($folder) : null;
+		$found = $parts === null ? null : $this->lists->names[UploadLists::CUSTOM_FIELDS]->find($parts[0]);
+		if ($parts === null || $found === null || $found['id'] === null) {
+			return null;
+		}
+		$field = $this->lists->customFields[$found['id']];
+
+		return ['id' => $found['id'], 'name' => $found['name'], 'text' => $parts[1], 'value' => CustomFieldValue::of($field['type'], $field['options'], $parts[1]), 'folder' => trim($folder)];
 	}
 
 	/**
@@ -139,11 +185,6 @@ final class InboxTags {
 		return $this->config->inboxFolderTags && $folder !== '' ? explode('/', $folder) : [];
 	}
 
-	/** @return list<string> the names of the tags of a file in $folder: those for every import, and with "Subfolders become tags" its folders */
-	private function namesFor(string $folder): array {
-		return [...$this->defaultNames, ...array_values(array_filter($this->foldersOf($folder), static fn (string $name): bool => InboxFolderField::of($name) === null))];
-	}
-
 	/** Whether the files of the inbox get tags at all. */
 	public function enabled(): bool {
 		return $this->config->inboxFolderTags || $this->defaultNames !== [];
@@ -154,13 +195,21 @@ final class InboxTags {
 		return array_filter($this->lists->names, static fn (UploadNames $names): bool => $names->unavailable()) !== [];
 	}
 
-	/** Whether a file in $folder, as forFolder() takes it, can't go in this run for that reason; one that gets no tag can. */
+	/**
+	 * Whether a file in $folder, as forFolder() takes it, can't go in this run for that reason; one that
+	 * gets no tag can. A folder that may name a custom field counts for both lists, as this question
+	 * asks Paperless for none.
+	 */
 	public function unavailableFor(string $folder): bool {
-		return ($this->tags->unavailable() && $this->namesFor($folder) !== [])
+		$folders = $this->foldersOf($folder);
+		$named = array_filter($folders, static fn (string $name): bool => InboxFolderField::of($name) === null);
+
+		return ($this->tags->unavailable() && ($this->defaultNames !== [] || $named !== []))
+			|| ($this->lists->names[UploadLists::CUSTOM_FIELDS]->unavailable() && array_filter($folders, InboxFolderField::mayBeCustom(...)) !== [])
 			|| array_filter($this->fieldsOf($folder), fn (InboxFolderField $field): bool => $this->lists->names[$field->list]->unavailable()) !== [];
 	}
 
-	/** @return list<string> the folders whose correspondent or document type Paperless doesn't have, each once, as it was written first */
+	/** @return list<string> the folders whose correspondent, document type or value of a custom field Paperless doesn't have, each once, as it was written first */
 	public function unknownFields(): array {
 		return array_values($this->unknownFields);
 	}

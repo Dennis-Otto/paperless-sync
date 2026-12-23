@@ -1700,18 +1700,19 @@ scenario_inbox() {
 	fi
 	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Insurance' >/dev/null
 
-	# A folder may name the document type and the correspondent of its files instead of a tag.
-	for folder in 'Documents/Paperless/Inbox/Type%3DInvoice' 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH'; do
+	# A folder may name the document type, the correspondent and a custom field of its files instead of a tag.
+	FIELDS_FOLDER='Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/Invoice%20number%3DINV-7'
+	for folder in 'Documents/Paperless/Inbox/Type%3DInvoice' 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH' "${FIELDS_FOLDER}"; do
 		dav_status sync-target MKCOL "${folder}" >/dev/null
 	done
-	dav_upload sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf' '%PDF-1.4 Synthetic inbox PDF bill.'
+	dav_upload sync-target "${FIELDS_FOLDER}/bill.pdf" '%PDF-1.4 Synthetic inbox PDF bill.'
 	sync_run false "${TMP_DIR}/import-fields.json"
 	assert_json import-fields "${TMP_DIR}/import-fields.json"
 	mock_state > "${TMP_DIR}/mock-fields.json"
 	assert_json mock-fields "${TMP_DIR}/mock-fields.json"
 	control /control/tasks/success >/dev/null
 	sync_run false "${TMP_DIR}/import-fields-success.json"
-	assert_dav_missing sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf'
+	assert_dav_missing sync-target "${FIELDS_FOLDER}/bill.pdf"
 	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Type%3DInvoice' >/dev/null
 	save_settings "${TMP_DIR}/inbox-tags-off-settings.json" inbox_folder_tags=0 inbox_create_tags=0 'inbox_tags='
 

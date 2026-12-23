@@ -95,7 +95,7 @@ Use a dedicated Paperless service account that isn't a superuser, with only the 
 | [A saved view](#mirror-a-saved-view) as the archive, or [for one user](#a-saved-view-for-one-user) | **View** for Saved Views, and the view itself shared with the account | reads the filters of the view |
 | [Storage paths of Paperless](#storage-paths-of-paperless) | **View** for Users and for Custom Fields | finds the owner and the custom fields that the template of a storage path may use |
 | Nextcloud inbox, or [*Send to Paperless*](#send-from-files), which is on for the administrators by default | **Add** for Documents, and **View** for Paperless Tasks | uploads the files, and learns whether Paperless imported them |
-| [Tags of the inbox](#tags-of-the-inbox) | **View** for Tags, and **Add** for Tags with *Create missing tags*; **View** for Document Types and Correspondents for folders that name one | finds the tags of the files of the inbox, and creates those that Paperless lacks, and finds the document type and the correspondent of a folder |
+| [Tags of the inbox](#tags-of-the-inbox) | **View** for Tags, and **Add** for Tags with *Create missing tags*; **View** for Document Types, Correspondents and Custom Fields for folders that name one | finds the tags of the files of the inbox, and creates those that Paperless lacks, and finds the document type, the correspondent and the custom fields of a folder |
 | [Imported documents without an owner](#owner-of-imported-documents) | **Change** for Documents | takes the owner from the documents that the app sent |
 | Connection checklist | **View** for UI Settings | reads the permissions of the account, so that **Test connection** can check those of the inbox and the ownership of the documents |
 | [Per-user ownership](#per-user-ownership) | **View** for Users, **View** on the documents of every user, and with the inbox **Change** for Documents | finds the owner of each document, mirrors the documents of every user, and gives the document of an upload the user of Paperless of its user |
@@ -163,7 +163,7 @@ rm -rf "${SECRETS}"
 The last command prints `{"token":"…"}`: enter that token in **Paperless API token**, and click **Test connection**. For the other modules, add their permissions to the list, as the table above names them:
 
 - `"add_tag"` for *Create missing tags*
-- `"view_customfield"` for custom fields in the path template, and with `"view_note"` for the [metadata next to the archive](#metadata-next-to-the-archive)
+- `"view_customfield"` for custom fields in the path template and for folders of the inbox that set one, and with `"view_note"` for the [metadata next to the archive](#metadata-next-to-the-archive)
 - `"view_user"` and `"view_customfield"` for the [storage paths of Paperless](#storage-paths-of-paperless)
 - `"view_user"` for `{{ owner_username }}` and for per-user ownership, which also needs `"change_document"` with uploads
 - `"view_group"` for the documents that Paperless shares
@@ -759,6 +759,18 @@ A file can bring its tags to Paperless, as the consume folder of Paperless does 
 </picture>
 
 - **A folder can name the document type or the correspondent instead of a tag:** a file in `Inbox/Type=Invoice` arrives in Paperless as an *Invoice*, and one in `Inbox/Type=Invoice/Correspondent=Example GmbH` as an invoice of *Example GmbH*, so a scanner with a folder for each of its buttons files its scans by itself. It works with *Subfolders become tags*, together with folders for tags, and in every language of the app, such as `Dokumenttyp=Rechnung` or `Tipo=Factura`. Names are found as those of tags are, also after a rename, and of two folders for the same field, the inner one counts. The app creates no document type and no correspondent: a file whose folder names one that the account doesn't see goes without it, and the report says so once (`FOLDERS UNKNOWN: …` on the command line).
+- **A folder can set a custom field:** once Paperless has a custom field *Project*, a file in `Inbox/Project=House` gets the value *House* in it, beside the tags, the document type and the correspondent of its other folders. The name before the equals sign is that of the field, whatever its case, and goes on finding it after a rename. What stands behind it has to be a value of the field:
+
+    | Type in Paperless | In the name of the folder |
+    | --- | --- |
+    | Text, Long Text | `Project=House`, in the type Text at most 128 characters |
+    | Select | `Priority=High`, one of the choices |
+    | Number, Integer | `Pages=12`, `Weight=4.25` or `Weight=4,25` |
+    | Monetary | `Amount=12.50` or `Amount=EUR12.50` |
+    | Date | `Due=2026-12-23` |
+    | Boolean | `Paid=yes` or `Paid=no`, in every language of the app |
+
+    A value that is none of its field goes the way of a name that Paperless doesn't have: the file goes without it, and the report says so. A web address and a link to a document fit no name of a folder. Without a custom field of its name, such a folder is a tag as before, and so it is on Paperless-ngx before 2.19, which takes no value with an upload, and for an account without the permission **View** for Custom Fields.
 - **The account of the app finds only the tags it may view:** those without an owner, its own, and those shared with it. Paperless makes the person who creates a tag its owner, so share an existing tag with the account (or remove its owner) before you turn the feature on; otherwise the account doesn't find it, and with *Create missing tags* the run makes a second tag of the same name.
 - **A name that the account finds no tag of** doesn't stop the file: it goes without that tag, and the report of the run says so once, in a notice on the settings page (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` on the command line), with a warning in the Nextcloud log. Create the tag in Paperless or share it with the account, and the next files get it.
 - **A folder whose tag you rename in Paperless** goes on giving that tag under its new name, and the report says so once. Once Paperless has a tag of the folder's name again, the folder gives that one.
@@ -1063,7 +1075,7 @@ The settings are in **Administration settings → Paperless Sync**. Until the fi
 
 ### Send files to Paperless
 
-- the [inbox folder](guide.md#nextcloud-inbox), its subfolders and whether they become [tags](guide.md#tags-of-the-inbox), or name the document type or the correspondent, and whether an imported file leaves the inbox; videos, programs and archives always stay there
+- the [inbox folder](guide.md#nextcloud-inbox), its subfolders and whether they become [tags](guide.md#tags-of-the-inbox), or name the document type, the correspondent or a custom field, and whether an imported file leaves the inbox; videos, programs and archives always stay there
 - the group whose members may [send files to Paperless from Files](guide.md#send-from-files)
 - folded: the tags for every import, whether the app creates those that Paperless lacks, the [owner of imported documents](guide.md#owner-of-imported-documents) in Paperless and the error folder
 

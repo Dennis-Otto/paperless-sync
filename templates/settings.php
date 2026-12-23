@@ -671,7 +671,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 						print_unescaped('checked');
 					} ?>> <span><?php p($l->t('Subfolders become tags')); ?></span></label>
 				</div>
-				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
+				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
 				<h4><?php p($l->t('From the menu of Files')); ?></h4>
 				<div class="paperless-sync-grid">
 					<div class="paperless-sync-field">

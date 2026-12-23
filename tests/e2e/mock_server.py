@@ -102,6 +102,8 @@ TAGS = [
 # A form field of an upload that names a tag, the correspondent or the document type, as Guzzle
 # writes it: its headers, an empty line and the ID.
 ID_FIELD = re.compile(rb'name="(tags|correspondent|document_type)"\r\n(?:[^\r\n]+\r\n)*\r\n(\d+)\r\n')
+# The values of the custom fields of an upload, one JSON object by the IDs of the fields.
+VALUES_FIELD = re.compile(rb'name="custom_fields"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]+)\r\n')
 # The saved view of the household, by what someone in Paperless makes of it (/control/view/<state>):
 # its name and its rules, by the numbers of Paperless. 4 is a document type, 0 a part of the title,
 # 6 a tag, here one that no document has, and 20 a search, which the search index answers.
@@ -997,6 +999,7 @@ class Handler(BaseHTTPRequestHandler):
                     # those of its correspondent and its document type.
                     "tags": [int(value) for name, value in ID_FIELD.findall(body) if name == b"tags"],
                     "fields": {name.decode(): int(value) for name, value in ID_FIELD.findall(body) if name != b"tags"},
+                    "values": json.loads(values.group(1)) if (values := VALUES_FIELD.search(body)) else {},
                 }
             )
             STATE["tasks"][task_id] = {"id": number, "filename": filename, "status": "pending", "result_data": None}

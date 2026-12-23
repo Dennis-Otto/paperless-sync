@@ -215,6 +215,17 @@ interface PaperlessClientInterface {
 	public function customFields(): array;
 
 	/**
+	 * Those of the custom fields whose values an upload may set, in the same shape: none while the
+	 * account may not list them, and none on a Paperless-ngx before 2.19, which refuses the whole file
+	 * for a value.
+	 *
+	 * @return array<string, array{name: string, type: string, options: array<string, string>}>
+	 * @throws PaperlessRequestException when Paperless can't be reached
+	 * @throws \RuntimeException when Paperless can't list them for another reason than the permission
+	 */
+	public function uploadFields(): array;
+
+	/**
 	 * The documents that were added to Paperless last, the newest first, for the preview of the
 	 * path template.
 	 *
@@ -261,7 +272,8 @@ interface PaperlessClientInterface {
 
 	/**
 	 * Uploads a file as a new document, with the tags of $tags besides the inbox tags of Paperless
-	 * and with a correspondent and a document type, which Paperless otherwise finds by itself, and returns the ID of the task of Paperless that imports it. With $content, the checksums that
+	 * and with a correspondent and a document type, which Paperless otherwise finds by itself, and with
+	 * the values of custom fields, and returns the ID of the task of Paperless that imports it. With $content, the checksums that
 	 * the file had when the app looked for it in Paperless, only that content goes to Paperless: the
 	 * file leaves the inbox once Paperless has it, so neither a file that someone saves meanwhile
 	 * nor the part of one that a failing storage gives may go in its place.
@@ -270,10 +282,11 @@ interface PaperlessClientInterface {
 	 * @param list<int> $tags the IDs of tags of Paperless
 	 * @param int|null $correspondent the ID of a correspondent of Paperless
 	 * @param int|null $documentType the ID of a document type of Paperless
+	 * @param array<int, bool|int|float|string> $customFields the values of custom fields by their IDs, those of uploadFields() alone
 	 * @throws PaperlessUploadException when Paperless doesn't take the file, or can't be reached
 	 * @throws ChangedFileException before anything goes to Paperless, when the source has another content than $content
 	 */
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string;
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null, array $customFields = []): string;
 
 	/**
 	 * The state of the task of an upload: its status in upper case, as Paperless names it, such as
