@@ -565,6 +565,12 @@ try {
 	await page.reload()
 	await showEverySetting(page)
 	await tagRows.first().locator('.paperless-sync-chip--new', { hasText: 'Saved view' }).waitFor()
+	// On a phone, a view with its note takes two lines instead of a table wider than the window.
+	const viewport = page.viewportSize()
+	await page.setViewportSize({ width: 320, height: 700 })
+	const [tableEdge, boxEdge] = await userTagsTable.evaluate((table) => [table, table.parentElement].map((element) => Math.round(element.getBoundingClientRect().right)))
+	expect(tableEdge <= boxEdge, `On a phone, the table of the users must stay in its box: it ends at ${tableEdge} px, its box at ${boxEdge} px.`)
+	await page.setViewportSize(viewport)
 	await rowTags.fill('taxes')
 	await tagRows.first().locator('[data-row-tags] [role="option"]', { hasText: 'Taxes (9)' }).click()
 	expect((await userTags()) === `${DELEGATE} = insurance, view:3, view:9` && (await rowChips())[2] === 'Saved view: Taxes (9)', `Two views of one name must show their IDs: ${JSON.stringify(await rowChips())}`)
