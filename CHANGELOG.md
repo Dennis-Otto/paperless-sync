@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.13.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.12.0...v1.13.0) (2026-12-23)
+
+
+### Features
+
+* **files:** say why a document is not there ([c4703e8](https://github.com/Dennis-Otto/paperless-sync/commit/c4703e8cc3d32aa99db72b5f4b4afc842e9ff038))
+* follow a renamed custom field of Paperless in the path template ([c4703e8](https://github.com/Dennis-Otto/paperless-sync/commit/c4703e8cc3d32aa99db72b5f4b4afc842e9ff038))
+* **settings:** show the state first and the settings by what people want to do ([c4703e8](https://github.com/Dennis-Otto/paperless-sync/commit/c4703e8cc3d32aa99db72b5f4b4afc842e9ff038))
+
 ## [1.12.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.1...v1.12.0) (2026-12-23)
 
 ### Features
