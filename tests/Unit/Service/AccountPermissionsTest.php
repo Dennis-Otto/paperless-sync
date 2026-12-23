@@ -50,6 +50,14 @@ final class AccountPermissionsTest extends TestCase {
 				['export_enabled' => true, 'write_metadata' => true] + $none,
 				['view_document', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_tag', 'view_customfield', 'view_note', 'view_uisettings'],
 			],
+			'the archive of a saved view' => [
+				['export_enabled' => true, 'saved_view' => 3] + $none,
+				['view_document', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_tag', 'view_savedview', 'view_uisettings'],
+			],
+			'a saved view without the archive' => [
+				['saved_view' => 3] + $none,
+				['view_document', 'view_uisettings'],
+			],
 			'the metadata without the archive' => [
 				['write_metadata' => true] + $none,
 				['view_document', 'view_uisettings'],
@@ -68,7 +76,7 @@ final class AccountPermissionsTest extends TestCase {
 			],
 			'the tags of the folders of the inbox, created when missing' => [
 				['inbox_enabled' => true, 'inbox_folder_tags' => true, 'inbox_create_tags' => true] + $none,
-				['view_document', 'add_document', 'view_tag', 'add_tag', 'view_paperlesstask', 'view_uisettings'],
+				['view_document', 'add_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'add_tag', 'view_paperlesstask', 'view_uisettings'],
 			],
 			'missing tags to create, without tags of the inbox' => [
 				['inbox_enabled' => true, 'inbox_create_tags' => true] + $none,

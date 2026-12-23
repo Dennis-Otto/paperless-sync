@@ -12,6 +12,7 @@ namespace OCA\PaperlessSync\Service;
 use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\RunError;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SyncConfig;
 
 /**
@@ -21,6 +22,7 @@ use OCA\PaperlessSync\Model\SyncConfig;
  *
  * @psalm-import-type Known from FollowedTags
  * @psalm-import-type KnownUsers from FollowedUsers
+ * @psalm-import-type KnownView from MirroredView
  */
 final class ConnectionChecklist {
 	/**
@@ -30,6 +32,8 @@ final class ConnectionChecklist {
 	 * @var array<string, string>|null
 	 */
 	public ?array $listedTags = null;
+	/** The saved view of the settings, as the last checks() read it, for the save as well; null without one that a run can follow. */
+	public ?SavedView $listedView = null;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -49,9 +53,10 @@ final class ConnectionChecklist {
 	 *
 	 * @param Known $known the tags that the app keeps, by which it knows a renamed one (ConfigService::knownTags())
 	 * @param KnownUsers $knownUsers the users of Paperless that the app keeps, by which it knows a renamed one (ConfigService::knownUsers())
+	 * @param KnownView|null $knownView the saved view that the app keeps, by which it knows one of another connection (ConfigService::knownView())
 	 * @return list<ConnectionCheck>
 	 */
-	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = [], array $knownUsers = []): array {
+	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = [], array $knownUsers = [], ?array $knownView = null): array {
 		$paperless = $this->clients->connect(PaperlessConnection::of($config, $token));
 		$checks = $paperless->preflight($config);
 		$answered = array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()) === [];
@@ -61,6 +66,11 @@ final class ConnectionChecklist {
 		$this->listedTags = null;
 		if ($config->excludedTags . $config->includedTags . $config->userTags . $config->inboxTags !== '' && $answered) {
 			array_push($checks, ...$this->tags($config, $paperless, $known));
+		}
+		$this->listedView = null;
+		$savedView = $config->exportEnabled && $answered ? $this->savedView($config, $paperless, $knownView) : null;
+		if ($savedView !== null) {
+			$checks[] = $savedView;
 		}
 		$checks[] = $this->folder($config);
 		$shares = $this->tagShares->check($config);
@@ -123,6 +133,32 @@ final class ConnectionChecklist {
 		return new ConnectionCheck(ConnectionCheck::USER_TAGS, ConnectionCheck::WARNING, 'Paperless has no tag of these names, which "Tags that a user may see" names: %s.', [implode('; ', $lines)], $followed->gone[FollowedTags::USERS] !== []
 			? 'The runs leave the archive of such a user as it is. If the tag was deleted in Paperless, remove it from their row and save; a new tag of the same name can be added after that.'
 			: 'The runs leave the archive of such a user as it is until the line or Paperless names the tag: correct the line, or create the tag in Paperless.', [], false, 'user_tags');
+	}
+
+	/**
+	 * Whether the runs can follow the saved view that the archive mirrors, and how many documents it
+	 * shows, or null when it mirrors none. A failure stops every run before a copy changes, but not a save, so that it can be fixed
+	 * in Paperless after it.
+	 *
+	 * @param KnownView|null $known
+	 */
+	private function savedView(SyncConfig $config, PaperlessClientInterface $paperless, ?array $known): ?ConnectionCheck {
+		try {
+			$view = MirroredView::read($config, $paperless, $known);
+		} catch (RunException $exception) {
+			return new ConnectionCheck(ConnectionCheck::SAVED_VIEW, ConnectionCheck::FAILED, 'No run changes a copy: %s', [RunError::of($exception)], 'In Paperless, under Users & Groups, give the account the permission View for Saved Views.', [], false, 'saved_view');
+		} catch (\Throwable $exception) {
+			return new ConnectionCheck(ConnectionCheck::SAVED_VIEW, ConnectionCheck::FAILED, 'No run changes a copy: %s', [RunError::of($exception)], setting: 'saved_view');
+		}
+		if ($view === null) {
+			return null;
+		}
+		$this->listedView = $view->view;
+		$found = [$view->view->name, (string)$view->scan->listed];
+
+		return $view->scan->listed === 0
+			? new ConnectionCheck(ConnectionCheck::SAVED_VIEW, ConnectionCheck::WARNING, 'Documents in the saved view %1$s: %2$s', $found, 'While the view shows no document, none comes to Nextcloud, and copies that are there already stay.', [], false, 'saved_view')
+			: ConnectionCheck::passed(ConnectionCheck::SAVED_VIEW, 'Documents in the saved view %1$s: %2$s', $found);
 	}
 
 	/** Whether the target user may create files in the base folder, which every run needs. */

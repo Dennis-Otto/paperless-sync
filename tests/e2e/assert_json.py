@@ -288,6 +288,38 @@ elif mode == "not-included":
     expect("exported", 0)
     expect("skipped", 1)
     expect("errors", 0)
+elif mode == "views":
+    if payload != {"views": [{"id": 3, "name": "Household invoices"}]}:
+        raise AssertionError(f"views: the page gets other saved views: {payload!r}")
+elif mode in ("view", "view-renamed"):
+    # The view shows both documents, so nothing changes, whatever its name.
+    expect("unchanged", 2)
+    expect("removedExcluded", 0)
+    expect("errors", 0)
+    if mode == "view-renamed":
+        expect_action("SAVED VIEW RENAMED: Paperless renamed the saved view Household invoices to Invoices of the household, whose documents the archive mirrors as before.")
+elif mode == "view-copies-stay":
+    # An answer without documents removes no copy, whether the view is empty or its search finds nothing yet.
+    expect("removedExcluded", 0)
+    expect("moved", 0)
+    expect("errors", 0)
+    if not any(str(action).startswith("COPIES STAY (2): the saved view Household invoices shows no document at all") for action in payload.get("actions", [])):
+        raise AssertionError(f"view-copies-stay: the report doesn't say why the copies stay: {payload!r}")
+elif mode == "view-followed":
+    expect("removedExcluded", 1)
+    expect("unchanged", 1)
+    expect("errors", 0)
+    expect_action(f"REMOVE EXCLUDED P123: {ARCHIVE}/2026-08-26 - Monthly invoice corrected [P123].pdf")
+elif mode in ("view-saved", "view-off"):
+    expect("savedView", 3 if mode == "view-saved" else 0)
+elif mode == "import-fields":
+    expect("importsSubmitted", 1)
+    expect("errors", 0)
+    expect_action("IMPORT: Documents/Paperless/Inbox/Type=Invoice/Correspondent=Example GmbH/bill.pdf (tags: Scanned; document type: Invoice; correspondent: Example GmbH)")
+elif mode == "mock-fields":
+    bill = [upload for upload in payload.get("uploads", []) if upload.get("filename") == "bill.pdf"]
+    if len(bill) != 1 or bill[0].get("fields") != {"correspondent": 4, "document_type": 7}:
+        raise AssertionError(f"mock-fields: the upload of bill.pdf has another correspondent or document type: {bill!r}")
 elif mode == "trash":
     expect("movedToTrash", 1)
     expect("errors", 0)
@@ -601,7 +633,7 @@ elif mode == "mock-final":
     expect("downloads", 7)
     expect("invalidAuth", 0)
     uploads = payload.get("uploads", [])
-    if sorted(item.get("filename") for item in uploads) != ["broken.pdf", "cancelled.pdf", "copy.pdf", "policy.pdf"]:
+    if sorted(item.get("filename") for item in uploads) != ["bill.pdf", "broken.pdf", "cancelled.pdf", "copy.pdf", "policy.pdf"]:
         raise AssertionError(f"Unexpected upload filenames: {uploads!r}")
     if not all(item.get("containsFixture") is True for item in uploads):
         raise AssertionError(f"Uploaded fixtures were not transferred intact: {uploads!r}")

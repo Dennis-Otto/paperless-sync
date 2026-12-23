@@ -721,6 +721,14 @@ try {
 		await page.locator('#paperless-sync-account-token').fill('synthetic-superuser-token')
 		await page.locator('#paperless-sync-account-token').evaluate((input) => input.blur())
 		save(`${IMAGES}/settings-account-${theme}.png`, await shot(page, account))
+		// The choice of a saved view of Paperless, one of the household picked and not saved.
+		const savedView = page.locator('#paperless-sync-saved-view')
+		await savedView.locator('option', { hasText: 'Contracts and insurance' }).waitFor({ state: 'attached' })
+		await page.locator('#paperless-sync-view').selectOption('Contracts and insurance')
+		await page.locator('#paperless-sync-view').evaluate((list) => list.blur())
+		await settle(page)
+		save(`${IMAGES}/settings-saved-view-${theme}.png`, await shot(page, savedView))
+		await page.locator('#paperless-sync-view').selectOption('0')
 		// The connection checklist of an account that lacks three permissions, below the
 		// connection settings: lines that passed, failed and have a note.
 		// It is taller than the window of the other pictures, so the window grows for it.

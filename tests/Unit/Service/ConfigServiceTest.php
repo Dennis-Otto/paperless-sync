@@ -530,7 +530,7 @@ final class ConfigServiceTest extends TestCase {
 		$this->lazyReads = [];
 		$config = $this->service->get();
 		self::assertSame(['https://paperless.example.test', 'paperless', 20, false], [$config->paperlessUrl, $config->targetUser, $config->batchSize, $config->enabled]);
-		self::assertCount(44, $this->lazyReads, 'Every setting is read as a lazy one.');
+		self::assertCount(45, $this->lazyReads, 'Every setting is read as a lazy one.');
 		self::assertSame('https://paperless.example.test', $this->service->configuredUrl());
 	}
 
@@ -870,6 +870,8 @@ final class ConfigServiceTest extends TestCase {
 			'a group that does not exist' => [['send_group' => 'scaners'], 'Nextcloud group scaners does not exist.', 'send_group', 'Die Nextcloud-Gruppe scaners gibt es nicht.'],
 			'unknown ownership' => [['ownership' => 'shared'], 'Choose one of the options of "Who gets the documents".', 'ownership', 'Wähle eine der Optionen von „Wer die Dokumente erhält“.'],
 			'unknown owner of the imported documents' => [['upload_owner' => 'nobody'], 'Choose one of the options of "Owner of imported documents".', 'upload_owner', 'Wähle eine der Optionen von „Eigentümer importierter Dokumente“.'],
+			'a saved view by its name' => [['saved_view' => 'Taxes'], 'Choose a saved view of Paperless from the list, or every document.', 'saved_view', 'Wähle eine gespeicherte Ansicht von Paperless aus der Liste oder alle Dokumente.'],
+			'a saved view below every document' => [['saved_view' => -1], 'Choose a saved view of Paperless from the list, or every document.', 'saved_view', 'Wähle eine gespeicherte Ansicht von Paperless aus der Liste oder alle Dokumente.'],
 			'a line of the table that is no mapping' => [['ownership' => 'per-user', 'user_map' => "jdoe = admin\njdoe"], '"Paperless users with another Nextcloud ID", line 2: write the user of Paperless, an equals sign and the user ID of Nextcloud, such as jdoe = john.doe.', 'user_map', '„Paperless-Benutzer mit einer anderen Nextcloud-ID“, Zeile 2: Schreibe den Benutzer von Paperless, ein Gleichheitszeichen und die Benutzer-ID von Nextcloud, etwa jdoe = john.doe.'],
 			'a user of Paperless twice in the table' => [['ownership' => 'per-user', 'user_map' => "jdoe = admin\nJDoe = paperless"], '"Paperless users with another Nextcloud ID", line 2: the user JDoe of Paperless has a line already.', 'user_map', '„Paperless-Benutzer mit einer anderen Nextcloud-ID“, Zeile 2: Der Benutzer JDoe von Paperless hat schon eine Zeile.'],
 			// A user whom someone creates later under the ID must not get the documents unasked.

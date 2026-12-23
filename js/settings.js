@@ -341,6 +341,9 @@
 		const openAll = element('open-all')
 		const pathTemplate = element('path-template')
 		const includedTagsInput = element('included-tags-input')
+		const savedView = element('view')
+		const savedViewFold = element('saved-view')
+		const savedViewStatus = element('view-status')
 		const preview = element('path-preview')
 		const previewStatus = element('path-preview-status')
 		const previewList = element('path-preview-list')
@@ -376,7 +379,7 @@
 			}).observe(actions)
 		}
 		// The settings that the connection checklist depends on: a change of one outdates its lines.
-		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags', 'upload_owner']
+		const checkedSettings = ['paperless_url', 'paperless_local_network', 'target_user', 'base_path', 'export_enabled', 'saved_view', 'inbox_enabled', 'inbox_folder_tags', 'inbox_tags', 'inbox_create_tags', 'send_group', 'ownership', 'user_map', 'user_group', 'user_tags', 'upload_owner']
 		// While a run is queued or active, the page asks for its status: after a change of the state
 		// three times every second, so that a run that a worker of Nextcloud starts at once shows at
 		// once, then every five seconds, and after five minutes in the same state every thirty
@@ -430,7 +433,7 @@
 		// The settings that decide the path of a document, or whether a run skips it, which the
 		// preview of the path template sends, as SettingsController::preview() takes them. A change
 		// of one of them shows the paths anew, once the typing pauses for previewDelay.
-		const previewSettings = ['path_template', 'follow_storage_paths', 'prefer_archive', 'skip_inbox', 'excluded_tags', 'included_tags', 'empty_correspondent', 'empty_document_type', 'empty_date', 'untitled']
+		const previewSettings = ['path_template', 'follow_storage_paths', 'prefer_archive', 'skip_inbox', 'excluded_tags', 'included_tags', 'saved_view', 'empty_correspondent', 'empty_document_type', 'empty_date', 'untitled']
 		const previewDelay = 400
 		let previewTimer = 0
 		// The number of the last request of the preview: an answer to an earlier one, which may
@@ -490,6 +493,9 @@
 				if (input.type === 'checkbox') {
 					input.checked = value === true
 				} else {
+					if (input.id === savedView.id) {
+						offerView(input, String(value))
+					}
 					input.value = String(value)
 				}
 			})
@@ -534,6 +540,8 @@
 			} else {
 				forgetTags()
 			}
+			viewsLoaded = false
+			loadViews()
 			tagPickers.forEach(function(picker) {
 				picker.show()
 			})
@@ -610,8 +618,10 @@
 				if (!values.export_enabled) {
 					return [translate('Off')]
 				}
+				const view = values.saved_view === '0' ? '' : translate('Saved view: {name}', { name: chosenOption('saved_view') })
 				return [
-					values.included_tags === '' ? translate('Every document') : translate('Only with {tags}', { tags: values.included_tags }),
+					view,
+					values.included_tags !== '' ? translate('Only with {tags}', { tags: values.included_tags }) : (view === '' ? translate('Every document') : ''),
 					values.skip_inbox ? translate('without the inbox of Paperless') : '',
 					values.excluded_tags === '' ? '' : translate('without {tags}', { tags: values.excluded_tags }),
 				]
@@ -1090,7 +1100,11 @@
 			'export-stopped': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'trash-empty': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'fields-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'view-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'view-copies-go': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'view-copies-stay': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'field-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'user-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'excluded-tags-missing': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1149,13 +1163,18 @@
 			case 'delete':
 				return translate('Gone from Paperless: the copy goes to the trash bin of its user in Nextcloud.')
 			case 'remove-excluded':
-				return translate('The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.')
+				return translate('The settings leave the document out, with an excluded tag, without a tag to mirror or outside the saved view: its copy is removed.')
 			case 'remove-reassigned':
 				return translate('This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.')
 			case 'wait':
 				return translate('Gone from Paperless in {scans} of {limit} scans in a row: the copy stays until then.', { scans: values.scans, limit: values.limit })
 			case 'import':
-				return [values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '', withoutOwner(values)].filter(Boolean).join(' · ')
+				return [
+					values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '',
+					values.documentType ? translate('Document type: {name}', { name: values.documentType }) : '',
+					values.correspondent ? translate('Correspondent: {name}', { name: values.correspondent }) : '',
+					withoutOwner(values),
+				].filter(Boolean).join(' · ')
 			case 'new-tag':
 				return translate('The tag {name} is created in Paperless.', { name: entry.detail || '' })
 			case 'tags':
@@ -1182,6 +1201,35 @@
 				return Number(values.named) === 1
 					? translate('Paperless renamed the tag {from} to {to}: "{setting}" takes the new name, and the tag works as before.', { from: values.from, to: values.to, setting })
 					: translate('Paperless renamed the tag {from} to {to}: it works as before, but "{setting}" cannot name it, as commas separate its tags. Give the tag a name without a comma.', { from: values.from, to: values.to, setting })
+			}
+			case 'view-renamed':
+				return translate('Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.', { from: values.from, to: values.to })
+			case 'view-copies-go':
+				return translate('The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.', { count: values.count, name: values.name, limit: values.limit })
+			case 'view-copies-stay': {
+				const count = Number(values.count) || 0
+				if (values.reason === 'empty') {
+					return translatePlural(
+						'Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again.',
+						'Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again.',
+						count,
+						{ name: values.name },
+					)
+				}
+				if (values.reason === 'search') {
+					return translatePlural(
+						'The saved view {name} no longer shows %n document that the search of Paperless does not find at all, as while Paperless builds its search index anew, so its copy stays. If this lasts, run document_index reindex in Paperless.',
+						'The saved view {name} no longer shows %n documents that the search of Paperless does not find at all, as while Paperless builds its search index anew, so their copies stay. If this lasts, run document_index reindex in Paperless.',
+						count,
+						{ name: values.name },
+					)
+				}
+				return translatePlural(
+					'The list of the saved view {name} came back incomplete or changed while the run read it, so %n copy that it does not name stays until the next run.',
+					'The list of the saved view {name} came back incomplete or changed while the run read it, so %n copies that it does not name stay until the next run.',
+					count,
+					{ name: values.name },
+				)
 			}
 			case 'excluded-tags-missing':
 				return translatePlural(
@@ -1264,6 +1312,13 @@
 				return translatePlural(
 					'Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
 					'Paperless shows the account no tags named {names}, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".',
+					Number(values.count) || 0,
+					{ names: values.names },
+				)
+			case 'fields-unknown':
+				return translatePlural(
+					'Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account.',
+					'Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account.',
 					Number(values.count) || 0,
 					{ names: values.names },
 				)
@@ -1754,6 +1809,7 @@
 		function showPreview(answer) {
 			pathTemplate.removeAttribute('aria-invalid')
 			includedTagsInput.removeAttribute('aria-invalid')
+			savedView.removeAttribute('aria-invalid')
 			previewStatus.classList.remove('paperless-sync-path-preview-status--error')
 			const paths = Array.isArray(answer.paths) ? answer.paths : []
 			if (answer.connected !== true) {
@@ -1769,7 +1825,7 @@
 				if (entry.skipped === true) {
 					const note = document.createElement('span')
 					note.className = 'paperless-sync-path-preview-skipped'
-					note.textContent = ' — ' + translate('a run skips it: in the inbox, with an excluded tag or without a tag to mirror')
+					note.textContent = ' — ' + translate('a run skips it: in the inbox, with an excluded tag, without a tag to mirror or outside the saved view')
 					item.append(note)
 				}
 				return item
@@ -1780,16 +1836,14 @@
 			previewStoragePaths.hidden = storagePaths.length === 0 || paths.length === 0
 		}
 
-		// Says why there is no preview: an invalid template or a tag to mirror that Paperless
-		// lacks, which a run would refuse too, or a Paperless that can't be read. Only the field
+		// Says why there is no preview: an invalid template, a tag to mirror that Paperless lacks or a
+		// saved view that a run can't follow, which a run would refuse too, or a Paperless that can't be read. Only the field
 		// that the answer names is marked as invalid.
 		function showPreviewError(error) {
 			const invalid = error.status !== 400
 				? null
-				: error.setting === 'included_tags'
-					? includedTagsInput
-					: (!error.setting || error.setting === 'path_template' ? pathTemplate : null)
-			for (const field of [pathTemplate, includedTagsInput]) {
+				: { included_tags: includedTagsInput, saved_view: savedView, path_template: pathTemplate }[error.setting || 'path_template'] || null
+			for (const field of [pathTemplate, includedTagsInput, savedView]) {
 				if (field === invalid) {
 					field.setAttribute('aria-invalid', 'true')
 				} else {
@@ -2412,6 +2466,92 @@
 		root.querySelectorAll('[data-tag-picker]').forEach(function(container) {
 			tagPickers.push(tagPicker(container))
 		})
+
+		// The saved views of Paperless, which the page asks for once their fold is open, and again
+		// after a save, which may have changed the connection, or after a failure.
+		let viewsLoaded = false
+		let viewsRequest = 0
+
+		// Adds the option of a view that the page doesn't know, such as the chosen one before Paperless
+		// answers, so that the list can show it.
+		function offerView(list, id) {
+			if (!Array.from(list.options).some(function(option) { return option.value === id })) {
+				list.append(new window.Option(translate('Saved view {id}', { id }), id))
+			}
+		}
+
+		// Shows the views in the list, those of one name with their IDs, and keeps the choice, also of
+		// a view that Paperless no longer shows, which it marks.
+		function showViews(views) {
+			const chosen = savedView.selectedOptions[0]
+			const options = views.map(function(view) {
+				const repeated = views.filter(function(other) { return other.name === view.name }).length > 1
+				return new window.Option(repeated ? view.name + ' (' + view.id + ')' : view.name, String(view.id))
+			})
+			if (chosen.value !== '0' && !options.some(function(option) { return option.value === chosen.value })) {
+				if (chosen.dataset.gone === undefined) {
+					chosen.dataset.gone = ''
+					chosen.textContent += ' — ' + translate('not in Paperless')
+				}
+				options.push(chosen)
+			}
+			const value = chosen.value
+			savedView.replaceChildren(savedView.options[0], ...options)
+			savedView.value = value
+			setText(savedViewStatus, views.length === 0 ? translate('Paperless shows the account of the app no saved view yet. The guide says how to share one with it.') : '')
+			showGroups()
+		}
+
+		async function loadViews() {
+			if (viewsLoaded || !savedViewFold.open || !tokenConfigured) {
+				return
+			}
+			viewsLoaded = true
+			const current = ++viewsRequest
+			try {
+				const answer = await request(root.dataset.viewsUrl, 'GET')
+				if (current === viewsRequest) {
+					showViews(Array.isArray(answer.views) ? answer.views : [])
+				}
+			} catch (error) {
+				if (current === viewsRequest) {
+					viewsLoaded = false
+					setText(savedViewStatus, error.message)
+				}
+			}
+		}
+		savedViewFold.addEventListener('toggle', loadViews)
+
+		// The pages of Paperless, whose addresses people copy from the browser: a request of the app
+		// goes to the address before them.
+		const paperlessPages = /\/(?:dashboard|documents|view|asn|attributes|documentproperties|tags|correspondents|documenttypes|storagepaths|customfields|workflows|ocr-templates|share-links|savedviews|usersgroups|mail|tasks|trash|logs|config|settings|admin|api|accounts\/login)(?:\/.*)?$/
+		// The addresses that people entered again after the page took a part of them away: Paperless
+		// may run under a path of such a name.
+		const keptAddresses = []
+
+		// Takes the page of Paperless off an address, such as /dashboard, with a word about it.
+		function takePageOff(input) {
+			const note = element(input.id.replace('paperless-sync-', '') + '-note')
+			const typed = input.value.trim()
+			setText(note, '')
+			if (!/^https?:\/\//i.test(typed) || !URL.canParse(typed) || keptAddresses.includes(typed) || typed === input.defaultValue || normalizeUrl(typed) === savedUrl) {
+				return
+			}
+			const url = new URL(typed)
+			const base = url.pathname.replace(paperlessPages, '')
+			if (base === url.pathname || url.username !== '') {
+				return
+			}
+			keptAddresses.push(typed)
+			input.value = url.origin + base
+			setText(note, translate('{page} is a page of Paperless, so the address is {address} without it. If Paperless runs under that path, enter it again.', { page: url.pathname.slice(base.length), address: input.value }))
+			input.dispatchEvent(new Event('input', { bubbles: true }))
+		}
+		for (const input of [paperlessUrl, element('paperless-public-url')]) {
+			input.addEventListener('change', function() {
+				takePageOff(input)
+			})
+		}
 
 		// The tags that a user may see, as a table: a row for each user, with a field that offers the
 		// users of Nextcloud and a tag picker of the tags of Paperless. The setting itself is the

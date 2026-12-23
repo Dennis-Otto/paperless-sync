@@ -14,6 +14,7 @@ use OCA\PaperlessSync\Model\DocumentFile;
 use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentMatch;
 use OCA\PaperlessSync\Model\PaperlessScan;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
 
@@ -66,6 +67,35 @@ interface PaperlessClientInterface {
 	 * @return array<string, mixed>|null
 	 */
 	public function document(int $documentId, bool $notes = false, bool $permissions = false): ?array;
+
+	/**
+	 * The saved views that Paperless shows the account, their names by their IDs: on Paperless-ngx 2.x
+	 * its own alone, on 3.x also those that someone shares with it. Paperless lists them for a token
+	 * whose user may view saved views.
+	 *
+	 * @return array<string, string>
+	 */
+	public function savedViews(): array;
+
+	/** One saved view with its rules; null when Paperless doesn't show it to the account. */
+	public function savedView(int $id): ?SavedView;
+
+	/**
+	 * The documents that Paperless shows in a saved view, with their IDs alone, and whether the run
+	 * received all of them; with $documentIds, only those of them that the view shows.
+	 *
+	 * @param list<int>|null $documentIds
+	 * @throws InvalidSettingException for a rule of the view that the app can't follow
+	 */
+	public function viewedDocuments(SavedView $view, ?array $documentIds = null): PaperlessScan;
+
+	/**
+	 * Those of the documents that the search of Paperless finds at all, with their IDs alone: its
+	 * index holds none while Paperless builds it anew, and a search then lists nothing.
+	 *
+	 * @param list<int> $documentIds
+	 */
+	public function searchableDocuments(array $documentIds): PaperlessScan;
 
 	/** @return array<string, string> */
 	public function correspondents(): array;
@@ -230,18 +260,20 @@ interface PaperlessClientInterface {
 	public function createTag(string $name): int;
 
 	/**
-	 * Uploads a file as a new document, with the tags of $tags besides the inbox tags of Paperless,
-	 * and returns the ID of the task of Paperless that imports it. With $content, the checksums that
+	 * Uploads a file as a new document, with the tags of $tags besides the inbox tags of Paperless
+	 * and with a correspondent and a document type, which Paperless otherwise finds by itself, and returns the ID of the task of Paperless that imports it. With $content, the checksums that
 	 * the file had when the app looked for it in Paperless, only that content goes to Paperless: the
 	 * file leaves the inbox once Paperless has it, so neither a file that someone saves meanwhile
 	 * nor the part of one that a failing storage gives may go in its place.
 	 *
 	 * @param resource $source
 	 * @param list<int> $tags the IDs of tags of Paperless
+	 * @param int|null $correspondent the ID of a correspondent of Paperless
+	 * @param int|null $documentType the ID of a document type of Paperless
 	 * @throws PaperlessUploadException when Paperless doesn't take the file, or can't be reached
 	 * @throws ChangedFileException before anything goes to Paperless, when the source has another content than $content
 	 */
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string;
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string;
 
 	/**
 	 * The state of the task of an upload: its status in upper case, as Paperless names it, such as

@@ -23,6 +23,7 @@ use OCA\PaperlessSync\Service\NextcloudStorageInterface;
 use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
 use OCA\PaperlessSync\Service\PaperlessClientInterface;
 use OCA\PaperlessSync\Service\PaperlessLocalNetworkException;
+use OCA\PaperlessSync\Service\PaperlessRequestException;
 use OCA\PaperlessSync\Service\PathTemplateService;
 use OCA\PaperlessSync\Service\SyncService;
 use OCA\PaperlessSync\Service\TagShares;
@@ -855,6 +856,48 @@ final class SettingsControllerTest extends TestCase {
 		self::assertStringStartsWith('Nextcloud sperrt Verbindungen zu lokalen Adressen wie paperless.', $data['message']);
 	}
 
+	/** The page offers the saved views with their IDs, which the setting keeps, in the order of their names; two may have the same name. */
+	public function testViewsAreThoseThatPaperlessShowsTheAccount(): void {
+		$this->configService()->save(self::validSettings(), 'secret-token');
+		$this->paperless->expects(self::once())->method('savedViews')->willReturn(['9' => 'Taxes 10', '4' => 'invoices', '7' => 'Taxes 9', '2' => 'Taxes 9']);
+
+		$response = $this->controller->views();
+
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		self::assertSame(['views' => [['id' => 4, 'name' => 'invoices'], ['id' => 7, 'name' => 'Taxes 9'], ['id' => 2, 'name' => 'Taxes 9'], ['id' => 9, 'name' => 'Taxes 10']]], self::answer($response));
+		self::assertEquals([new PaperlessConnection('https://paperless.example.test', 'secret-token', false)], $this->connects, 'The views come from the saved connection.');
+	}
+
+	public function testViewsNeedTheSavedConnection(): void {
+		$this->paperless->expects(self::never())->method('savedViews');
+
+		$response = $this->controller->views();
+
+		self::assertSame([Http::STATUS_CONFLICT, ['message' => 'Speichere zuerst die Verbindung zu Paperless; dann erscheinen seine gespeicherten Ansichten hier.']], [$response->getStatus(), $response->getData()]);
+	}
+
+	/** @return array<string, array{\Throwable, string, string|null}> the failure, the start of the message and the setting that it names */
+	public static function failuresOfTheViews(): array {
+		return [
+			'an account that may not view them' => [new PaperlessRequestException('HTTP 403', null, 403), 'Um eine gespeicherte Ansicht zu wählen, gib dem Konto der App in Paperless unter „Benutzer & Gruppen“ die Berechtigung „Anzeigen“ für gespeicherte Ansichten.', null],
+			'a Paperless that is down' => [new RuntimeException('Connection refused'), 'Paperless hat seine gespeicherten Ansichten nicht aufgelistet: Connection refused', null],
+			'a refused local address' => [new PaperlessLocalNetworkException('paperless'), 'Nextcloud sperrt Verbindungen zu lokalen Adressen wie paperless.', 'paperless_local_network'],
+		];
+	}
+
+	#[DataProvider('failuresOfTheViews')]
+	public function testViewsSayWhyThereAreNone(\Throwable $failure, string $message, ?string $setting): void {
+		$this->configService()->save(self::validSettings(), 'secret-token');
+		$this->paperless->method('savedViews')->willThrowException($failure);
+
+		$response = $this->controller->views();
+
+		/** @var array{message: string, setting?: string} $data */
+		$data = $response->getData();
+		self::assertSame([Http::STATUS_BAD_GATEWAY, $setting], [$response->getStatus(), $data['setting'] ?? null]);
+		self::assertStringStartsWith($message, $data['message']);
+	}
+
 	/** @return array<string, array{string}> */
 	public static function actions(): array {
 		return [
@@ -863,6 +906,7 @@ final class SettingsControllerTest extends TestCase {
 			'preview of the path template' => ['preview'],
 			'disconnect' => ['reset'],
 			'tags of Paperless' => ['tags'],
+			'saved views of Paperless' => ['views'],
 		];
 	}
 

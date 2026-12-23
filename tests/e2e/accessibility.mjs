@@ -85,6 +85,7 @@ const EVERY_KIND = [
 	['TAGS TAKEN: Nextcloud has tags named Invoice that Paperless Sync did not make, so the copies go without them. Rename the tag in Nextcloud or in Paperless.', { type: 'tags-taken', values: { names: 'Invoice', count: 1 } }],
 	['TAGS NOT CREATED: Nextcloud lets only users and the command line create tags, so the copies get the tags named Paid, Tax 2026 with the next run of the background jobs by cron or of occ paperless_sync:run.', { type: 'tags-not-created', values: { names: 'Paid, Tax 2026', count: 2 } }],
 	['FIELD RENAMED: Paperless renamed the custom field Nr to Invoice number, the archive path template takes the new name, and the files stay where they are.', { type: 'field-renamed', values: { from: 'Nr', to: 'Invoice number' } }],
+	['COPIES STAY (2): the saved view Taxes shows no document at all, and an empty view never empties the archive.', { type: 'view-copies-stay', values: { name: 'Taxes', count: 2, reason: 'empty' } }],
 	['NEW TAG: Insurance', { type: 'new-tag', detail: 'Insurance' }],
 	['IMPORT: Documents/Paperless/Inbox/Insurance/policy.pdf (tags: Insurance)', { type: 'import', path: 'Documents/Paperless/Inbox/Insurance/policy.pdf', values: { tags: 'Insurance' } }],
 	['EXPORT P1: Documents/Paperless/Archive/invoice.pdf', { type: 'export', document: 1, path: 'Documents/Paperless/Archive/invoice.pdf' }],

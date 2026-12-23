@@ -15,7 +15,9 @@ use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentPermissions;
 use OCA\PaperlessSync\Model\PaperlessConnection;
+use OCA\PaperlessSync\Model\PaperlessScan;
 use OCA\PaperlessSync\Model\RunError;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
 use OCA\PaperlessSync\Service\ChangedFileException;
@@ -1025,6 +1027,76 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame(['name' => 'tags', 'contents' => '12'], $parts[1]);
 		self::assertSame(['name' => 'tags', 'contents' => '7'], $parts[2]);
 		self::assertCount(3, $parts);
+	}
+
+	/** The correspondent and the document type that a folder of the inbox names go with the file, after its tags. */
+	public function testUploadSendsTheCorrespondentAndTheDocumentType(): void {
+		$this->responses = [[200, '"task"'], [200, '"task"']];
+
+		$this->service->uploadDocument($this->source('%PDF-inbox'), 'police.pdf', [12], null, 4, 7);
+		$this->service->uploadDocument($this->source('%PDF-inbox'), 'police.pdf', [], null, null, 7);
+
+		$parts = array_map(static fn (array $request): array => array_slice($request['options']['multipart'], 1), $this->requests);
+		self::assertSame([['name' => 'tags', 'contents' => '12'], ['name' => 'correspondent', 'contents' => '4'], ['name' => 'document_type', 'contents' => '7']], $parts[0]);
+		self::assertSame([['name' => 'document_type', 'contents' => '7']], $parts[1]);
+	}
+
+	/** The saved views by their names, and one with its rules, as Paperless-ngx 2.x and 3.x answer. */
+	public function testReadsTheSavedViews(): void {
+		$view = ['id' => 3, 'name' => 'Taxes', 'show_on_dashboard' => false, 'sort_field' => 'created', 'filter_rules' => [['rule_type' => 6, 'value' => '5'], ['rule_type' => 4, 'value' => null]], 'owner' => 3];
+		$this->responses = [[200, ['count' => 1, 'results' => [$view]]], [200, $view, ['X-Version' => '3.6.3']]];
+
+		self::assertSame(['3' => 'Taxes'], $this->service->savedViews());
+		$read = $this->service->savedView(3);
+
+		self::assertSame([self::URL . '/api/saved_views/', self::URL . '/api/saved_views/3/'], array_column($this->requests, 'url'));
+		self::assertEquals(new SavedView(3, 'Taxes', [['type' => 6, 'value' => '5'], ['type' => 4, 'value' => null]], '3.6.3'), $read);
+	}
+
+	/** Paperless answers 404 for a deleted view and for one of another user alike. */
+	public function testAViewThatPaperlessDoesNotShowIsNone(): void {
+		$this->responses[] = static fn (): never => throw new RuntimeException('404 Not Found', 404);
+
+		self::assertNull($this->service->savedView(3));
+	}
+
+	/** @return array<string, array{array<string, mixed>, string}> */
+	public static function brokenViews(): array {
+		return [
+			'without its rules, which would show every document' => [['id' => 3, 'name' => 'Taxes'], 'Paperless returned no saved view 3.'],
+			'another view' => [['id' => 4, 'name' => 'Taxes', 'filter_rules' => []], 'Paperless returned no saved view 3.'],
+			'a rule without its type' => [['id' => 3, 'name' => 'Taxes', 'filter_rules' => [['value' => '5']]], 'Paperless returned a rule without its type for the saved view 3.'],
+			'a rule that is none' => [['id' => 3, 'name' => 'Taxes', 'filter_rules' => ['tags']], 'Paperless returned a rule without its type for the saved view 3.'],
+		];
+	}
+
+	/** @param array<string, mixed> $answer */
+	#[DataProvider('brokenViews')]
+	public function testAViewWithoutItsRulesIsAFailure(array $answer, string $message): void {
+		$this->responses[] = [200, $answer];
+		$this->expectExceptionMessage($message);
+
+		$this->service->savedView(3);
+	}
+
+	/** The documents of a view come by the filters of its rules, with their IDs alone, all of them or those of a list. */
+	public function testReadsTheDocumentsOfAView(): void {
+		$page = static fn (int ...$ids): array => [200, ['count' => count($ids), 'results' => array_map(static fn (int $id): array => ['id' => $id], $ids)]];
+		$this->responses = [$page(1, 5), $page(5), $page(1)];
+		$view = new SavedView(3, 'Taxes', [['type' => 6, 'value' => '5'], ['type' => 20, 'value' => 'rent']], '3.6.3');
+
+		self::assertEquals(new PaperlessScan([['id' => 1], ['id' => 5]], true, 2), $this->service->viewedDocuments($view));
+		self::assertEquals(new PaperlessScan([['id' => 5]], true, 1), $this->service->viewedDocuments($view, [5, 7]));
+		self::assertEquals(new PaperlessScan([['id' => 1]], true, 1), $this->service->searchableDocuments([1, 5]));
+
+		$asked = ['ordering' => 'id', 'fields' => 'id', 'truncate_content' => 'true'];
+		$pages = ['page' => 1, 'page_size' => 1000];
+		self::assertSame([self::URL . '/api/documents/'], array_values(array_unique(array_column($this->requests, 'url'))));
+		self::assertEquals([
+			$asked + ['tags__id__all' => '5', 'query' => 'rent'] + $pages,
+			$asked + ['id__in' => '5,7', 'tags__id__all' => '5', 'query' => 'rent'] + $pages,
+			$asked + ['id__in' => '1,5', 'query' => 'added:[19700101 to 21000101]'] + $pages,
+		], array_map(static fn (array $request): mixed => $request['options']['query'], $this->requests));
 	}
 
 	/** Per-user ownership gives a document its owner, and changes nothing else of it. */

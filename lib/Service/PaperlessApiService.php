@@ -18,6 +18,7 @@ use OCA\PaperlessSync\Model\DocumentMatch;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\PaperlessScan;
 use OCA\PaperlessSync\Model\RunError;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCP\AppFramework\Http;
@@ -303,6 +304,58 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	 */
 	private static function fullPermissions(bool $permissions): array {
 		return $permissions ? ['full_perms' => 'true'] : [];
+	}
+
+	public function savedViews(): array {
+		return $this->namedMap('/api/saved_views/');
+	}
+
+	/** @psalm-suppress MixedAssignment */
+	public function savedView(int $id): ?SavedView {
+		try {
+			$response = $this->send('GET', "/api/saved_views/{$id}/", ['connect_timeout' => 10, 'timeout' => 60]);
+		} catch (PaperlessNotFoundException) {
+			// Deleted, or, as Paperless tells an account nothing of a view that it may not see, of someone else.
+			return null;
+		}
+		$this->requireSuccess($response->getStatusCode(), "query saved view {$id}");
+		$data = $this->decodeBody($response->getBody());
+		$rules = is_array($data) ? ($data['filter_rules'] ?? null) : null;
+		if (!is_array($data) || ($data['id'] ?? null) !== $id || !is_array($rules)) {
+			throw new UnexpectedValueException("Paperless returned no saved view {$id}.");
+		}
+		$read = [];
+		foreach ($rules as $rule) {
+			$type = is_array($rule) ? ($rule['rule_type'] ?? null) : null;
+			if (!is_array($rule) || !is_int($type)) {
+				// A view without one of its rules would show more documents.
+				throw new UnexpectedValueException("Paperless returned a rule without its type for the saved view {$id}.");
+			}
+			$value = $rule['value'] ?? null;
+			$read[] = ['type' => $type, 'value' => is_scalar($value) ? (string)$value : null];
+		}
+
+		return new SavedView($id, self::text($data['name'] ?? null), $read, self::serverVersion($response));
+	}
+
+	public function viewedDocuments(SavedView $view, ?array $documentIds = null): PaperlessScan {
+		return $this->scan('/api/documents/', self::idsOnly($documentIds) + SavedViewQuery::of($view));
+	}
+
+	public function searchableDocuments(array $documentIds): PaperlessScan {
+		// A search that every document meets which the index holds: the index of 2.x and that of 3.x
+		// both keep when a document was added, and only 2.x can be asked for an ID.
+		return $this->scan('/api/documents/', self::idsOnly($documentIds) + ['query' => 'added:[19700101 to 21000101]']);
+	}
+
+	/**
+	 * A request for the IDs of documents alone, of those of $documentIds that match, or of every one.
+	 *
+	 * @param list<int>|null $documentIds
+	 * @return array<string, string>
+	 */
+	private static function idsOnly(?array $documentIds): array {
+		return ['ordering' => 'id', 'fields' => 'id', 'truncate_content' => 'true'] + ($documentIds !== null ? ['id__in' => implode(',', $documentIds)] : []);
 	}
 
 	public function correspondents(): array {
@@ -629,7 +682,7 @@ final class PaperlessApiService implements PaperlessClientInterface {
 	}
 
 	/** @psalm-suppress DocblockTypeContradiction */
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string {
 		if (!is_resource($source)) {
 			throw new UnexpectedValueException('A readable upload stream is required.');
 		}
@@ -658,7 +711,15 @@ final class PaperlessApiService implements PaperlessClientInterface {
 				throw new PaperlessUploadException('The file is empty.', true);
 			}
 
-			return $this->postDocument($upload, $filename, $tags, $size);
+			// Paperless takes the tags of the new document as one field tags for each.
+			$fields = array_map(static fn (int $tag): array => ['name' => 'tags', 'contents' => (string)$tag], $tags);
+			foreach (['correspondent' => $correspondent, 'document_type' => $documentType] as $name => $id) {
+				if ($id !== null) {
+					$fields[] = ['name' => $name, 'contents' => (string)$id];
+				}
+			}
+
+			return $this->postDocument($upload, $filename, $fields, $size);
 		} finally {
 			/** @psalm-suppress RedundantCondition Nextcloud's HTTP client may close the stream. */
 			if (is_resource($upload)) {
@@ -672,20 +733,16 @@ final class PaperlessApiService implements PaperlessClientInterface {
 
 	/**
 	 * @param resource $upload
-	 * @param list<int> $tags
+	 * @param list<array{name: string, contents: string}> $fields what Paperless is to know of the new document
 	 * @param int $size the bytes of the file, which a transfer that took too long names
 	 */
-	private function postDocument($upload, string $filename, array $tags, int $size): string {
+	private function postDocument($upload, string $filename, array $fields, int $size): string {
 		try {
 			$response = $this->send(
 				'POST',
 				'/api/documents/post_document/',
 				[
-					// Paperless takes the tags of the new document as one field tags for each.
-					'multipart' => [
-						['name' => 'document', 'contents' => $upload, 'filename' => self::sentName($filename)],
-						...array_map(static fn (int $tag): array => ['name' => 'tags', 'contents' => (string)$tag], $tags),
-					],
+					'multipart' => [['name' => 'document', 'contents' => $upload, 'filename' => self::sentName($filename)], ...$fields],
 					...$this->transferLimits(),
 					// An error comes back as a response, so that the reason in its body can be read.
 					'http_errors' => false,

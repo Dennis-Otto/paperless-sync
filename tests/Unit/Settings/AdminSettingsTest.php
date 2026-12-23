@@ -254,7 +254,7 @@ final class AdminSettingsTest extends TestCase {
 		$template = file_get_contents("{$root}/templates/settings.php");
 		self::assertIsString($template);
 		preg_match_all('/\$help\(\'([a-z0-9-]+)\'/', $template, $links);
-		self::assertCount(26, $links[1], 'The getting-started checklist, the lookup of a document, each warning of the setup checks, each group of the settings and every explanation that the page keeps short link to the guide.');
+		self::assertCount(27, $links[1], 'The getting-started checklist, the lookup of a document, each warning of the setup checks, each group of the settings and every explanation that the page keeps short link to the guide.');
 
 		foreach (['docs/guide.md' => 'README.md', 'docs/guide.de.md' => 'README.de.md'] as $guide => $readme) {
 			$anchors = self::anchorsOfTheGuide($root, $guide, $readme);

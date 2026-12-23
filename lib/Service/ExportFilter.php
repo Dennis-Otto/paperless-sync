@@ -13,15 +13,17 @@ use OCA\PaperlessSync\Model\SyncConfig;
 
 /**
  * The documents that a run leaves out of the archive: those of the inbox of Paperless, while the
- * settings skip them, those with an excluded tag, and, while the settings name tags to mirror,
- * those without any of them, whatever the case of the names. An excluded tag and the inbox win
- * over a tag to mirror.
+ * settings skip them, those with an excluded tag, while the settings name tags to mirror, those
+ * without any of them, whatever the case of the names, and, while the archive mirrors a saved view
+ * of Paperless, those that the view doesn't show. An excluded tag and the inbox win over a tag to
+ * mirror and over the view, and a document needs both of the latter.
  */
 final class ExportFilter {
-	/** The reasons to leave a document out: an inbox tag, an excluded tag, or none of the tags to mirror. */
+	/** The reasons to leave a document out: an inbox tag, an excluded tag, none of the tags to mirror, or a saved view that doesn't show it. */
 	public const INBOX = 'inbox';
 	public const EXCLUDED = 'excluded';
 	public const NOT_INCLUDED = 'not-included';
+	public const NOT_IN_VIEW = 'not-in-view';
 
 	/** @var list<string> the excluded tags, in lower case */
 	private array $excludedNames;
@@ -30,11 +32,13 @@ final class ExportFilter {
 
 	/**
 	 * @param array{names: array<string, string>, inbox: list<string>} $tags the tags of Paperless, every one of them
+	 * @param MirroredView|null $view the saved view that the archive mirrors
 	 * @throws InvalidSettingException when Paperless has no tag of a name to mirror
 	 */
 	public function __construct(
 		private SyncConfig $config,
 		private array $tags,
+		private ?MirroredView $view = null,
 	) {
 		$this->excludedNames = self::lowerCase(InboxTags::names($config->excludedTags));
 		$this->includedNames = self::lowerCase(InboxTags::names($config->includedTags));
@@ -58,10 +62,10 @@ final class ExportFilter {
 	}
 
 	/**
-	 * Why the archive leaves the document out, with the name of the tag that decides it, or null.
+	 * Why the archive leaves the document out, with the name of the tag or the view that decides it, or null.
 	 *
 	 * @param array<string, mixed> $document
-	 * @return array{self::INBOX|self::EXCLUDED|self::NOT_INCLUDED, string}|null
+	 * @return array{self::INBOX|self::EXCLUDED|self::NOT_INCLUDED|self::NOT_IN_VIEW, string}|null
 	 */
 	public function reason(array $document): ?array {
 		$names = [];
@@ -80,7 +84,15 @@ final class ExportFilter {
 			}
 		}
 
-		return $this->includedNames !== [] && array_intersect(array_map('strval', array_keys($names)), $this->includedNames) === [] ? [self::NOT_INCLUDED, ''] : null;
+		if ($this->includedNames !== [] && array_intersect(array_map('strval', array_keys($names)), $this->includedNames) === []) {
+			return [self::NOT_INCLUDED, ''];
+		}
+		if ($this->view === null || !is_numeric($document['id'] ?? null)) {
+			// A document without a valid ID fails the export, as without a view.
+			return null;
+		}
+
+		return $this->view->shows((int)$document['id']) ? null : [self::NOT_IN_VIEW, $this->view->view->name];
 	}
 
 	/**
