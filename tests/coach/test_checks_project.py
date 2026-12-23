@@ -208,10 +208,12 @@ def test_the_contract_tests_are_one_required_check_that_sums_up_both_lines() -> 
     assert gate is not None, "e2e.yml has no job contract that sums up both lines"
     assert name_of(gate) == "contract tests"
     assert re.search(r"^    needs: paperless$", gate, re.M), "it doesn't need paperless"
-    # always(): with the default success(), a line that failed would skip the gate,
-    # and GitHub counts a required check that was skipped as passed.
-    assert condition_of(gate) == f"always() && ({condition_of(lines)})", (
-        "the gate runs on other events than the lines, or without always()"
+    # !cancelled(): with the default success(), a line that failed would skip the gate,
+    # and GitHub counts a required check that was skipped as passed. Under always(), the
+    # gate of a run that a newer push cancelled waited for a runner only to fail, and the
+    # run of the new commit waited with it (decision 1466 of the blueprint).
+    assert condition_of(gate) == f"!cancelled() && ({condition_of(lines)})", (
+        "the gate runs on other events than the lines, or without !cancelled()"
     )
     assert "pull_request" in condition_of(lines), "the lines skip every pull request"
     assert "continue-on-error" not in gate, "a gate that can't fail guards nothing"

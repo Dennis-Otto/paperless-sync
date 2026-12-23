@@ -464,17 +464,20 @@ jobs:
   # leave a required check behind that never reports (decision 0595). It sums up both
   # lines, as the job variants of the blueprint's workflow Variants does, so it passes
   # when both passed, also when the filter skipped their tests and each passed at once,
-  # and fails when one failed or was cancelled. always() lets it report then: with the
-  # default success(), a line that failed would skip it, and GitHub counts a required
-  # check that was skipped as passed. Its if names the events of the job paperless, so
-  # it reports on every pull request; a push to main shows it as skipped, as it does the
-  # lines. It prints no error of its own, so that the flaky-test bot gives the line that
-  # failed the row, not this job as well.
+  # and fails when one failed or ran out of its time. !cancelled() lets it report then:
+  # with the default success(), a line that failed would skip it, and GitHub counts a
+  # required check that was skipped as passed. A run that a newer push cancelled ends
+  # without it, as cancelled, which is no pass: under always() it waited for a runner only
+  # to fail, and the run of the new commit, which shares the group of the workflow,
+  # couldn't start before that (decision 1466 of the blueprint). Its if names the events
+  # of the job paperless, so it reports on every pull request; a push to main shows it as
+  # skipped, as it does the lines. It prints no error of its own, so that the flaky-test
+  # bot gives the line that failed the row, not this job as well.
   contract:
     name: contract tests
     needs: paperless
     if: >-
-      always() &&
+      !cancelled() &&
       (github.event.schedule == '17 5 * * 1' || github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request')
     runs-on: ubuntu-latest
