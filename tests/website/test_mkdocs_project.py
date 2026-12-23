@@ -276,14 +276,7 @@ def test_an_alert_of_a_german_page_has_a_german_title() -> None:
 
 def test_the_warning_about_edits_reaches_the_german_guide_as_an_alert() -> None:
     guide = (ROOT / "docs" / "guide.de.md").read_text(encoding="utf-8")
-    included = re.findall(r'--8<-- "README\.de\.md:([\w-]+)"', guide)
-    assert "configuration-checklist" in included
-    readme = (ROOT / "README.de.md").read_text(encoding="utf-8")
-    sections = [
-        readme[readme.index(f"<!-- --8<-- [start:{name}] -->") : readme.index(f"<!-- --8<-- [end:{name}] -->")]
-        for name in included
-    ]
-    assert any("> [!WARNING]\n> Die Dateien des Archivs sind ein Spiegel" in section for section in sections)
+    assert guide.count("\n\n> [!WARNING]\n> Die Dateien des Archivs sind ein Spiegel") == 1
 
 
 def built(source: str, url: str) -> SimpleNamespace:
@@ -367,18 +360,10 @@ def test_an_alert_with_a_quote_inside_fails() -> None:
 
 
 def test_the_warning_about_edits_reaches_the_guide_as_an_alert() -> None:
-    # The guide takes the configuration from the README by snippets, around the picture of
-    # the connection checklist; one of them has the warning that the files of the archive
-    # are a mirror of Paperless.
+    # The part of the guide about the conflict policy warns that the files of the archive are a
+    # mirror of Paperless, as an alert of GitHub of its own paragraph, which the hook shows.
     guide = (ROOT / "docs" / "guide.md").read_text(encoding="utf-8")
-    included = re.findall(r'--8<-- "README\.md:([\w-]+)"', guide)
-    assert "configuration" in included
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    sections = [
-        readme[readme.index(f"<!-- --8<-- [start:{name}] -->") : readme.index(f"<!-- --8<-- [end:{name}] -->")]
-        for name in included
-    ]
-    assert any("> [!WARNING]\n> The files of the archive are a mirror" in section for section in sections)
+    assert guide.count("\n\n> [!WARNING]\n> The files of the archive are a mirror") == 1
 
 
 def main() -> int:
