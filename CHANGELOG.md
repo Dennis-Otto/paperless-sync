@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.14.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.13.0...v1.14.0) (2026-12-23)
+
+
+### Features
+
+* **inbox:** let a folder name the document type or the correspondent of its files ([90c197f](https://github.com/Dennis-Otto/paperless-sync/commit/90c197fbda5c23af96c1047b5cecfe5da2e66798))
+* mirror a saved view of Paperless ([90c197f](https://github.com/Dennis-Otto/paperless-sync/commit/90c197fbda5c23af96c1047b5cecfe5da2e66798))
+* **settings:** take the page of Paperless off an address that was copied from the browser ([90c197f](https://github.com/Dennis-Otto/paperless-sync/commit/90c197fbda5c23af96c1047b5cecfe5da2e66798))
+
 ## [1.13.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.12.0...v1.13.0) (2026-12-23)
 
 ### Features
