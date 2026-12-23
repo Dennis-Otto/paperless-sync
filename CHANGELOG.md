@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.12.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.1...v1.12.0) (2026-12-23)
+
+
+### Features
+
+* look up where the copies of a document are, and monitor the mirror from a shell ([#729](https://github.com/Dennis-Otto/paperless-sync/issues/729)) ([5455107](https://github.com/Dennis-Otto/paperless-sync/commit/5455107b7c95b66a17f2d6a1f8a0c39f7b7ff51e))
+
+
+### Bug fixes
+
+* **i18n:** call the custom fields of Paperless Zusatzfelder in German, as Paperless does ([#730](https://github.com/Dennis-Otto/paperless-sync/issues/730)) ([5455107](https://github.com/Dennis-Otto/paperless-sync/commit/5455107b7c95b66a17f2d6a1f8a0c39f7b7ff51e))
+
 ## [1.11.1](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.0...v1.11.1) (2026-12-23)
 
 ### Changes
