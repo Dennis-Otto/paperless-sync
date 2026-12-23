@@ -116,7 +116,8 @@ final class SendService {
 		$this->ownerless = OwnerlessUploads::of($config, $paperless, $this->state, $this->logger);
 		// Here as well, as this job runs while scheduled synchronization is off, whose runs report what fails.
 		$this->ownerless?->settle(new SyncReport(false), $this->timeFactory->getTime());
-		$tags = new InboxTags($paperless, $config, new SyncReport(false));
+		$uploadTags = new UploadTags($paperless, $this->configService->uploadTags(), $this->configService->knownTags());
+		$tags = new InboxTags($paperless, $config, new SyncReport(false), $uploadTags);
 		$this->leftOut = [];
 		$now = $this->timeFactory->getTime();
 		$uploads = 0;
@@ -141,6 +142,10 @@ final class SendService {
 			$paperlessFailed = !$this->upload($paperless, $tags, $config, $send, $now, $owners, $waiting);
 		}
 		$this->noticeOfUnknownTags();
+		$this->configService->keepUploadTags($uploadTags);
+		foreach ($tags->renamed() as $tag) {
+			$this->logger->warning('Paperless renamed the tag {from} to {to}. The folder or the rule of Flow that names it {from} goes on giving it to the files that go to Paperless.', $tag);
+		}
 	}
 
 	/**
@@ -194,6 +199,10 @@ final class SendService {
 			// ownership, and in per-user ownership only a document of the sender: otherwise the
 			// file goes up, and Paperless decides.
 			$scope = $config->perUser() ? $this->scope($paperless, $config, $userId, $owners, $waiting) : null;
+			if ($scope !== null && in_array($userId, $scope->owners->waiting(), true)) {
+				$this->waitForHold($send, $path, 'Paperless renamed the user of Paperless whose documents went to this user, and Nextcloud has another user with the new name, so the file waits until "Paperless users with another Nextcloud ID" names the user of Nextcloud.', $now);
+				return true;
+			}
 			$own = $scope?->owners->paperlessUserOf($userId);
 			$content = $this->fingerprint($userId, $path);
 			$knownContent = new KnownContent($paperless, $this->state);
@@ -283,7 +292,7 @@ final class SendService {
 
 			return $exception instanceof ChangedFileException;
 		} catch (HeldDocumentException|LostAnswerException $exception) {
-			$this->waitForHold($send, $path, $exception, $now);
+			$this->waitForHold($send, $path, $exception->getMessage(), $now);
 
 			return true;
 		} catch (\Throwable $exception) {
@@ -301,7 +310,7 @@ final class SendService {
 	 * @param array<int, true>|null $waiting
 	 */
 	private function scope(PaperlessClientInterface $paperless, SyncConfig $config, string $userId, ?Owners &$owners, ?array &$waiting): PerUserScope {
-		$owners ??= $this->ownerMapping->owners($config, $paperless->users());
+		$owners ??= $this->ownerMapping->owners($config, $paperless->users(), known: $this->configService->knownUsers());
 		$waiting ??= WaitingUploads::owners($this->state, $config, $owners, $this->timeFactory->getTime(), false);
 
 		return new PerUserScope($owners, $userId, WaitingUploads::held($waiting, $paperless, $owners->paperlessUserOf($userId)));
@@ -318,25 +327,25 @@ final class SendService {
 	}
 
 	/**
-	 * Another user's upload holds the document that has the content of the file, or an earlier
-	 * upload of the content may still create its document after an answer that never came, so the
-	 * file waits for the next round, as long as the hold lasts: nothing failed, so the wait uses up
+	 * Another user's upload holds the document that has the content of the file, an earlier upload
+	 * of the content may still create its document after an answer that never came, or it isn't clear
+	 * whose document the file would become, since a user of Paperless has a new name, so the file waits for the next round, as long as the hold lasts: nothing failed, so the wait uses up
 	 * none of its attempts, and a hold that lasts longer than they would never ends the send as
 	 * failed.
 	 *
 	 * @param array<string, int|string|null> $send
 	 */
-	private function waitForHold(array $send, string $path, HeldDocumentException|LostAnswerException $exception, int $now): void {
+	private function waitForHold(array $send, string $path, string $reason, int $now): void {
 		$this->state->saveSend((string)$send['user_id'], (int)$send['file_id'], [
 			'path' => $path,
 			'status' => self::RETRY,
 			'retry_at' => $now + ImportExecutor::RETRY_DELAY,
-			'last_error' => $exception->getMessage(),
+			'last_error' => $reason,
 		]);
-		$this->logger->info('{path} of {user} waits for an earlier upload before it goes to Paperless: {error}', [
+		$this->logger->info('{path} of {user} waits before it goes to Paperless: {error}', [
 			'path' => $path,
 			'user' => (string)$send['user_id'],
-			'error' => $exception->getMessage(),
+			'error' => $reason,
 		]);
 	}
 
@@ -443,7 +452,7 @@ final class SendService {
 	 */
 	private function giveOwner(PaperlessClientInterface $paperless, SyncConfig $config, array $send, int $documentId, ?Owners &$owners): ?\Throwable {
 		try {
-			$owners ??= $this->ownerMapping->owners($config, $paperless->users());
+			$owners ??= $this->ownerMapping->owners($config, $paperless->users(), known: $this->configService->knownUsers());
 			$owner = $owners->paperlessUserOf((string)$send['user_id']);
 			if ($owner !== null) {
 				$paperless->setOwner($documentId, $owner);

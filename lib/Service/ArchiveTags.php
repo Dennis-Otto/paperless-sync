@@ -16,13 +16,16 @@ use OCP\SystemTag\ISystemTagManager;
 use OCP\SystemTag\ISystemTagObjectMapper;
 use OCP\SystemTag\TagAlreadyExistsException;
 use OCP\SystemTag\TagCreationForbiddenException;
+use OCP\SystemTag\TagUpdateForbiddenException;
 
 /**
  * The tags of Paperless as tags of Nextcloud on the copies of one run, as the setting "Show
  * Paperless tags as Nextcloud tags" asks: the run names each copy that it exported, moved or found
  * unchanged at its path, and finish() gives each copy the tags of its document and takes from it
  * those that its document lost. So the tags follow every change in Paperless, also of a document
- * whose copy stays as it is, and a renamed tag of Paperless becomes a tag of its new name.
+ * whose copy stays as it is. A tag that someone renamed in Paperless, or whose name got another
+ * case, is renamed in Nextcloud: it stays the same tag there, on its files and in the rules that
+ * name it, such as those of Flow or of the access to files.
  *
  * A copy gets the tags that the app made, one for each name of a tag of Paperless, whatever its
  * case: visible to every user, so that Files filters and searches by them, and assignable by
@@ -54,6 +57,8 @@ final class ArchiveTags {
 	/** @var array<string, string> the names whose tags failed to be found or created in this run, in lower case */
 	private array $failed = [];
 	private bool $changed = false;
+	/** @var array<int, string> the names of the tags of Paperless as tags of Nextcloud have them, by their IDs, without one that has no name to give */
+	private array $names = [];
 
 	/**
 	 * @param array<string, string> $tagNames the names of the tags of Paperless by their IDs
@@ -66,9 +71,15 @@ final class ArchiveTags {
 		private SystemTagService $service,
 		private SyncConfig $config,
 		private SyncReport $report,
-		private array $tagNames,
+		array $tagNames,
 		private \Closure $heartbeat,
 	) {
+		foreach ($tagNames as $id => $name) {
+			$name = self::normalize($name);
+			if ($name !== '') {
+				$this->names[(int)$id] = $name;
+			}
+		}
 	}
 
 	/**
@@ -94,6 +105,9 @@ final class ArchiveTags {
 			$this->apply();
 			if ($complete && !$this->report->dryRun) {
 				$this->deleteUnused();
+			}
+			if (!$this->report->dryRun) {
+				$this->keepSources();
 			}
 		} catch (\Throwable $exception) {
 			$this->report->error(new RunError('Tags: %s', [RunError::of($exception)]));
@@ -121,6 +135,7 @@ final class ArchiveTags {
 		foreach ($this->managed as $id => $name) {
 			$this->ids[self::key($name)] = $id;
 		}
+		$this->followNames();
 		$fileIds = [];
 		$broken = [];
 		foreach ($this->copies as $index => $copy) {
@@ -180,6 +195,91 @@ final class ArchiveTags {
 	}
 
 	/**
+	 * Gives each tag of the app the name that its tag of Paperless has now: the tag that it stood
+	 * for in the last run, by its ID, or, without one, the tag of its name, whose case may be another.
+	 */
+	private function followNames(): void {
+		$sources = $this->service->sources();
+		foreach ($this->managed as $id => $name) {
+			$ofTag = array_intersect_key($this->names, array_flip($sources[$id] ?? []));
+			if ($ofTag === []) {
+				$ofTag = self::ofName($this->names, $name);
+			}
+			// A name that one of its tags still has stays; two new names leave the tag as it is.
+			if (!in_array($name, $ofTag, true) && count(array_unique(array_map(self::key(...), $ofTag))) === 1) {
+				$this->rename($id, $name, (string)reset($ofTag));
+			}
+		}
+	}
+
+	/** Keeps the IDs of the tags of Paperless that each tag of the app stands for, for the next run. */
+	private function keepSources(): void {
+		$before = $this->service->sources();
+		$sources = [];
+		foreach ($this->managed as $id => $name) {
+			$ofTag = array_keys(self::ofName($this->names, $name));
+			// A tag of Paperless that is gone, or whose new name Nextcloud didn't take yet, stays known.
+			$sources[$id] = $ofTag !== [] ? $ofTag : $before[$id] ?? [];
+		}
+		$this->service->rememberSources($sources);
+	}
+
+	/**
+	 * Renames a tag of the app, unless another tag of Nextcloud has the new name, whose copies then
+	 * get that one or go without it. An administrator who renamed the tag in Nextcloud keeps that
+	 * name. When Nextcloud lets the run rename none, as in a call of the webhook, the copies keep
+	 * the tag, and the next run of cron renames it.
+	 */
+	private function rename(int $id, string $from, string $to): void {
+		if (($this->ids[self::key($to)] ?? $id) !== $id || $this->exists($to, $id)) {
+			return;
+		}
+		$tag = $this->tagManager->getTagsByIds((string)$id)[$id];
+		$named = self::key(self::normalize($tag->getName())) === self::key($from);
+		if ($named && !$this->report->dryRun) {
+			try {
+				$this->tagManager->updateTag((string)$id, $to, $tag->isUserVisible(), $tag->isUserAssignable(), $tag->getColor());
+			} catch (TagAlreadyExistsException) {
+				// Someone made a tag of the name since the question above.
+				return;
+			} catch (TagUpdateForbiddenException) {
+				$this->ids[self::key($to)] = $id;
+
+				return;
+			}
+		}
+		unset($this->ids[self::key($from)]);
+		$this->ids[self::key($to)] = $id;
+		$this->managed[$id] = $to;
+		$this->changed = !$this->report->dryRun;
+		if ($named) {
+			$this->report->tagRenamed('nextcloud_tags', $from, $to, 'and the tag of Nextcloud takes the new name and stays on its files.');
+		}
+	}
+
+	/** Whether Nextcloud has a tag of a name, whatever its case, as it keeps one of each, other than the one with the ID $except. */
+	private function exists(string $name, int $except = self::PLANNED): bool {
+		// Nextcloud lists the tags whose names contain it.
+		foreach ($this->tagManager->getAllTags(null, $name) as $tag) {
+			if ((int)$tag->getId() !== $except && self::key(self::normalize($tag->getName())) === self::key($name)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The tags of Paperless with a name, whatever its case, by their IDs.
+	 *
+	 * @param array<int, string> $names
+	 * @return array<int, string>
+	 */
+	private static function ofName(array $names, string $name): array {
+		return array_filter($names, static fn (string $other): bool => self::key($other) === self::key($name));
+	}
+
+	/**
 	 * Reports a failure of Nextcloud for one copy as an error of its document.
 	 *
 	 * @param array{document: int, path: string, current: string, names: list<string>} $copy
@@ -223,13 +323,10 @@ final class ArchiveTags {
 		if (isset($this->taken[$key]) || isset($this->notCreated[$key]) || isset($this->failed[$key])) {
 			return null;
 		}
-		// Nextcloud keeps one tag of a name, whatever its case, and lists those that contain it.
-		foreach ($this->tagManager->getAllTags(null, $name) as $tag) {
-			if (self::key(self::normalize($tag->getName())) === $key) {
-				$this->taken[$key] = $name;
+		if ($this->exists($name)) {
+			$this->taken[$key] = $name;
 
-				return null;
-			}
+			return null;
 		}
 		if ($this->report->dryRun) {
 			return $this->ids[$key] = self::PLANNED;
@@ -256,14 +353,11 @@ final class ArchiveTags {
 	}
 
 	/**
-	 * Deletes the tags of the app whose tag of Paperless is gone, such as one renamed or deleted
-	 * there, once no file has them, not even a copy in the deleted folder.
+	 * Deletes the tags of the app whose tag of Paperless is gone, as someone deleted it there, once no
+	 * file has them, not even a copy in the deleted folder.
 	 */
 	private function deleteUnused(): void {
-		$names = [];
-		foreach ($this->tagNames as $name) {
-			$names[self::key(self::normalize($name))] = true;
-		}
+		$names = array_flip(array_map(self::key(...), $this->names));
 		foreach ($this->managed as $id => $name) {
 			if (isset($names[self::key($name)]) || $this->objectMapper->getObjectIdsForTags((string)$id, SystemTagService::OBJECT_TYPE, 1) !== []) {
 				continue;
@@ -305,7 +399,7 @@ final class ArchiveTags {
 			if (!is_int($id) && !is_string($id)) {
 				continue;
 			}
-			$name = self::normalize($this->tagNames[(string)$id] ?? '');
+			$name = $this->names[(int)$id] ?? '';
 			if ($name !== '') {
 				$names[self::key($name)] ??= $name;
 			}

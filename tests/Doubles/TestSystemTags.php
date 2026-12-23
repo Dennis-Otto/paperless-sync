@@ -18,6 +18,7 @@ use OCP\SystemTag\ISystemTagObjectMapper;
 use OCP\SystemTag\TagAlreadyExistsException;
 use OCP\SystemTag\TagCreationForbiddenException;
 use OCP\SystemTag\TagNotFoundException;
+use OCP\SystemTag\TagUpdateForbiddenException;
 
 /**
  * The collaborative tags of Nextcloud in memory, its tags and which objects have them, as
@@ -33,13 +34,15 @@ final class TestSystemTags implements ISystemTagManager, ISystemTagObjectMapper 
 	public array $objects = [];
 	/** @var list<string> the names of the tags that were created, in their order */
 	public array $created = [];
+	/** @var list<array{string, string}> each tag that got another name: the one before and the new one */
+	public array $renamed = [];
 	/** @var list<int> the IDs of the tags that were deleted */
 	public array $deleted = [];
 	/** @var list<array{string, list<int>}> each assignment: the object and the IDs of its new tags */
 	public array $assigned = [];
 	/** @var list<array{string, list<int>}> each removal: the object and the IDs of the tags it lost */
 	public array $unassigned = [];
-	/** Whether Nextcloud refuses to create a tag, as for a request or a background job without a user outside the command line. */
+	/** Whether Nextcloud refuses to create or rename a tag, as for a request or a background job without a user outside the command line. */
 	public bool $createForbidden = false;
 	/** @var list<string> the names of tags that someone else creates while a run creates them, between its question and its creation */
 	public array $createdMeanwhile = [];
@@ -148,7 +151,20 @@ final class TestSystemTags implements ISystemTagManager, ISystemTagObjectMapper 
 	}
 
 	public function updateTag(string $tagId, string $newName, bool $userVisible, bool $userAssignable, ?string $color) {
-		throw new LogicException('Paperless Sync changes no tag.');
+		$tag = $this->getTagsByIds($tagId)[(int)$tagId];
+		if ($this->createForbidden) {
+			throw new TagUpdateForbiddenException();
+		}
+		if (in_array($newName, $this->createdMeanwhile, true)) {
+			$this->add($newName);
+		}
+		foreach ($this->tags as $id => $other) {
+			if ($id !== (int)$tagId && mb_strtolower($other->getName()) === mb_strtolower($newName)) {
+				throw new TagAlreadyExistsException('Tag ' . $newName . ' already exists');
+			}
+		}
+		$this->tags[(int)$tagId] = new TestSystemTag($tagId, $newName, $userVisible, $userAssignable);
+		$this->renamed[] = [$tag->getName(), $newName];
 	}
 
 	public function deleteTags($tagIds) {

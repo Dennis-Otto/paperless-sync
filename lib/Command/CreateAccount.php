@@ -112,7 +112,7 @@ final class CreateAccount extends Base {
 		}
 
 		try {
-			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags());
+			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags(), $this->configService->knownUsers());
 			$blocking = array_values(array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()));
 			if ($blocking === []) {
 				$this->configService->save([], $account['token'], $this->checklist->listedTags);

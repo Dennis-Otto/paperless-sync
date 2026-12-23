@@ -78,9 +78,11 @@ final class ImportExecutor {
 		private string $inboxRoot,
 		/** Whose inbox it is in per-user ownership, or null in single ownership, in which every document is the account's. */
 		private ?PerUserScope $scope = null,
+		/** The tags of Paperless for the uploads of the run, which the inboxes of its users share. */
+		?UploadTags $uploadTags = null,
 	) {
 		$this->dryRun = $report->dryRun;
-		$this->tags = new InboxTags($paperless, $config, $report);
+		$this->tags = new InboxTags($paperless, $config, $report, $uploadTags);
 		$this->knownContent = new KnownContent($paperless, $state);
 		$this->owner = $scope !== null ? $scope->owners->paperlessUserOf($scope->user) : null;
 		$this->ownerless = OwnerlessUploads::of($config, $paperless, $state, $logger, $report->dryRun);
@@ -121,6 +123,9 @@ final class ImportExecutor {
 	public function finish(): void {
 		$this->noticeOfFilesSetAside();
 		$this->noticeOfUnknownTags();
+		foreach ($this->tags->renamed() as $tag) {
+			$this->report->tagRenamed('inbox_folder_tags', $tag['from'], $tag['to'], "which the folders named {$tag['from']} go on giving their files.");
+		}
 	}
 
 	/**

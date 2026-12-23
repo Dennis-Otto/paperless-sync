@@ -9,7 +9,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import PurePosixPath
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import showcase
 
@@ -183,6 +183,8 @@ def reset_state():
                 "unavailableUploads": [],
                 # The tags that the app created, with the fields that it sent.
                 "createdTags": [],
+                # The names that someone in Paperless gave its tags since, by their IDs.
+                "tagNames": {},
                 "tasks": {},
                 "paperless": "3.3.0",
                 # The API version that each request asked for, "none" without one.
@@ -647,7 +649,8 @@ class Handler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/tags/":
             with LOCK:
                 created = [{"id": tag["id"], "name": tag["name"]} for tag in STATE["createdTags"]]
-            self._page(showcase.TAGS if self._showcase() else [*TAGS, *created])
+                tags = [{**tag, "name": STATE["tagNames"].get(tag["id"], tag["name"])} for tag in [*TAGS, *created]]
+            self._page(showcase.TAGS if self._showcase() else tags)
         elif parsed.path == "/api/groups/":
             self._page(GROUPS)
         elif parsed.path == "/api/users/" and superuser(token):
@@ -795,6 +798,13 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 STATE["ownerChanges"].append({"document": document_id, "owner": owner})
             self._json(200, {"document": document_id, "owner": owner})
+            return
+        if match := re.fullmatch(r"/control/tag/(\d+)/([^/]+)", parsed.path):
+            # Someone in Paperless renames a tag: /control/tag/11/Policies.
+            tag_id, name = int(match.group(1)), unquote(match.group(2))
+            with LOCK:
+                STATE["tagNames"][tag_id] = name
+            self._json(200, {"tag": tag_id, "name": name})
             return
         if match := re.fullmatch(r"/control/left-out/(none|\d+(?:,\d+)*)", parsed.path):
             # The documents that the scan leaves out: /control/left-out/123,124, or none.

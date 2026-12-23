@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessSync\Model;
 
+use OCA\PaperlessSync\Service\FollowedUsers;
+
 /**
  * Whose archive each document of Paperless goes to in per-user ownership, as OwnerMapping decided
  * it at the start of a run: the user of Nextcloud of each user of Paperless that has exactly one,
@@ -26,6 +28,7 @@ namespace OCA\PaperlessSync\Model;
  * Neither does the account of the app for what it may view: it has that permission so that a run
  * can read the documents of others, which says nothing about whom they are meant for.
  *
+ * @psalm-import-type KnownUsers from FollowedUsers
  * @psalm-type Route = array{id: int, name: string, user: string|null, reason: self::*, detail: string}
  */
 final class Owners {
@@ -41,17 +44,22 @@ final class Owners {
 	public const OUTSIDE_GROUP = 'group';
 	/** Another user of Paperless has the same user of Nextcloud, so neither gets it, and the run holds their documents. */
 	public const SHARED = 'shared';
+	/** Paperless renamed the user, and the user of Nextcloud with the new name is another than the one who had the documents so far, so the run holds them. */
+	public const RENAMED = 'renamed';
 
 	/** @var array<array-key, int> the user of Paperless of each user of Nextcloud that has one, by the ID of the user, which PHP turns into a number when it is digits */
 	private array $paperlessUsers = [];
 
 	/**
 	 * @param string $fallback the target user, who gets the documents without an owner and those whose owner has no user of Nextcloud
-	 * @param array<int, Route> $routes every user of Paperless, by its ID, with the user of Nextcloud that gets its documents, or null for the target user or, for Owners::SHARED, for nobody, and why
+	 * @param array<int, Route> $routes every user of Paperless, by its ID, with the user of Nextcloud that gets its documents, or null for the target user or, for Owners::SHARED and Owners::RENAMED, for nobody, and why
 	 * @param list<string> $unmatched the users of Paperless that the table names but Paperless doesn't have
 	 * @param array<int, list<int>> $groups the IDs of the users of each group of Paperless, by its ID, when the run reads who may view a document
 	 * @param int|null $account the ID of the account of the app, which is no viewer, when the run reads who may view a document
 	 * @param bool $single whether the target user gets every document, whoever owns it, as in single ownership with users who get the documents with their tags
+	 * @param KnownUsers $known the users of Paperless with their users of Nextcloud, to keep for the next run
+	 * @param string $userMap the table of the users with the names that they have in Paperless now
+	 * @param list<array{from: string, to: string, user: string}> $renamed the users whose new name the table takes, as FollowedUsers has them
 	 */
 	public function __construct(
 		public readonly string $fallback,
@@ -60,6 +68,9 @@ final class Owners {
 		private array $groups = [],
 		private ?int $account = null,
 		public readonly bool $single = false,
+		public readonly array $known = [],
+		public readonly string $userMap = '',
+		public readonly array $renamed = [],
 	) {
 		foreach ($routes as $id => $route) {
 			if ($route['user'] !== null) {
@@ -72,14 +83,15 @@ final class Owners {
 	 * The user of Nextcloud whose archive gets a document with this owner, as Paperless names it in
 	 * the field owner of the document: the target user without an owner or for an owner without a
 	 * user of Nextcloud, and null for an owner that Paperless didn't list or whose user of Nextcloud
-	 * another user of Paperless has as well, whose document the run holds.
+	 * another user of Paperless has as well, or isn't clear since a new name in Paperless, whose
+	 * document the run holds.
 	 */
 	public function userOf(mixed $owner): ?string {
 		if ($owner === null || $this->single) {
 			return $this->fallback;
 		}
 		$id = is_int($owner) || (is_string($owner) && ctype_digit($owner)) ? (int)$owner : 0;
-		if (!isset($this->routes[$id]) || $this->routes[$id]['reason'] === self::SHARED) {
+		if (!isset($this->routes[$id]) || in_array($this->routes[$id]['reason'], [self::SHARED, self::RENAMED], true)) {
 			return null;
 		}
 
@@ -106,9 +118,47 @@ final class Owners {
 		return array_values(array_intersect_key($this->routes, array_flip(array_diff(array_merge(...$ids), [$this->account]))));
 	}
 
+	/**
+	 * The users of Paperless with a new name whose user of Nextcloud isn't clear, so that their
+	 * documents wait: the detail of each is the name that they had, and the user of Nextcloud who
+	 * got their documents so far is in $known.
+	 *
+	 * @return array<int, Route>
+	 */
+	public function unclear(): array {
+		return array_filter($this->routes, static fn (array $route): bool => $route['reason'] === self::RENAMED);
+	}
+
+	/**
+	 * The users of Nextcloud who got the documents of the users of unclear() so far, or of those of
+	 * them with the IDs, whose files and copies wait.
+	 *
+	 * @param list<int>|null $paperlessUsers
+	 * @return list<string>
+	 */
+	public function waiting(?array $paperlessUsers = null): array {
+		$unclear = array_intersect_key($this->known, $this->unclear());
+
+		return array_column($paperlessUsers === null ? $unclear : array_intersect_key($unclear, array_flip($paperlessUsers)), 'user');
+	}
+
 	/** The ID of the user of Paperless whose documents go to this user of Nextcloud, or null for none. */
 	public function paperlessUserOf(string $user): ?int {
 		return $this->paperlessUsers[$user] ?? null;
+	}
+
+	/**
+	 * The ID of the user of Paperless whom an upload of this user of Nextcloud was for: that of
+	 * paperlessUserOf(), or the one of unclear() that they had so far, whose upload waits as well.
+	 */
+	public function uploaderOf(string $user): ?int {
+		foreach ($this->unclear() as $id => $_) {
+			if (($this->known[$id]['user'] ?? null) === $user) {
+				return $id;
+			}
+		}
+
+		return $this->paperlessUserOf($user);
 	}
 
 	/**

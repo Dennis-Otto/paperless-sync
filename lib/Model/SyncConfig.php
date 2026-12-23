@@ -175,11 +175,12 @@ final class SyncConfig implements \JsonSerializable {
 	}
 
 	/** The same settings with other names of tags, such as those that renamed tags have now; see FollowedTags. */
-	public function withTags(string $excludedTags, string $includedTags, string $userTags): self {
+	public function withTags(string $excludedTags, string $includedTags, string $userTags, string $inboxTags): self {
 		$values = get_object_vars($this);
 		$values['excludedTags'] = $excludedTags;
 		$values['includedTags'] = $includedTags;
 		$values['userTags'] = $userTags;
+		$values['inboxTags'] = $inboxTags;
 
 		return new self(...$values);
 	}

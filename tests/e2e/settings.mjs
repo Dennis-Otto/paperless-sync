@@ -1179,6 +1179,9 @@ try {
 	const reportEntries = [
 		[{ type: 'tag-renamed', values: { setting: 'excluded_tags', from: 'Private', to: 'Personal', named: 1 } }, 'TAG RENAMED: Paperless renamed the tag Private to Personal, which works as before in "Additional excluded Paperless tags".'],
 		[{ type: 'tag-renamed', values: { setting: 'user_tags', from: 'Rent', to: 'Rent, flat', named: 0 } }, 'TAG RENAMED: Paperless renamed the tag Rent to Rent, flat'],
+		[{ type: 'tag-renamed', values: { setting: 'inbox_folder_tags', from: 'Taxes', to: 'Taxes 2026', named: 1 } }, 'TAG RENAMED: Paperless renamed the tag Taxes to Taxes 2026, which the folders named Taxes go on giving their files.'],
+		[{ type: 'tag-renamed', values: { setting: 'nextcloud_tags', from: 'rent', to: 'Rent', named: 1 } }, 'TAG RENAMED: Paperless renamed the tag rent to Rent, and the tag of Nextcloud takes the new name and stays on its files.'],
+		[{ type: 'user-renamed', values: { from: 'jdoe', to: 'john', user: 'john.doe' } }, 'USER RENAMED: Paperless renamed the user jdoe to john'],
 		[{ type: 'excluded-tags-missing', values: { names: 'Drfat', count: 1 } }, 'EXCLUDED TAGS NOT FOUND: Drfat'],
 		[{ type: 'remove-excluded', document: 11, path: 'Documents/Paperless/Archive/Excluded [P11].pdf' }, 'REMOVE EXCLUDED P11: Documents/Paperless/Archive/Excluded [P11].pdf'],
 		[{ type: 'remove-reassigned', document: 12, path: 'Documents/Paperless/Archive/Reassigned [P12].pdf', user: DELEGATE }, 'REMOVE REASSIGNED P12: Documents/Paperless/Archive/Reassigned [P12].pdf'],
@@ -1214,6 +1217,9 @@ try {
 	const expectedTexts = [
 		'Paperless renamed the tag Private to Personal: "Additional excluded Paperless tags" takes the new name, and the tag works as before.',
 		'Paperless renamed the tag Rent to Rent, flat: it works as before, but "Tags that a user may see" cannot name it, as commas separate its tags. Give the tag a name without a comma.',
+		'Paperless renamed the tag Taxes to Taxes 2026: the folders named Taxes go on giving it to their files.',
+		'Paperless renamed the tag rent to Rent: the tag of Nextcloud takes the new name and stays on its files.',
+		'Paperless renamed the user jdoe to john: "Paperless users with another Nextcloud ID" takes the new name, and their documents go to john.doe as before.',
 		'Paperless has no tag named Drfat, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
 		'The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.',
 		'This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.',

@@ -118,6 +118,95 @@ final class SystemTagServiceTest extends TestCase {
 		}
 	}
 
+	/**
+	 * A tag that Paperless renames, also in its case alone, is renamed in Nextcloud and stays the same
+	 * tag, so that the rules that name it, such as those of Flow or of the access to files, go on
+	 * working, and no copy changes. A dry-run says it and renames nothing.
+	 */
+	public function testARenamedTagStaysTheSameTagOfNextcloud(): void {
+		$this->runTags([[1, self::FIRST, [1, 2]]]);
+		$id = $this->tags->idOf('Eingang');
+		$names = ['1' => 'STEUER 2026', '2' => 'Posteingang'];
+		$lines = [
+			'TAG RENAMED: Paperless renamed the tag Steuer 2026 to STEUER 2026, and the tag of Nextcloud takes the new name and stays on its files.',
+			'TAG RENAMED: Paperless renamed the tag Eingang to Posteingang, and the tag of Nextcloud takes the new name and stays on its files.',
+		];
+
+		self::assertSame($lines, $this->runTags([[1, self::FIRST, [1, 2]]], dryRun: true, names: $names)->actions);
+		self::assertSame($id, $this->tags->idOf('Eingang'));
+		$this->tags->assigned = [];
+
+		$report = $this->runTags([[1, self::FIRST, [1, 2]]], names: $names);
+
+		self::assertSame($lines, $report->actions);
+		self::assertSame(['type' => 'tag-renamed', 'values' => ['setting' => 'nextcloud_tags', 'from' => 'Eingang', 'to' => 'Posteingang', 'named' => 1]], $report->entries[1]);
+		self::assertSame($id, $this->tags->idOf('Posteingang'));
+		self::assertSame([[], [], []], [$this->tags->assigned, $this->tags->unassigned, $this->tags->deleted]);
+		self::assertTrue($this->tags->tags[(int)$id]->isUserVisible());
+		self::assertFalse($this->tags->tags[(int)$id]->isUserAssignable());
+		self::assertSame([], $this->runTags([[1, self::FIRST, [1, 2]]], names: $names)->actions);
+	}
+
+	/** The tag of Nextcloud follows its tag by the ID, so a new tag of the former name gets one of its own. */
+	public function testANewTagOfTheFormerNameGetsATagOfItsOwn(): void {
+		$this->runTags([[1, self::FIRST, [2]]]);
+
+		$report = $this->runTags([[1, self::FIRST, [2]], [2, self::SECOND, [9]]], names: ['2' => 'Alt', '9' => 'Eingang']);
+
+		self::assertSame(['Alt'], $this->tags->namesOf($this->fileId(self::FIRST)));
+		self::assertSame(['Eingang'], $this->tags->namesOf($this->fileId(self::SECOND)));
+		self::assertSame(1, $report->tagged, 'Only the second copy changes.');
+	}
+
+	/** While one of two tags of a name, such as of two owners, keeps it, the tag of Nextcloud does too, and so it does when both get new names. */
+	public function testATagOfTwoTagsOfPaperlessStaysWhileItIsNotClear(): void {
+		$this->runTags([[1, self::FIRST, [1]], [2, self::SECOND, [2]]], names: ['1' => 'Steuer', '2' => 'Steuer']);
+
+		$this->runTags([[1, self::FIRST, [1]], [2, self::SECOND, [2]]], names: ['1' => 'Steuer', '2' => 'Haus']);
+		self::assertSame([['Steuer'], ['Haus'], []], [$this->tags->namesOf($this->fileId(self::FIRST)), $this->tags->namesOf($this->fileId(self::SECOND)), $this->tags->renamed]);
+
+		$this->settings[SystemTagService::SOURCES] = '{"1":[1,2],"9":"none"}';
+		$this->runTags([[1, self::FIRST, [1]]], names: ['1' => 'Auto', '2' => 'Garten']);
+		self::assertSame([['Auto'], []], [$this->tags->namesOf($this->fileId(self::FIRST)), $this->tags->renamed]);
+	}
+
+	/** When someone made a tag of the new name, the copies go without it, as for every tag of others; also when they make it during the run, and in a dry-run. */
+	public function testARenamedTagLeavesTheTagOfSomeoneElseAlone(): void {
+		$this->runTags([[1, self::FIRST, [2]]]);
+		$taken = 'TAGS TAKEN: Nextcloud has tags named Post that Paperless Sync did not make, so the copies go without them. Rename the tag in Nextcloud or in Paperless.';
+		$this->tags->createdMeanwhile = ['Post'];
+
+		self::assertSame(['TAGS P1: -Eingang', $taken], $this->runTags([[1, self::FIRST, [2]]], names: ['2' => 'Post'], complete: false)->actions);
+		self::assertSame([], $this->tags->renamed);
+		self::assertSame([$taken], $this->runTags([[1, self::FIRST, [2]]], dryRun: true, names: ['2' => 'Post'])->actions);
+	}
+
+	/** An administrator who renamed a tag of the app in Nextcloud keeps that name, and the tag still follows its documents. */
+	public function testATagThatAnAdministratorRenamedKeepsThatName(): void {
+		$this->runTags([[1, self::FIRST, [2]]]);
+		$id = (string)$this->tags->idOf('Eingang');
+		$this->tags->updateTag($id, 'Paperless: Eingang', true, false, null);
+		$this->tags->renamed = [];
+
+		$report = $this->runTags([[1, self::FIRST, [2]], [2, self::SECOND, [2]]], names: ['2' => 'Post']);
+
+		self::assertSame([['TAGS P2: +Post'], []], [$report->actions, $this->tags->renamed]);
+		self::assertSame(['Paperless: Eingang'], $this->tags->namesOf($this->fileId(self::SECOND)));
+	}
+
+	/** In a call of the webhook, Nextcloud renames no tag: the copies keep theirs, and the next run of cron renames it. */
+	public function testATagWaitsForItsNewNameWhereNextcloudRenamesNone(): void {
+		$this->runTags([[1, self::FIRST, [2]]]);
+		$this->tags->createForbidden = true;
+
+		$report = $this->runTags([[1, self::FIRST, [2]]], names: ['2' => 'Post'], complete: false);
+
+		self::assertSame([[], ['Eingang']], [$report->actions, $this->tags->namesOf($this->fileId(self::FIRST))]);
+		$this->tags->createForbidden = false;
+		$this->runTags([[1, self::FIRST, [2]]], names: ['2' => 'Post']);
+		self::assertSame([['Eingang', 'Post']], $this->tags->renamed);
+	}
+
 	/** Someone may make a tag of the name between the question of the run and its creation: it stays theirs. */
 	public function testATagThatSomeoneMakesDuringTheRunStaysTheirs(): void {
 		$this->tags->createdMeanwhile = ['Eingang'];
@@ -177,7 +266,7 @@ final class SystemTagServiceTest extends TestCase {
 	}
 
 	/**
-	 * A tag of the app whose tag of Paperless is gone, such as one renamed there, goes at the end of a
+	 * A tag of the app whose tag of Paperless is gone, as someone deleted it there, goes at the end of a
 	 * run of the whole archive once no file has it, also not a copy in the deleted folder. A run of
 	 * one document leaves it.
 	 */
@@ -185,13 +274,12 @@ final class SystemTagServiceTest extends TestCase {
 		$deleted = TestConfig::ARCHIVE . '/_Gelöscht/Alt [P9].pdf';
 		$this->storage->files[$deleted] = '%PDF-9';
 		$this->runTags([[1, self::FIRST, [2]], [9, $deleted, [3]]]);
-		$renamed = ['1' => 'Steuer 2026', '2' => 'Posteingang', '3' => 'Bezahlt'];
 
-		$single = $this->runTags([[1, self::FIRST, [2]]], names: $renamed, complete: false);
+		$single = $this->runTags([[1, self::FIRST, [4]]], names: ['4' => 'Posteingang'], complete: false);
 		self::assertSame(['TAGS P1: +Posteingang -Eingang'], $single->actions);
 		self::assertNotNull($this->tags->idOf('Eingang'), 'A run of one document deletes no tag.');
 
-		$this->runTags([[1, self::FIRST, [2]]], names: ['2' => 'Posteingang']);
+		$this->runTags([[1, self::FIRST, [4]]], names: ['4' => 'Posteingang']);
 		self::assertNull($this->tags->idOf('Eingang'), 'No file has the tag, and Paperless has none of its name.');
 		self::assertNotNull($this->tags->idOf('Bezahlt'), 'The copy in the deleted folder still has the tag.');
 		self::assertSame([2 => 'Bezahlt', 3 => 'Posteingang'], $this->service->managed());

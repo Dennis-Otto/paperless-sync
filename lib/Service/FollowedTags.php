@@ -12,18 +12,20 @@ namespace OCA\PaperlessSync\Service;
 use OCA\PaperlessSync\Model\SyncConfig;
 
 /**
- * The tags of Paperless that decide which documents an archive gets: the excluded tags, the tags
- * to mirror and the tags that a user may see. The settings name them, as an administrator reads and
- * types names, while Paperless knows a tag by its ID, which a rename leaves as it is. So the app
- * keeps the ID of each such tag beside its name, and a renamed tag goes on doing what it did, while
- * the settings take its new name.
+ * The tags of Paperless that the settings name: those that decide which documents an archive gets,
+ * the excluded tags, the tags to mirror and the tags that a user may see, and the tags for every
+ * import. The settings name them, as an administrator reads and types names, while Paperless knows
+ * a tag by its ID, which a rename leaves as it is. So the app keeps the ID of each such tag beside
+ * its name, and a renamed tag goes on doing what it did, while the settings take its new name.
+ * UploadTags does the same for the names that the app can't change, of folders and rules of Flow.
  *
  * - A name that Paperless lists counts, whatever its case. The tags that had the name when a run or
  *   a save saw them last count as well, under the name that they have now.
  * - A tag that Paperless no longer lists, as someone deleted it or hid it from the account of the
  *   app, is gone. Paperless then no longer says which documents had it, so the run holds back what
  *   depended on it (SyncService), and says so, until an administrator takes the name out of the
- *   setting. A new tag of that name doesn't take its place, as no document has it yet.
+ *   setting. A new tag of that name doesn't take its place, as no document has it yet; only a tag
+ *   for every import, which says nothing about the documents of Paperless, gets that successor.
  * - A name that Paperless never had, such as a typo, is missing, which the run says as well.
  *
  * @psalm-type Known = array<string, array<array-key, list<string>>>
@@ -33,15 +35,16 @@ final class FollowedTags {
 	public const EXCLUDED = 'excluded_tags';
 	public const INCLUDED = 'included_tags';
 	public const USERS = 'user_tags';
+	public const INBOX = 'inbox_tags';
 	/** The settings that name such tags, by their keys. */
-	public const SETTINGS = [self::EXCLUDED, self::INCLUDED, self::USERS];
+	public const SETTINGS = [self::EXCLUDED, self::INCLUDED, self::USERS, self::INBOX];
 	/**
 	 * What stands before the ID of a tag that the app knew through another connection, whose
 	 * Paperless may be another one that gives the ID to another tag: only its name counts then.
 	 */
 	private const OTHER_CONNECTION = '-';
 	/** The most names that the app keeps of a tag: the last one, and earlier ones that a page that was open during the rename may still save. */
-	private const MOST_NAMES = 5;
+	private const MOST_NAMES = 10;
 
 	/**
 	 * @param SyncConfig $config the settings with the names that their tags have now
@@ -87,7 +90,7 @@ final class FollowedTags {
 				$present = $byName[self::key($name)] ?? [];
 				$ids = self::idsOf($tags, self::key($name), $present !== []);
 				$there = array_filter($ids, static fn (string $id): bool => isset($listed[$id]));
-				if ($ids !== [] && $there === []) {
+				if ($ids !== [] && $there === [] && ($setting !== self::INBOX || $present === [])) {
 					$gone[$setting][] = $name;
 					foreach ($ids as $id) {
 						$kept[$setting][$id] = $tags[$id];
@@ -101,13 +104,13 @@ final class FollowedTags {
 					$missing[] = $name;
 				}
 				foreach ($present as $id) {
-					$kept[$setting][$id] = self::namedNow($tags[$id] ?? [], $listed[$id]);
+					$kept[$setting][$id] = self::newestNames([$listed[$id], ...($tags[$id] ?? [])]);
 				}
 				foreach (array_diff($there, $present) as $id) {
 					$new = trim($listed[$id]);
 					// Commas and line breaks separate the names of a setting, so it can't hold such a name.
 					$holds = InboxTags::names($new) === [$new];
-					$kept[$setting][$id] = $holds ? self::namedNow($tags[$id], $new) : $tags[$id];
+					$kept[$setting][$id] = $holds ? self::newestNames([$new, ...$tags[$id]]) : $tags[$id];
 					if (!$holds) {
 						$names[$id] = $name;
 					}
@@ -119,6 +122,7 @@ final class FollowedTags {
 			self::rename(self::EXCLUDED, $config->excludedTags, $renamed),
 			self::rename(self::INCLUDED, $config->includedTags, $renamed),
 			self::rename(self::USERS, $config->userTags, $renamed),
+			self::rename(self::INBOX, $config->inboxTags, $renamed),
 		);
 
 		return new self($followed, $names, $kept, $renamed, $gone, $hidden, $missing);
@@ -212,6 +216,7 @@ final class FollowedTags {
 			self::EXCLUDED => InboxTags::names($config->excludedTags),
 			self::INCLUDED => InboxTags::names($config->includedTags),
 			self::USERS => InboxTags::names(implode(',', $ofUsers)),
+			self::INBOX => InboxTags::names($config->inboxTags),
 		];
 	}
 
@@ -243,16 +248,18 @@ final class FollowedTags {
 	}
 
 	/**
-	 * The names of a tag with the one that it has now first.
+	 * The names of a tag to keep, the one that it has now first: each once, whatever its case.
 	 *
-	 * @param list<string> $names
-	 * @return list<string>
+	 * @param non-empty-list<string> $names
+	 * @return non-empty-list<string>
 	 */
-	private static function namedNow(array $names, string $now): array {
-		$now = trim($now);
-		$earlier = array_filter($names, static fn (string $name): bool => self::key($name) !== self::key($now));
+	public static function newestNames(array $names): array {
+		$newest = [];
+		foreach ($names as $name) {
+			$newest[self::key($name)] ??= trim($name);
+		}
 
-		return array_slice([$now, ...array_values($earlier)], 0, self::MOST_NAMES);
+		return array_slice(array_values($newest), 0, self::MOST_NAMES);
 	}
 
 	/**

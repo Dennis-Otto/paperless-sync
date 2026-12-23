@@ -40,6 +40,7 @@ use OCP\Config\IUserConfig;
 use OCP\Lock\ILockingProvider;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -184,6 +185,185 @@ final class PerUserOwnershipTest extends TestCase {
 
 		self::assertSame([1, 0], [$report->importsSucceeded, $report->foldersPruned]);
 		self::assertSame([[], []], [array_filter(array_keys($this->filesOf('alice')), static fn (string $path): bool => str_starts_with($path, self::INBOX)), $this->storage->prunes]);
+	}
+
+	/** @return array<string, array{string, string, string, string}> the table, the new name of alice in Paperless, the table after it, and the user of Nextcloud */
+	public static function renamedUsers(): array {
+		return [
+			'the same ID before' => ['', 'alice.smith', 'alice.smith = alice', 'alice'],
+			'the same ID before, beside another line' => ['dave = bob', 'alice.smith', "dave = bob\nalice.smith = alice", 'alice'],
+			'a line of the table' => ["Alice = carol\ndave = bob", 'alice.smith', "alice.smith = carol\ndave = bob", 'carol'],
+			'the ID of Nextcloud now' => ['alice = carol', 'carol', 'carol = carol', 'carol'],
+		];
+	}
+
+	/**
+	 * A user whom Paperless renames keeps their archive, as the app knows them by their ID: the table
+	 * takes the new name, which the report and the log say, and no copy moves. A dry-run says the same
+	 * and changes nothing.
+	 */
+	#[DataProvider('renamedUsers')]
+	public function testAUserWithANewNameInPaperlessKeepsTheirArchive(string $table, string $name, string $after, string $user): void {
+		$this->usersOfNextcloud[] = 'carol';
+		$this->paperless->users = [(string)self::ALICE => 'alice', (string)self::DAVE => 'dave'];
+		$this->configService->save(['user_map' => $table]);
+		$document = [$this->document(1, self::ALICE)];
+		$this->sync($document);
+		$this->paperless->users[(string)self::ALICE] = $name;
+		$line = "USER RENAMED: Paperless renamed the user alice to {$name}, whose documents go to {$user} as before. \"Paperless users with another Nextcloud ID\" names them by the new name.";
+
+		self::assertSame([[$line], $table], [$this->service->run(true)->actions, $this->settings['user_map']]);
+		$report = $this->sync($document);
+
+		self::assertSame([$line], $report->actions);
+		self::assertSame([['type' => 'user-renamed', 'values' => ['from' => 'alice', 'to' => $name, 'user' => $user]]], $report->entries);
+		self::assertSame($after, $this->settings['user_map']);
+		self::assertSame(["Paperless renamed the user alice to {$name}, so Paperless Sync names them by their new name in \"Paperless users with another Nextcloud ID\", and their documents go to {$user} as before."], $this->loggedWarnings);
+		self::assertSame([], $this->sync($document)->actions);
+		self::assertSame([[$this->path(1)], []], [array_keys($this->filesOf($user)), $this->storage->files]);
+	}
+
+	/** A user whose line an administrator removed before the run that finds the new name gets no line back: the documents go to the target user, as the settings say now. */
+	public function testAUserWhoseLineIsGoneGetsNoneBack(): void {
+		$this->paperless->users = [(string)self::DAVE => 'dave'];
+		$this->configService->save(['user_map' => 'dave = bob']);
+		$this->sync([$this->document(1, self::DAVE)]);
+		$this->paperless->users[(string)self::DAVE] = 'david';
+		$this->configService->save(['user_map' => '']);
+
+		$this->sync([$this->document(1, self::DAVE)]);
+
+		self::assertSame('', $this->settings['user_map']);
+		self::assertSame([[], [$this->path(1)]], [$this->filesOf('bob'), array_keys($this->storage->files)]);
+	}
+
+	/**
+	 * When a new user of Paperless took the former name, that name and the archive so far say one
+	 * user of Nextcloud for both, so neither gets it: no document of the one reaches the other.
+	 */
+	#[TestWith(['', 'alice'])]
+	#[TestWith(['alice = bob', 'bob'])]
+	public function testANewUserWithTheFormerNameGetsNothingOfTheRenamedOne(string $table, string $user): void {
+		$this->paperless->users = [(string)self::ALICE => 'alice'];
+		$this->configService->save(['user_map' => $table]);
+		$this->sync([$this->document(1, self::ALICE)]);
+		$this->paperless->users = [(string)self::ALICE => 'alice.smith', '12' => 'alice'];
+
+		$this->sync([$this->document(1, self::ALICE), $this->document(2, 12)]);
+
+		self::assertSame([[$this->path(1)], []], [array_keys($this->filesOf($user)), $this->storage->files]);
+		self::assertSame(trim("{$table}\nalice.smith = {$user}"), $this->settings['user_map']);
+	}
+
+	/** A user whom the table names by the new name already gets what it says, and so does one whose user of Nextcloud is gone: neither needs a line. */
+	public function testAUserWithANewNameThatTheSettingsKnowNeedsNoLine(): void {
+		$this->sync([$this->document(1, self::ALICE), $this->document(2, self::BOB)]);
+		$this->configService->save(['user_map' => 'alice.smith = alice']);
+		$this->paperless->users = [(string)self::ALICE => 'alice.smith', (string)self::BOB => 'robert'];
+		$this->usersOfNextcloud = ['paperless', 'alice'];
+
+		$report = $this->sync([$this->document(1, self::ALICE), $this->document(2, self::BOB)]);
+
+		self::assertSame('alice.smith = alice', $this->settings['user_map']);
+		self::assertSame([], array_filter($report->entries, static fn (array $entry): bool => $entry['type'] === 'user-renamed'));
+		self::assertSame([$this->path(1)], array_keys($this->filesOf('alice')));
+	}
+
+	/** A user who had another name of their own ID of Nextcloud before needs no line for it either. */
+	public function testAUserWhoseNewNameIsTheirIdOfNextcloudNeedsNoLine(): void {
+		$this->configService->save(['user_map' => 'al = alice']);
+		$this->paperless->users = [(string)self::ALICE => 'al'];
+		$this->sync([$this->document(1, self::ALICE)]);
+		$this->paperless->users = [(string)self::ALICE => 'Alice', (string)self::DAVE => 'al'];
+		$this->configService->save(['user_map' => '']);
+
+		self::assertSame([], $this->sync([$this->document(1, self::ALICE)])->actions);
+		self::assertSame('', $this->settings['user_map']);
+	}
+
+	/**
+	 * A user of Paperless whose new name is that of another user of Nextcloud may be either: the
+	 * documents stay where their copies are, new ones wait, and the inbox of the user waits too, which
+	 * each run says as an error until a line of the table decides.
+	 */
+	public function testAUserWithTheNameOfAnotherUserWaitsForALine(): void {
+		$this->usersOfNextcloud[] = 'carol';
+		$this->sync([$this->document(1, self::ALICE)]);
+		$this->paperless->users[(string)self::ALICE] = 'Carol';
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-scan';
+		$documents = [$this->document(1, self::ALICE), $this->document(2, self::ALICE)];
+		$error = 'ERROR: Paperless renamed its user alice to Carol. Their documents went to alice so far, and Nextcloud has another user Carol, so a run can\'t tell whose they are now. They stay where their copies are until a line of "Paperless users with another Nextcloud ID" says it, such as Carol = alice.';
+
+		foreach ([1, 2] as $run) {
+			self::assertSame([$error], $this->sync($documents)->actions, "Run {$run}");
+		}
+
+		self::assertSame([$this->path(1), self::INBOX . '/scan.pdf'], array_keys($this->filesOf('alice')));
+		self::assertSame([[], [], []], [$this->filesOf('carol'), $this->storage->files, $this->paperless->uploads]);
+		$checks = $this->ownerMapping()->checks($this->configService->get(), $this->paperless, $this->storage, $this->configService->knownUsers());
+		self::assertStringStartsWith('Carol → nobody, as Paperless renamed this user, alice before, and Nextcloud has another user with the new name', vsprintf($checks[1]->message, $checks[1]->parameters));
+		$this->configService->save(['user_map' => 'Carol = Carol']);
+
+		$report = $this->sync($documents);
+
+		self::assertSame([1, 2], [$report->users['alice']['removedReassigned'], $report->users['carol']['exported']]);
+		self::assertSame(0, $report->errors);
+	}
+
+	/** A document that an upload of such a user creates meanwhile stays with the account of the app and reaches nobody, until a line of the table decides. */
+	public function testTheUploadOfAUserWithTheNameOfAnotherUserWaitsAsWell(): void {
+		$this->storage->filesOfOthers['alice'][self::INBOX . '/scan.pdf'] = '%PDF-scan';
+		$this->sync([]);
+		self::assertCount(1, $this->paperless->uploads);
+		$this->usersOfNextcloud[] = 'carol';
+		$this->paperless->users[(string)self::ALICE] = 'carol';
+		$this->paperless->tasks['task-1'] = ['status' => 'SUCCESS', 'message' => '', 'documentId' => 77];
+		$documents = [$this->document(77, self::ACCOUNT)];
+
+		$this->sync($documents);
+
+		self::assertSame([[], [], []], [$this->storage->files, $this->filesOf('carol'), $this->paperless->ownerChanges]);
+		$this->configService->save(['user_map' => 'carol = alice']);
+		$this->sync($documents);
+		self::assertSame([[77, self::ALICE]], $this->paperless->ownerChanges);
+	}
+
+	/** The app forgets whose user of Paperless someone was once the settings give their documents to the target user, once Nextcloud deleted them, and with another token. */
+	public function testTheAppForgetsAUserWhomTheSettingsDoNotName(): void {
+		$this->configService->save(['user_map' => 'dave = bob']);
+		$this->paperless->users = [(string)self::ALICE => 'alice', (string)self::DAVE => 'dave'];
+		$this->sync([$this->document(1, self::DAVE)]);
+		self::assertSame([self::ALICE => ['name' => 'alice', 'user' => 'alice'], self::DAVE => ['name' => 'dave', 'user' => 'bob']], $this->configService->knownUsers());
+		$this->configService->save(['user_map' => '']);
+		$this->sync([$this->document(1, self::DAVE)]);
+		$this->paperless->users[(string)self::DAVE] = 'david';
+
+		$this->sync([$this->document(1, self::DAVE)]);
+
+		self::assertSame('', $this->settings['user_map']);
+		self::assertSame([$this->path(1)], array_keys($this->storage->files));
+		$this->configService->forgetUser('Alice');
+		self::assertSame([], $this->configService->knownUsers());
+		foreach (['5', '{"1": "alice"}', '{"1": {"name": "alice"}}', '{"1": {"name": "alice", "user": 5}}'] as $value) {
+			$this->settings['known_users'] = $value;
+			self::assertSame([], $this->configService->knownUsers(), $value);
+		}
+		$this->settings['known_users'] = '{"1": {"name": "alice", "user": "alice"}}';
+		$this->configService->save([], 'another-token');
+		self::assertSame([], $this->configService->knownUsers());
+	}
+
+	/** A table that an administrator saved since the run read it stays as it is: the next run follows the users with it. */
+	public function testATableThatChangedDuringARunStays(): void {
+		$this->sync([$this->document(1, self::ALICE)]);
+		$this->paperless->users[(string)self::ALICE] = 'alice.smith';
+		$owners = $this->ownerMapping()->owners($this->configService->get(), $this->paperless->users, known: $this->configService->knownUsers());
+		$known = $this->settings['known_users'];
+		$this->configService->save(['user_map' => 'dave = bob']);
+
+		$this->configService->keepUsers('', $owners);
+
+		self::assertSame(['dave = bob', $known], [$this->settings['user_map'], $this->settings['known_users']]);
 	}
 
 	/** The copy of a document whose owner Paperless didn't list stays where it is, and counts as no missing document. */

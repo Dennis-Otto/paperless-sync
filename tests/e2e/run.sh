@@ -796,6 +796,12 @@ for prop in tree.parse(sys.stdin).getroot().iterfind("d:response/d:propstat/d:pr
 print("\n".join(sorted(tags)))' < "${answer}"
 }
 
+# The ID of the tag of Nextcloud with a name, or nothing without one.
+tag_id() {
+	occ tag:list --output=json > "${TMP_DIR}/tags-of-nextcloud.json"
+	host_python -c 'import json, sys; print(next((key for key, tag in json.load(sys.stdin).items() if tag["name"] == sys.argv[1]), ""))' "$1" < "${TMP_DIR}/tags-of-nextcloud.json"
+}
+
 # The tags of the copy of P123 at its renamed path are those that a step expects.
 assert_file_tags() {
 	expected="$1"
@@ -1532,8 +1538,11 @@ scenario_quota() {
 # insurance of its document, which every user sees and only administrators assign, and keeps the
 # tag Holiday that its user put on it. A user made the tag TAX, 2026 already, which Nextcloud
 # holds once whatever the case, so the copy goes without the other tag of its document, and the
-# dry-run says so. Without the tags in Paperless, the copy loses insurance and keeps Holiday.
+# dry-run says so. A new name of the tag in Paperless reaches the same tag of Nextcloud, which a
+# rule of Flow, say, may name. Without the tags in Paperless, the copy loses insurance and keeps
+# Holiday.
 scenario_nextcloud_tags() {
+	local insurance_tag
 	HOLIDAY_TAG="$(create_tag sync-target Holiday)"
 	create_tag sync-target 'TAX, 2026' >/dev/null
 	curl --fail-with-body --silent --show-error --user "sync-target:${PASSWORD}" --request PUT \
@@ -1546,6 +1555,16 @@ scenario_nextcloud_tags() {
 	sync_run false "${TMP_DIR}/tags-run.json"
 	assert_json tags-run "${TMP_DIR}/tags-run.json"
 	assert_file_tags $'Holiday:true\ninsurance:false'
+	insurance_tag="$(tag_id insurance)"
+	control /control/tag/11/Policies >/dev/null
+	sync_run false "${TMP_DIR}/tags-renamed.json"
+	assert_json tags-renamed "${TMP_DIR}/tags-renamed.json"
+	assert_file_tags $'Holiday:true\nPolicies:false'
+	if [[ -z "${insurance_tag}" || "$(tag_id Policies)" != "${insurance_tag}" ]]; then
+		echo "The tag Policies is not the tag ${insurance_tag:-that was named insurance}, but $(tag_id Policies)." >&2
+		exit 1
+	fi
+	control /control/tag/11/insurance >/dev/null
 	control /control/scenario/renamed >/dev/null
 	sync_run false "${TMP_DIR}/tags-removed.json"
 	assert_json tags-removed "${TMP_DIR}/tags-removed.json"

@@ -365,6 +365,9 @@ OC.L10N.register(
 		"Excluded tags": "排除的标签",
 		"Paperless renamed the tag {from} to {to}: \"{setting}\" takes the new name, and the tag works as before.": "Paperless 已将标签 {from} 重命名为 {to}：“{setting}”已采用新名称，该标签的作用与之前相同。",
 		"Paperless renamed the tag {from} to {to}: it works as before, but \"{setting}\" cannot name it, as commas separate its tags. Give the tag a name without a comma.": "Paperless 已将标签 {from} 重命名为 {to}：其作用与之前相同，但“{setting}”无法列出它，因为其中的标签以逗号分隔。请为该标签取一个不含逗号的名称。",
+		"Paperless renamed the tag {from} to {to}: the folders named {from} go on giving it to their files.": "Paperless 已将标签 {from} 重命名为 {to}：名为 {from} 的文件夹仍会将它添加到其中的文件。",
+		"Paperless renamed the tag {from} to {to}: the tag of Nextcloud takes the new name and stays on its files.": "Paperless 已将标签 {from} 重命名为 {to}：Nextcloud 中的标签已采用新名称，并保留在其文件上。",
+		"Paperless renamed the user {from} to {to}: \"Paperless users with another Nextcloud ID\" takes the new name, and their documents go to {user} as before.": "Paperless 已将用户 {from} 重命名为 {to}：“Nextcloud ID 不同的 Paperless 用户”已采用新名称，其文档仍与之前一样归 {user}。",
 		"_Paperless has no tag named {names}, which \"Additional excluded Paperless tags\" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless._::_Paperless has no tags named {names}, which \"Additional excluded Paperless tags\" names, so they keep no document out of the archive. Correct the names, or create the tags in Paperless._": [
 			"Paperless 中没有名为 {names} 的标签，但“额外排除的 Paperless 标签”中列出了它，因此它不会将任何文档排除在归档之外。请更正名称，或在 Paperless 中创建该标签。"
 		],
@@ -377,6 +380,7 @@ OC.L10N.register(
 		"Paperless no longer shows the tag %s, which \"Only mirror documents with these tags\" names; a run would remove the copies of the documents that had it. If the tag was deleted, remove it from the list and save; a new tag of the same name can be added after that.": "Paperless 不再显示标签 %s，但“仅镜像带有这些标签的文档”中列出了它；运行会移除曾带有该标签的文档的副本。如果该标签已被删除，请将其从列表中移除并保存；之后可以添加同名的新标签。",
 		"Archive of %1$s: Paperless no longer shows the tag %2$s, which \"Tags that a user may see\" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.": "%1$s 的归档：Paperless 不再显示标签 %2$s，但“用户可查看的标签”为该用户列出了它，因此其副本保持不变。如果该标签已被删除，请将其从该用户的行中移除并保存；之后可以添加同名的新标签。",
 		"Paperless no longer shows the tag %1$s, which \"Additional excluded Paperless tags\" names, so a run can't tell which documents it kept out of the archive. The documents without a copy wait (%2$s), and the copies stay up to date. If the tag was deleted, remove it from the list and save, and the documents follow; a new tag of the same name can be added after that.": "Paperless 不再显示标签 %1$s，但“额外排除的 Paperless 标签”中列出了它，因此运行无法判断它将哪些文档排除在归档之外。没有副本的文档会等待（%2$s），现有副本保持最新。如果该标签已被删除，请将其从列表中移除并保存，这些文档随后就会处理；之后可以添加同名的新标签。",
+		"Paperless renamed its user %1$s to %2$s. Their documents went to %3$s so far, and Nextcloud has another user %2$s, so a run can't tell whose they are now. They stay where their copies are until a line of \"Paperless users with another Nextcloud ID\" says it, such as %4$s.": "Paperless 已将其用户 %1$s 重命名为 %2$s。其文档此前归 %3$s，而 Nextcloud 中另有用户 %2$s，因此运行无法判断这些文档现在归谁。在“Nextcloud ID 不同的 Paperless 用户”中有一行说明之前，它们会保留在其副本所在的位置，例如 %4$s。",
 		"Pick a tag of Paperless, or type its name and press Enter; a tag that Paperless does not have yet works too.": "选择一个 Paperless 标签，或输入其名称后按回车键；Paperless 中尚不存在的标签也可以。",
 		"Only mirror documents with these tags": "仅镜像带有这些标签的文档",
 		"Tags to mirror": "要镜像的标签",
@@ -637,6 +641,8 @@ OC.L10N.register(
 		"Correct the line of the user in \"Paperless users with another Nextcloud ID\".": "请更正“Nextcloud ID 不同的 Paperless 用户”中该用户的那一行。",
 		"%1$s → nobody, as other users of Paperless have the user of Nextcloud %2$s as well, so their documents stay where their copies are; documents: %3$s": "%1$s → 无人，因为其他 Paperless 用户也对应 Nextcloud 用户 %2$s，所以他们的文档会留在其副本所在的位置；文档：%3$s",
 		"Give each user of Paperless a user of Nextcloud of its own in \"Paperless users with another Nextcloud ID\".": "请在“Nextcloud ID 不同的 Paperless 用户”中为每个 Paperless 用户指定其自己的 Nextcloud 用户。",
+		"%1$s → nobody, as Paperless renamed this user, %2$s before, and Nextcloud has another user with the new name, so their documents stay where their copies are; documents: %3$s": "%1$s → 无人，因为 Paperless 重命名了该用户（之前为 %2$s），而 Nextcloud 中另有一个使用新名称的用户，因此其文档保留在其副本所在的位置；文档：%3$s",
+		"Name the user of Nextcloud in \"Paperless users with another Nextcloud ID\".": "请在“Nextcloud ID 不同的 Paperless 用户”中注明对应的 Nextcloud 用户。",
 		"\"Paperless users with another Nextcloud ID\", line %s: write the user of Paperless, an equals sign and the user ID of Nextcloud, such as jdoe = john.doe.": "“Nextcloud ID 不同的 Paperless 用户”第 %s 行：请写入 Paperless 用户、等号和 Nextcloud 用户 ID，例如 jdoe = john.doe。",
 		"Visible to the account: %s": "该账号可见：%s",
 		"Paperless answers at this URL.": "Paperless 在此 URL 上响应。",

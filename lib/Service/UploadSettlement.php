@@ -136,6 +136,11 @@ final class UploadSettlement {
 				}
 				continue;
 			}
+			// It isn't clear whose the user of Paperless is since they have a new name there, so the document waits as well.
+			if ($owner === null && $this->owners->uploaderOf($user) !== null) {
+				$hold = true;
+				continue;
+			}
 			// The user has no user of Paperless any more, or the account is theirs: their documents stay with the account.
 			if ($owner === null || $owner === $account) {
 				$this->end($record);

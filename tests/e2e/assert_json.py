@@ -326,6 +326,13 @@ elif mode == "tags-run":
     expect("unchanged", 1)
     expect("tagged", 1)
     expect("exported", 0)
+elif mode == "tags-renamed":
+    # Paperless renamed the tag: so does the run in Nextcloud, and no copy changes.
+    expect("unchanged", 1)
+    expect("tagged", 0)
+    expect("errors", 0)
+    if {"type": "tag-renamed", "values": {"setting": "nextcloud_tags", "from": "insurance", "to": "Policies", "named": 1}} not in payload.get("entries", []):
+        raise AssertionError(f"The run does not say that the tag of Nextcloud took its new name: {payload!r}")
 elif mode == "tags-removed":
     # Without the tags in Paperless, the copy loses the tag of the app.
     expect("tagged", 1)

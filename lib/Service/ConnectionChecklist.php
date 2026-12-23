@@ -20,6 +20,7 @@ use OCA\PaperlessSync\Model\SyncConfig;
  * paperless_sync:create-account prints.
  *
  * @psalm-import-type Known from FollowedTags
+ * @psalm-import-type KnownUsers from FollowedUsers
  */
 final class ConnectionChecklist {
 	/**
@@ -47,17 +48,18 @@ final class ConnectionChecklist {
 	 * whether a share of the target user shows them more than their tags.
 	 *
 	 * @param Known $known the tags that the app keeps, by which it knows a renamed one (ConfigService::knownTags())
+	 * @param KnownUsers $knownUsers the users of Paperless that the app keeps, by which it knows a renamed one (ConfigService::knownUsers())
 	 * @return list<ConnectionCheck>
 	 */
-	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = []): array {
+	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = [], array $knownUsers = []): array {
 		$paperless = $this->clients->connect(PaperlessConnection::of($config, $token));
 		$checks = $paperless->preflight($config);
 		$answered = array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()) === [];
 		if ($config->perUser() && $answered) {
-			array_push($checks, ...$this->ownerMapping->checks($config, $paperless, $this->storage));
+			array_push($checks, ...$this->ownerMapping->checks($config, $paperless, $this->storage, $knownUsers));
 		}
 		$this->listedTags = null;
-		if ($config->excludedTags . $config->includedTags . $config->userTags !== '' && $answered) {
+		if ($config->excludedTags . $config->includedTags . $config->userTags . $config->inboxTags !== '' && $answered) {
 			array_push($checks, ...$this->tags($config, $paperless, $known));
 		}
 		$checks[] = $this->folder($config);
