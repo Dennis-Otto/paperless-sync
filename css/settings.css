@@ -743,10 +743,13 @@
 
 /* The tags that a user may see: a row for each user, with the user, their tags and a button that
    removes the row. */
+/* Nextcloud keeps the text of a table on one line, so a long tag, or a saved view with its note,
+   made the table wider than its box, and on a phone wider than the window. */
 .paperless-sync-user-tags-table {
 	width: 100%;
 	border-collapse: collapse;
 	font-weight: 400;
+	white-space: normal;
 }
 
 .paperless-sync-user-tags-table[hidden] {

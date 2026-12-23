@@ -51,7 +51,7 @@ Where the app keeps its data in Nextcloud:
 
 ### The tables of the app
 
-- **`paperless_sync_export`:** every exported document, by its user, with the path of its copy, the SHA-256 and MD5 of the download, the checksum that Paperless reported for the revision, and the missing scans.
+- **`paperless_sync_export`:** every exported document, by its user, with the path of its copy, the SHA-256 and MD5 of the download, the checksum that Paperless reported for the revision, and the missing scans. [Paperless Unified Search](https://github.com/Dennis-Otto/paperless-unified-search) reads its columns `owner_uid`, `document_id` and `path` to show a user with [a saved view](guide.md#a-saved-view-for-one-user) their documents: a row with a path is a copy that this user has. So they keep their names and their meaning, which `TableOfTheSearchTest` holds.
 - **`paperless_sync_import`:** every file of the inbox, with its Paperless task, or the refusal of Paperless, or the failed attempts and the time of the next one.
 - **`paperless_sync_send`:** every file sent from Files or by a rule of Flow whose import has not ended, by its user and file ID.
 - **`paperless_sync_upload`:** in per-user ownership, the record of every upload until its document has its owner, and of every upload whose document is to have no owner until it has none, by its user, the SHA-256 of its content and its task, with the highest ID of a document of that content before the first upload. The columns that 1.10.9 to 1.10.11 used for the parts of a split upload keep their defaults.
