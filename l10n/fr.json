@@ -42,6 +42,11 @@
 		"Paperless Sync %1$s: %2$s": "Paperless Sync %1$s : %2$s",
 		"%1$s and %2$s": "%1$s et %2$s",
 		"%1$s, %2$s": "%1$s, %2$s",
+		"%1$s; %2$s": "%1$s ; %2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s (équipe %3$s)",
+		"%1$s → the members of the Team %2$s": "%1$s → les membres de l’équipe %2$s",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → les membres de la conversation Talk %2$s",
+		"%1$s → the members of the Deck board %2$s": "%1$s → les membres du tableau Deck %2$s",
 		"{file} was imported into Paperless as {document}": "{file} a été importé dans Paperless en tant que {document}",
 		"{file} was imported into Paperless": "{file} a été importé dans Paperless",
 		"Paperless could not import {file}": "Paperless n’a pas pu importer {file}",
@@ -209,7 +214,11 @@
 		"The saved view %s filters by \"More like this\", whose result changes with every new document, so the archive can't follow it. Choose a view without that filter.": "La vue enregistrée %s filtre par « Documents liés », dont le résultat change avec chaque nouveau document : l’archive ne peut donc pas la suivre. Choisissez une vue sans ce filtre.",
 		"The saved view %1$s has a filter that Paperless Sync does not know (rule %2$s of Paperless), so a run can't tell which documents it shows. Every copy stays as it is. Update Paperless Sync, or choose a view without that filter.": "La vue enregistrée %1$s a un filtre que Paperless Sync ne connaît pas (règle %2$s de Paperless) : une exécution ne peut donc pas savoir quels documents elle montre. Chaque copie reste telle quelle. Mettez à jour Paperless Sync, ou choisissez une vue sans ce filtre.",
 		"Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.": "Paperless a renommé la vue enregistrée {from} en {to} : l’archive reflète ses documents comme avant.",
-		"The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.": "L’archive a des copies de {count} documents que la vue enregistrée {name} ne montre pas. Elles vont dans la corbeille de leur utilisateur dans Nextcloud, au plus {limit} par exécution.",
+		"_The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each._::_The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run._": [
+			"L’archive perd %n copie, car les paramètres ou Paperless ne lui donnent plus le document. Elle va dans la corbeille de son utilisateur dans Nextcloud lors d’une des prochaines exécutions, au plus {limit} par exécution.",
+			"L’archive perd %n copies en tout, car les paramètres ou Paperless ne lui donnent plus leurs documents. Elles vont dans la corbeille de leur utilisateur dans Nextcloud, au plus {limit} par exécution.",
+			"L’archive perd %n copies en tout, car les paramètres ou Paperless ne lui donnent plus leurs documents. Elles vont dans la corbeille de leur utilisateur dans Nextcloud, au plus {limit} par exécution."
+		],
 		"_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again._::_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again._": [
 			"Paperless ne montre aucun document dans la vue enregistrée {name}. Une vue vide ne vide jamais l’archive : %n copie reste jusqu’à ce que la vue montre à nouveau un document.",
 			"Paperless ne montre aucun document dans la vue enregistrée {name}. Une vue vide ne vide jamais l’archive : %n copies restent jusqu’à ce que la vue montre à nouveau un document.",
@@ -368,7 +377,9 @@
 		"It is in the trash of Paperless. \"Paperless trash behavior\" says what a run does with its copies.": "Il est dans la corbeille de Paperless. « Comportement de la corbeille de Paperless » dit ce qu’une exécution fait de ses copies.",
 		"Paperless has it: P%1$s, %2$s": "Paperless l’a : P%1$s, %2$s",
 		"Add a tag": "Ajouter une étiquette",
+		"Add a tag or a saved view": "Ajouter une étiquette ou une vue enregistrée",
 		"Tags of Paperless": "Étiquettes de Paperless",
+		"Tags and saved views of Paperless": "Étiquettes et vues enregistrées de Paperless",
 		"Pick a tag of Paperless, or type its name and press Enter; a tag that Paperless does not have yet works too.": "Choisissez une étiquette de Paperless, ou saisissez son nom et appuyez sur Entrée ; une étiquette que Paperless n’a pas encore fonctionne aussi.",
 		"Only mirror documents with these tags": "Refléter uniquement les documents portant ces étiquettes",
 		"Only the documents of a saved view": "Uniquement les documents d’une vue enregistrée",
@@ -493,6 +504,7 @@
 		"Tags: {tags}": "Étiquettes : {tags}",
 		"Document type: {name}": "Type de document : {name}",
 		"Correspondent: {name}": "Correspondant : {name}",
+		"Custom fields: {fields}": "Champs personnalisés : {fields}",
 		"The tag {name} is created in Paperless.": "L’étiquette {name} est créée dans Paperless.",
 		"Tags in Nextcloud added: {tags}": "Étiquettes ajoutées dans Nextcloud : {tags}",
 		"Tags in Nextcloud removed: {tags}": "Étiquettes retirées dans Nextcloud : {tags}",
@@ -511,10 +523,10 @@
 			"Paperless ne montre au compte aucune étiquette nommée {names} : les fichiers de la boîte de réception vont donc dans Paperless sans elles. Créez les étiquettes dans Paperless ou partagez-les avec le compte, ou activez « Créer les étiquettes manquantes ».",
 			"Paperless ne montre au compte aucune étiquette nommée {names} : les fichiers de la boîte de réception vont donc dans Paperless sans elles. Créez les étiquettes dans Paperless ou partagez-les avec le compte, ou activez « Créer les étiquettes manquantes »."
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"Paperless ne montre au compte aucun type de document ni correspondant pour le dossier {names} : ses fichiers vont donc dans Paperless sans lui. Créez-le dans Paperless, ou partagez-le avec le compte.",
-			"Paperless ne montre au compte aucun type de document ni correspondant pour les dossiers {names} : leurs fichiers vont donc dans Paperless sans lui. Créez-les dans Paperless, ou partagez-les avec le compte.",
-			"Paperless ne montre au compte aucun type de document ni correspondant pour les dossiers {names} : leurs fichiers vont donc dans Paperless sans lui. Créez-les dans Paperless, ou partagez-les avec le compte."
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"Paperless ne montre au compte aucun type de document, correspondant ou valeur d’un champ personnalisé pour le dossier {names}~ : ses fichiers vont donc dans Paperless sans cela. Corrigez le dossier, créez-le dans Paperless ou partagez-le avec le compte.",
+			"Paperless ne montre au compte aucun type de document, correspondant ou valeur d’un champ personnalisé pour les dossiers {names}~ : leurs fichiers vont donc dans Paperless sans cela. Corrigez les dossiers, créez-les dans Paperless ou partagez-les avec le compte.",
+			"Paperless ne montre au compte aucun type de document, correspondant ou valeur d’un champ personnalisé pour les dossiers {names}~ : leurs fichiers vont donc dans Paperless sans cela. Corrigez les dossiers, créez-les dans Paperless ou partagez-les avec le compte."
 		],
 		"Open the folder in Files": "Ouvrir le dossier dans Fichiers",
 		"The report is copied to the clipboard.": "Le rapport est copié dans le presse-papiers.",
@@ -802,6 +814,8 @@
 		"Paperless did not list its users, which the archive path template needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless n’a pas listé ses utilisateurs, dont le modèle de chemin de l’archive a besoin pour {{ owner_username }} ; l’utilisateur du jeton d’API a besoin de la permission d’afficher les utilisateurs : %s",
 		"Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s": "Paperless n’a pas listé ses champs personnalisés, qu’utilise le modèle de chemin de l’archive ; l’utilisateur du jeton d’API a besoin de la permission d’afficher les champs personnalisés : %s",
 		"Archive of %1$s: %2$s Its documents wait until Nextcloud can store them.": "Archive de %1$s : %2$s Ses documents attendent que Nextcloud puisse les stocker.",
+		"Archive of %1$s: %2$s": "Archive de %1$s : %2$s",
+		"The runs leave the archive of this user as it is until they can follow the view.": "Les exécutions laissent l’archive de cet utilisateur telle quelle jusqu’à ce qu’elles puissent suivre la vue.",
 		"Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s": "Métadonnées : Paperless n’a pas listé ses champs personnalisés, que nomment les métadonnées à côté de l’archive : l’exécution n’écrit donc aucune métadonnée ; l’utilisateur du jeton d’API a besoin de la permission d’afficher les champs personnalisés : %s",
 		"Not enough free space in Nextcloud: the file needs %1$s bytes, and %2$s are free.": "Pas assez d’espace libre dans Nextcloud : le fichier a besoin de %1$s octets, et %2$s sont libres.",
 		"View for Documents": "« Vue » pour les Documents",
@@ -929,7 +943,7 @@
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "Chaque exécution échoue jusqu’à ce que vous choisissiez un autre utilisateur cible. Un nouveau compte avec l’identifiant %s recevrait tous les documents.",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "Import %1$s : Paperless n’a pas pu importer son ancien contenu : %2$s ; le fichier a changé depuis son envoi, donc une exécution envoie son nouveau contenu",
 		"Sent to Paperless without %s": "Envoyé à Paperless sans %s",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Le compte de Paperless Sync ne voit dans Paperless aucune étiquette de ce nom, ni aucun type de document ou correspondant que nomme un tel dossier : ces fichiers y sont donc allés sans cela : %s. Demandez à un administrateur de le créer dans Paperless ou de le partager avec le compte, ou, pour les étiquettes, d’activer « Créer les étiquettes manquantes ».",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Le compte de Paperless Sync ne voit dans Paperless aucune étiquette de ce nom, ni aucun type de document, correspondant ou valeur d’un champ personnalisé que nomme un tel dossier~ : ces fichiers y sont donc allés sans cela~ : %s. Demandez à un administrateur de le créer dans Paperless ou de le partager avec le compte, ou, pour les étiquettes, d’activer « ~Créer les étiquettes manquantes~ ».",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless, ou un proxy placé devant lui, redirige les requêtes de Paperless Sync vers %1$s (HTTP %2$s). Saisissez %3$s comme URL de Paperless dans les paramètres de Paperless Sync.",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless, ou un proxy placé devant lui, redirige les requêtes de Paperless Sync vers %1$s (HTTP %2$s). Saisissez l’URL à laquelle Paperless répond sans redirection : un proxy qui demande une connexion doit laisser passer l’API de Paperless.",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless, ou un proxy placé devant lui, redirige vers %1$s (HTTP %2$s).",
@@ -1009,7 +1023,7 @@
 		"Enter it when browsers reach Paperless at another address than Nextcloud does, such as https://paperless.example.com instead of http://paperless:8000. The links to Paperless then lead there.": "Saisissez-la quand les navigateurs atteignent Paperless à une autre adresse que Nextcloud, comme https://paperless.example.com au lieu de http://paperless:8000. Les liens vers Paperless mènent alors à cette adresse.",
 		"Deletes the stored token and turns scheduled synchronization off. The other settings and the files stay.": "Supprime le jeton stocké et désactive la synchronisation planifiée. Les autres paramètres et les fichiers restent.",
 		"With \"Each user\", everyone finds the documents of their user of Paperless in their own files. The target user gets those without an owner and those whose owner has no user of Nextcloud.": "Avec « Chaque utilisateur », chacun trouve les documents de son utilisateur de Paperless dans ses propres fichiers. L’utilisateur cible reçoit ceux sans propriétaire et ceux dont le propriétaire n’a pas d’utilisateur de Nextcloud.",
-		"Each user in this table gets the documents with at least one of their tags in an archive of their own, and no other document. The target user always gets every document.": "Chaque utilisateur de ce tableau reçoit les documents portant au moins une de ses étiquettes dans une archive à lui, et aucun autre document. L’utilisateur cible reçoit toujours tous les documents.",
+		"Each user in this table gets the documents with at least one of their tags, or in one of their saved views of Paperless, in an archive of their own, and no other document. The target user always gets every document.": "Chaque utilisateur de ce tableau reçoit les documents portant au moins une de ses étiquettes, ou figurant dans une de ses vues enregistrées de Paperless, dans une archive à lui, et aucun autre document. L’utilisateur cible reçoit toujours tous les documents.",
 		"When it synchronizes": "Quand la synchronisation a lieu",
 		"A large archive arrives in several runs: 4,000 documents take 40 runs of 100.": "Une grande archive arrive en plusieurs exécutions : 4000 documents demandent 40 exécutions de 100.",
 		"Which documents come to Nextcloud": "Quels documents arrivent dans Nextcloud",
@@ -1040,7 +1054,7 @@
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "Écrivez les variables sous la forme {{ name }}, et un champ personnalisé de Paperless sous la forme {{ custom_fields.Name }} ; {{ id }} est obligatoire.",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "Chaque nom de fichier garde le marqueur [P{{ id }}] et se termine par {{ extension }}, qui sont ajoutés quand le modèle les omet.",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "Avec « Les sous-dossiers deviennent des étiquettes », un fichier du sous-dossier Impôts/2026 de la boîte de réception reçoit les étiquettes Impôts et 2026, retrouvées par leur nom sans tenir compte de la casse.",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "Un sous-dossier nommé Type=Facture ou Correspondant=Example GmbH définit le type de document ou le correspondant au lieu d’une étiquette.",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "Un sous-dossier nommé Type=Facture ou Correspondant=Example GmbH définit le type de document ou le correspondant au lieu d’une étiquette, et Projet=Maison le champ personnalisé Projet, dès que Paperless en a un de ce nom.",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Un workflow de Paperless appelle ce webhook quand il ajoute ou modifie un document, et la copie du document change en quelques secondes au lieu d’attendre la prochaine exécution planifiée.",
 		"_%n file so far_::_%n files so far_": [
 			"%n fichier jusqu’ici",

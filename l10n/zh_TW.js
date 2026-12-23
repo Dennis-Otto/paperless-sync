@@ -99,6 +99,7 @@ OC.L10N.register(
 		"Tags: {tags}": "標籤：{tags}",
 		"Document type: {name}": "文件類型：{name}",
 		"Correspondent: {name}": "關聯方：{name}",
+		"Custom fields: {fields}": "自訂欄位：{fields}",
 		"The tag {name} is created in Paperless.": "將在 Paperless 中建立標籤 {name}。",
 		"Tags in Nextcloud added: {tags}": "已新增的 Nextcloud 標籤：{tags}",
 		"Tags in Nextcloud removed: {tags}": "已移除的 Nextcloud 標籤：{tags}",
@@ -229,8 +230,8 @@ OC.L10N.register(
 		"_Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on \"Create missing tags\"._::_Paperless shows the account no tags named {names}, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on \"Create missing tags\"._": [
 			"該帳號在 Paperless 中看不到名為 {names} 的標籤，因此收件匣中的檔案傳送到 Paperless 時不會帶上這些標籤。請在 Paperless 中建立這些標籤或將其分享給該帳號，或啟用「建立缺少的標籤」。"
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"該帳號在 Paperless 中看不到資料夾 {names} 所對應的文件類型或關聯方，因此其中的檔案傳送到 Paperless 時不會帶上它。請在 Paperless 中建立它，或將其分享給該帳號。"
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"該帳號在 Paperless 中看不到資料夾 {names} 所對應的文件類型、關聯方或自訂欄位的值，因此其中的檔案傳送到 Paperless 時不會帶上它。請更正資料夾名稱，在 Paperless 中建立它，或將其分享給該帳號。"
 		],
 		"_%n document of the archive is gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._::_%n documents of the archive are gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._": [
 			"封存中有 %n 個文件已從 Paperless 中消失，而其垃圾桶中一個也沒有列出。Paperless 的垃圾桶只顯示本應用程式的帳號擁有的文件和沒有擁有者的文件，因此位於其他擁有者垃圾桶中的文件會被視為遺失：連續 {scans} 次掃描都遺失後，它們的副本會被刪除，儘管這些文件仍可在 Paperless 中還原。可選：將本應用程式的帳號設為這些文件的擁有者，刪除就會在下次執行時同步過來。這與按使用者分配所有權不能同時使用。"
@@ -280,7 +281,9 @@ OC.L10N.register(
 		"Help on %s": "關於 %s 的說明",
 		"Help": "說明",
 		"Add a tag": "新增標籤",
+		"Add a tag or a saved view": "新增標籤或已儲存檢視表",
 		"Tags of Paperless": "Paperless 的標籤",
+		"Tags and saved views of Paperless": "Paperless 的標籤和已儲存檢視表",
 		"Paperless Sync": "Paperless Sync",
 		"Keep Paperless as your authoritative archive and make finalized documents available through Nextcloud Files.": "以 Paperless 作為您的權威封存，並透過 Nextcloud 的「檔案」提供已定稿的文件。",
 		"Show getting started": "顯示入門指南",
@@ -466,6 +469,11 @@ OC.L10N.register(
 		"Paperless refused {file}; it stays in the inbox until it changes": "Paperless 拒絕了 {file}；它將留在收件匣中，直到它被變更",
 		"%1$s and %2$s": "%1$s以及%2$s",
 		"%1$s, %2$s": "%1$s、%2$s",
+		"%1$s; %2$s": "%1$s；%2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s（團隊 %3$s）",
+		"%1$s → the members of the Team %2$s": "%1$s → 團隊 %2$s 的成員",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → Talk 對話 %2$s 的成員",
+		"%1$s → the members of the Deck board %2$s": "%1$s → Deck 看板 %2$s 的成員",
 		"_added or updated %n document_::_added or updated %n documents_": [
 			"新增或更新了 %n 個文件"
 		],
@@ -687,7 +695,9 @@ OC.L10N.register(
 		"The saved view %s filters by \"More like this\", whose result changes with every new document, so the archive can't follow it. Choose a view without that filter.": "已儲存檢視表 %s 按「檢視相似文件」篩選，其結果會隨每個新文件而變化，因此封存無法跟隨它。請選擇沒有該篩選條件的檢視表。",
 		"The saved view %1$s has a filter that Paperless Sync does not know (rule %2$s of Paperless), so a run can't tell which documents it shows. Every copy stays as it is. Update Paperless Sync, or choose a view without that filter.": "已儲存檢視表 %1$s 含有 Paperless Sync 不認識的篩選條件（Paperless 規則 %2$s），因此執行無法判斷它顯示哪些文件。所有副本保持原樣。請更新 Paperless Sync，或選擇沒有該篩選條件的檢視表。",
 		"Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.": "Paperless 已將已儲存檢視表 {from} 重新命名為 {to}：封存照常鏡像其文件。",
-		"The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.": "封存中有 {count} 個文件的副本，而已儲存檢視表 {name} 未顯示這些文件。它們會進入其使用者在 Nextcloud 中的垃圾桶，每次執行最多 {limit} 個。",
+		"_The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each._::_The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run._": [
+			"封存將總共失去 %n 個副本，因為設定或 Paperless 不再向它提供這些文件。它們會進入其使用者在 Nextcloud 中的垃圾桶，每次執行最多 {limit} 個。"
+		],
 		"_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again._::_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again._": [
 			"Paperless 在已儲存檢視表 {name} 中未顯示任何文件。空的檢視表絕不會清空封存，因此 %n 個副本會保留，直到檢視表再次顯示文件。"
 		],
@@ -758,6 +768,8 @@ OC.L10N.register(
 		"Paperless did not list its users, which the archive path template needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless 未列出其使用者，而封存路徑範本中的 {{ owner_username }} 需要使用者清單；API Token 所屬的使用者需要檢視使用者的權限：%s",
 		"Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s": "Paperless 未列出其自訂欄位，而封存路徑範本使用了自訂欄位；API Token 所屬的使用者需要檢視自訂欄位的權限：%s",
 		"Archive of %1$s: %2$s Its documents wait until Nextcloud can store them.": "%1$s 的封存：%2$s 其文件會等到 Nextcloud 能夠儲存時再處理。",
+		"Archive of %1$s: %2$s": "%1$s 的封存：%2$s",
+		"The runs leave the archive of this user as it is until they can follow the view.": "在能夠跟隨該檢視表之前，執行會讓此使用者的封存保持原樣。",
 		"Paperless did not say who may view %s documents, so only their owners get them, and their copies stay in every archive that has them. Check that no proxy changes the answers of Paperless.": "Paperless 未說明誰可以檢視 %s 個文件，因此只有其擁有者會取得這些文件，其副本會保留在所有已有它們的封存中。請確認沒有代理伺服器變更 Paperless 的回應。",
 		"Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s": "中繼資料：Paperless 未列出其自訂欄位，而封存旁的中繼資料會列出這些欄位，因此本次執行不寫入任何中繼資料；API Token 所屬的使用者需要檢視自訂欄位的權限：%s",
 		"A dry-run of unsaved settings uses the saved connection to Paperless and the saved users who get the documents. Save the settings to try others.": "未儲存設定的試執行會使用已儲存的 Paperless 連線以及已儲存的文件接收使用者。要試用其他連線或使用者，請儲存設定。",
@@ -846,7 +858,7 @@ OC.L10N.register(
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "在您選擇其他目標使用者之前，每次執行都會失敗。ID 為 %s 的新帳號將取得所有文件。",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "匯入 %1$s：Paperless 無法匯入其先前的內容：%2$s；檔案在上傳後已變更，因此執行會上傳其新內容",
 		"Sent to Paperless without %s": "已傳送到 Paperless，但沒有 %s",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的帳號在 Paperless 中看不到這樣名稱的標籤，或看不到此類資料夾所指的文件類型或關聯方，因此這些檔案在沒有它的情況下傳送到了那裡：%s。請讓管理員在 Paperless 中建立它或與該帳號分享，或者（對於標籤）開啟「建立缺少的標籤」。",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的帳號在 Paperless 中看不到這樣名稱的標籤，或看不到此類資料夾所指的文件類型、關聯方或自訂欄位的值，因此這些檔案在沒有它的情況下傳送到了那裡：%s。請讓管理員在 Paperless 中建立它或與該帳號分享，或者（對於標籤）開啟「建立缺少的標籤」。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless 或其前端代理伺服器將 Paperless Sync 的請求重新導向至 %1$s（HTTP %2$s）。請在 Paperless Sync 的設定中將 %3$s 填寫為 Paperless 的 URL。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless 或其前端代理伺服器將 Paperless Sync 的請求重新導向至 %1$s（HTTP %2$s）。請填寫 Paperless 不經重新導向即可回應的 URL：要求登入的代理伺服器必須放行 Paperless 的 API。",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless 或其前端代理伺服器重新導向至 %1$s（HTTP %2$s）。",
@@ -912,7 +924,7 @@ OC.L10N.register(
 		"Enter it when browsers reach Paperless at another address than Nextcloud does, such as https://paperless.example.com instead of http://paperless:8000. The links to Paperless then lead there.": "當瀏覽器存取 Paperless 的位址與 Nextcloud 使用的位址不同時填寫，例如用 https://paperless.example.com 代替 http://paperless:8000。指向 Paperless 的連結隨後會使用該位址。",
 		"Deletes the stored token and turns scheduled synchronization off. The other settings and the files stay.": "刪除已儲存的 Token 並關閉排程同步。其他設定和檔案保持不變。",
 		"With \"Each user\", everyone finds the documents of their user of Paperless in their own files. The target user gets those without an owner and those whose owner has no user of Nextcloud.": "選擇「每個使用者」時，每個人都會在自己的檔案中找到其 Paperless 使用者的文件。沒有擁有者的文件，以及擁有者沒有對應 Nextcloud 使用者的文件，歸目標使用者。",
-		"Each user in this table gets the documents with at least one of their tags in an archive of their own, and no other document. The target user always gets every document.": "此表中的每個使用者都會在自己的封存中取得至少帶有其一個標籤的文件，而不會取得其他文件。目標使用者始終取得所有文件。",
+		"Each user in this table gets the documents with at least one of their tags, or in one of their saved views of Paperless, in an archive of their own, and no other document. The target user always gets every document.": "此表中的每個使用者都會在自己的封存中取得至少帶有其一個標籤的文件，或其某個 Paperless 已儲存檢視表中的文件，而不會取得其他文件。目標使用者始終取得所有文件。",
 		"When it synchronizes": "何時同步",
 		"A large archive arrives in several runs: 4,000 documents take 40 runs of 100.": "大型封存會分多次執行到達：4,000 個文件需要 40 次執行，每次 100 個。",
 		"Which documents come to Nextcloud": "哪些文件進入 Nextcloud",
@@ -943,7 +955,7 @@ OC.L10N.register(
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "變數寫作 {{ name }}，Paperless 的自訂欄位寫作 {{ custom_fields.Name }}；{{ id }} 為必填項。",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "每個檔名都會保留標記 [P{{ id }}] 並以 {{ extension }} 結尾，範本中省略時會自動新增。",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "啟用「子資料夾作為標籤」後，收件匣子資料夾「稅務/2026」中的檔案會取得標籤「稅務」和「2026」，標籤按名稱查詢，不區分大小寫。",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "名為「文件類型=發票」或「關聯方=Example GmbH」的子資料夾會設定文件類型或關聯方，而不是標籤。",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "名為「文件類型=發票」或「關聯方=Example GmbH」的子資料夾會設定文件類型或關聯方，而不是標籤；當 Paperless 中有名為「專案」的自訂欄位時，「專案=房屋」會設定該欄位。",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流程在新增或變更文件時會呼叫此 Webhook，文件的副本會在幾秒內更新，而不必等待下次排程執行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前為止 %n 個檔案"

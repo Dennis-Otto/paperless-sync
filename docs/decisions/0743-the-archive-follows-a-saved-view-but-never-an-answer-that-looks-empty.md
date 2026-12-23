@@ -32,6 +32,10 @@ What to do with a document that the view doesn't show:
 
 **The view decides the archive** (option 1), one view for each archive. It serves most of those who ask: their archive holds what they chose, once, in folders that they share as before. A second folder doubles the storage and the ways in which a document can reach the wrong people, for something that a share of a folder or *Tags that a user may see* mostly gives already. It stays possible later: the view is a filter of an archive, not a property of its files.
 
+**A user may have a view as well** (option 3), as one more name in their line of *Tags that a user may see*, `robin = Robin, view:3`. Such a user has an archive, a state and a report of their own already ([0038](0038-each-user-may-see-the-documents-with-their-tags.md)), so the complete archive of the target user and a part of it for an accountant cost no second archive of one user. `UserViews` reads the views of the lines, and the rules of this record hold for each: the archive decides first, and a copy goes only when the answer is sure. One thing differs: a view that the run can't follow holds the archives of the users who have it, as a tag that Paperless lacks does, and not the whole run, so that a view that someone deletes never stops the archive of everyone else.
+
+The ID stands between the tags, not in a setting of its own, as [Paperless Unified Search](https://github.com/Dennis-Otto/paperless-unified-search) reads the same lines: a user without a line there meets every document. A version of the search that doesn't know views takes `view:3` for a tag that no document has, and shows less than the user may see, never more.
+
 **The view only takes away.** It is the last question of `ExportFilter`, after the inbox, the excluded tags and the tags to mirror, so nobody gets a document through a view that another setting hides, and per-user ownership gives everyone only theirs.
 
 **`SavedViewQuery` knows every rule of Paperless-ngx 2.16 to 3.6 or refuses the view.** An unknown rule, a value that isn't one of its kind and *More like this*, a ranking that changes with each new document, stop the run before a copy changes, and so do a view that is gone and an object of its rules that Paperless doesn't list. The contract tests ask both lines of Paperless for the filter of every rule.
@@ -48,6 +52,6 @@ What to do with a document that the view doesn't show:
 
 The account of the app needs the permission View for Saved Views, only while a view is chosen, and has to see the view: Paperless-ngx 2.x shows a view to its owner alone, 3.x also to whomever it is shared with.
 
-Whoever may change the view in Paperless changes the archive, also for those with whom it is shared. The guide says so.
+Whoever may change the view in Paperless changes the archive, also for those with whom it is shared, and what a user with that view sees. The guide says so.
 
 A new rule in a newer Paperless stops the runs of a view that uses it until the app knows it. The contract tests compare the rules that they ask for with those of the app, and Renovate brings each new Paperless to them.

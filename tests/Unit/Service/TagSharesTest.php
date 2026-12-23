@@ -12,11 +12,13 @@ namespace OCA\PaperlessSync\Tests\Unit\Service;
 use OCA\PaperlessSync\Command\Status;
 use OCA\PaperlessSync\Controller\TagSharesController;
 use OCA\PaperlessSync\Model\ConnectionCheck;
+use OCA\PaperlessSync\Model\RunError;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\ConfigService;
 use OCA\PaperlessSync\Service\ConnectionChecklist;
 use OCA\PaperlessSync\Service\NextcloudStorageInterface;
 use OCA\PaperlessSync\Service\TagShares;
+use OCA\PaperlessSync\Tests\Doubles\GermanTranslations;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\TestClock;
 use OCA\PaperlessSync\Tests\Doubles\TestPaperlessClient;
@@ -44,6 +46,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 #[AllowMockObjectsWithoutExpectations]
 final class TagSharesTest extends TestCase {
+	use GermanTranslations;
 	use InMemoryConfiguration;
 
 	/** @var list<array{type: int, share: IShare}> the shares of the target user */
@@ -222,7 +225,7 @@ final class TagSharesTest extends TestCase {
 		$failed = $this->tagShares->check($config);
 		self::assertNotNull($failed);
 		self::assertSame(ConnectionCheck::FAILED, $failed->status);
-		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin'], $failed->parameters);
+		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin'], self::texts($failed));
 		self::assertSame('user_tags', $failed->setting);
 		self::assertFalse($failed->blocks(), 'The copies are right, so a save goes on.');
 
@@ -230,12 +233,24 @@ final class TagSharesTest extends TestCase {
 		$both = $this->tagShares->check($config);
 		self::assertNotNull($both);
 		self::assertSame([ConnectionCheck::FAILED, 'These shares of %1$s show a user with tags every document in them: %2$s. These may too, as Nextcloud does not name who is in them: %3$s.'], [$both->status, $both->message]);
-		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], $both->parameters);
+		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], self::texts($both));
 
 		$this->listFailure = new \RuntimeException('The database is gone.');
 		$warning = $this->tagShares->check($config);
 		self::assertNotNull($warning);
 		self::assertSame([ConnectionCheck::WARNING, ['paperless', 'The database is gone.']], [$warning->status, $warning->parameters]);
+	}
+
+	/** The checklist names a Team, a conversation and a board in the language of its reader, as the page does. */
+	public function testTheLineOfTheChecklistSpeaksTheLanguageOfItsReader(): void {
+		$this->share(1, IShare::TYPE_CIRCLE, 'Documents/Paperless', 'team-family', 'Family');
+		$this->share(3, IShare::TYPE_ROOM, 'Documents/Paperless/Archive', 'k7x2p9qe', 'Household');
+		$this->share(4, IShare::TYPE_DECK, 'Documents', '12');
+
+		self::assertSame(
+			'Diese Freigaben von paperless zeigen einem Benutzer mit Tags jedes Dokument darin: /Documents/Paperless → Robin (Team Family). Diese vielleicht auch, da Nextcloud nicht nennt, wer in ihnen ist: /Documents → die Mitglieder des Deck-Boards 12; /Documents/Paperless/Archive → die Mitglieder der Talk-Unterhaltung Household.',
+			$this->tagShares->check($this->configService->get())?->translated($this->germanL10n())['message'],
+		);
 	}
 
 	/** A share that may reach a user with tags, and none that surely does, is a warning in place of the pass (#455). */
@@ -245,7 +260,7 @@ final class TagSharesTest extends TestCase {
 		$warning = $this->tagShares->check($this->configService->get());
 		self::assertNotNull($warning);
 		self::assertSame([ConnectionCheck::TAG_SHARES, ConnectionCheck::WARNING, 'These shares of %1$s may show a user with tags every document in them, as Nextcloud does not name who is in them: %2$s.'], [$warning->id, $warning->status, $warning->message]);
-		self::assertSame(['paperless', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], $warning->parameters);
+		self::assertSame(['paperless', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], self::texts($warning));
 		self::assertSame('user_tags', $warning->setting);
 		self::assertFalse($warning->blocks(), 'The copies are right, so a save goes on.');
 	}
@@ -262,7 +277,7 @@ final class TagSharesTest extends TestCase {
 		self::assertSame(['ocinternal:1'], array_column($this->tagShares->find($config), 'id'));
 		$failed = $this->tagShares->check($config);
 		self::assertNotNull($failed);
-		self::assertSame([ConnectionCheck::FAILED, ['paperless', '/Documents/Paperless/Archive → Robin']], [$failed->status, $failed->parameters]);
+		self::assertSame([ConnectionCheck::FAILED, ['paperless', '/Documents/Paperless/Archive → Robin']], [$failed->status, self::texts($failed)]);
 	}
 
 	/**
@@ -370,5 +385,10 @@ final class TagSharesTest extends TestCase {
 		$share->method('getSharedWithDisplayName')->willReturn($name);
 		$share->method('getFullId')->willReturn('ocinternal:' . $id);
 		$this->shares[] = ['type' => $type, 'share' => $share];
+	}
+
+	/** @return list<string> the parameters of a line of the checklist, in English */
+	private static function texts(ConnectionCheck $check): array {
+		return array_map(static fn (string|RunError $parameter): string => is_string($parameter) ? $parameter : $parameter->message(), $check->parameters);
 	}
 }

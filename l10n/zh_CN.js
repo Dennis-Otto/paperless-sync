@@ -99,6 +99,7 @@ OC.L10N.register(
 		"Tags: {tags}": "标签：{tags}",
 		"Document type: {name}": "文档类型：{name}",
 		"Correspondent: {name}": "往来方：{name}",
+		"Custom fields: {fields}": "自定义字段：{fields}",
 		"The tag {name} is created in Paperless.": "将在 Paperless 中创建标签 {name}。",
 		"Tags in Nextcloud added: {tags}": "已添加的 Nextcloud 标签：{tags}",
 		"Tags in Nextcloud removed: {tags}": "已移除的 Nextcloud 标签：{tags}",
@@ -229,8 +230,8 @@ OC.L10N.register(
 		"_Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on \"Create missing tags\"._::_Paperless shows the account no tags named {names}, so the files of the inbox go to Paperless without them. Create the tags in Paperless or share them with the account, or turn on \"Create missing tags\"._": [
 			"该账号在 Paperless 中看不到名为 {names} 的标签，因此收件箱中的文件发送到 Paperless 时不会带上这些标签。请在 Paperless 中创建这些标签或将其共享给该账号，或启用“创建缺失的标签”。"
 		],
-		"_Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account._::_Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account._": [
-			"该账号在 Paperless 中看不到文件夹 {names} 所对应的文档类型或往来方，因此其中的文件发送到 Paperless 时不会带上它。请在 Paperless 中创建它，或将其共享给该账号。"
+		"_Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account._::_Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account._": [
+			"该账号在 Paperless 中看不到文件夹 {names} 所对应的文档类型、往来方或自定义字段的值，因此其中的文件发送到 Paperless 时不会带上它。请更正文件夹名称，在 Paperless 中创建它，或将其共享给该账号。"
 		],
 		"_%n document of the archive is gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._::_%n documents of the archive are gone from Paperless, and its trash lists none. Paperless shows in its trash only the documents that the account of the app owns and those without an owner, so documents in the trash of other owners count as missing: their copies are deleted after {scans} missing scans in a row, although the documents can still be restored in Paperless. Optional: make the account of the app their owner, and deletions arrive with the next run. This does not go together with per-user ownership._": [
 			"归档中有 %n 个文档已从 Paperless 中消失，而其回收站中一个也没有列出。Paperless 的回收站只显示本应用账号拥有的文档和没有所有者的文档，因此位于其他所有者回收站中的文档会被视为缺失：连续 {scans} 次扫描都缺失后，它们的副本会被删除，尽管这些文档仍可在 Paperless 中恢复。可选：将本应用的账号设为这些文档的所有者，删除就会在下次运行时同步过来。这与按用户分配所有权不能同时使用。"
@@ -280,7 +281,9 @@ OC.L10N.register(
 		"Help on %s": "关于 %s 的帮助",
 		"Help": "帮助",
 		"Add a tag": "添加标签",
+		"Add a tag or a saved view": "添加标签或已保存视图",
 		"Tags of Paperless": "Paperless 的标签",
+		"Tags and saved views of Paperless": "Paperless 的标签和已保存视图",
 		"Paperless Sync": "Paperless Sync",
 		"Keep Paperless as your authoritative archive and make finalized documents available through Nextcloud Files.": "以 Paperless 作为您的权威归档，并通过 Nextcloud 的“文件”提供已定稿的文档。",
 		"Show getting started": "显示入门指南",
@@ -466,6 +469,11 @@ OC.L10N.register(
 		"Paperless refused {file}; it stays in the inbox until it changes": "Paperless 拒绝了 {file}；它将留在收件箱中，直到它被更改",
 		"%1$s and %2$s": "%1$s以及%2$s",
 		"%1$s, %2$s": "%1$s、%2$s",
+		"%1$s; %2$s": "%1$s；%2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s（团队 %3$s）",
+		"%1$s → the members of the Team %2$s": "%1$s → 团队 %2$s 的成员",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → Talk 对话 %2$s 的成员",
+		"%1$s → the members of the Deck board %2$s": "%1$s → Deck 看板 %2$s 的成员",
 		"_added or updated %n document_::_added or updated %n documents_": [
 			"添加或更新了 %n 个文档"
 		],
@@ -687,7 +695,9 @@ OC.L10N.register(
 		"The saved view %s filters by \"More like this\", whose result changes with every new document, so the archive can't follow it. Choose a view without that filter.": "已保存视图 %s 按“更多类似内容”筛选，其结果会随每个新文档而变化，因此归档无法跟随它。请选择没有该筛选条件的视图。",
 		"The saved view %1$s has a filter that Paperless Sync does not know (rule %2$s of Paperless), so a run can't tell which documents it shows. Every copy stays as it is. Update Paperless Sync, or choose a view without that filter.": "已保存视图 %1$s 含有 Paperless Sync 不认识的筛选条件（Paperless 规则 %2$s），因此运行无法判断它显示哪些文档。所有副本保持原样。请更新 Paperless Sync，或选择没有该筛选条件的视图。",
 		"Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.": "Paperless 已将已保存视图 {from} 重命名为 {to}：归档照常镜像其文档。",
-		"The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.": "归档中有 {count} 个文档的副本，而已保存视图 {name} 未显示这些文档。它们会进入其用户在 Nextcloud 中的回收站，每次运行最多 {limit} 个。",
+		"_The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each._::_The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run._": [
+			"归档将总共失去 %n 个副本，因为设置或 Paperless 不再向它提供这些文档。它们会进入其用户在 Nextcloud 中的回收站，每次运行最多 {limit} 个。"
+		],
 		"_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again._::_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again._": [
 			"Paperless 在已保存视图 {name} 中未显示任何文档。空视图绝不会清空归档，因此 %n 个副本会保留，直到视图再次显示文档。"
 		],
@@ -758,6 +768,8 @@ OC.L10N.register(
 		"Paperless did not list its users, which the archive path template needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless 未列出其用户，而归档路径模板中的 {{ owner_username }} 需要用户列表；API 令牌所属的用户需要查看用户的权限：%s",
 		"Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s": "Paperless 未列出其自定义字段，而归档路径模板使用了自定义字段；API 令牌所属的用户需要查看自定义字段的权限：%s",
 		"Archive of %1$s: %2$s Its documents wait until Nextcloud can store them.": "%1$s 的归档：%2$s 其文档会等到 Nextcloud 能够存储时再处理。",
+		"Archive of %1$s: %2$s": "%1$s 的归档：%2$s",
+		"The runs leave the archive of this user as it is until they can follow the view.": "在能够跟随该视图之前，运行会让此用户的归档保持原样。",
 		"Paperless did not say who may view %s documents, so only their owners get them, and their copies stay in every archive that has them. Check that no proxy changes the answers of Paperless.": "Paperless 未说明谁可以查看 %s 个文档，因此只有其所有者会获得这些文档，其副本会保留在所有已有它们的归档中。请确认没有代理更改 Paperless 的响应。",
 		"Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s": "元数据：Paperless 未列出其自定义字段，而归档旁的元数据会列出这些字段，因此本次运行不写入任何元数据；API 令牌所属的用户需要查看自定义字段的权限：%s",
 		"A dry-run of unsaved settings uses the saved connection to Paperless and the saved users who get the documents. Save the settings to try others.": "未保存设置的试运行会使用已保存的 Paperless 连接以及已保存的文档接收用户。要试用其他连接或用户，请保存设置。",
@@ -846,7 +858,7 @@ OC.L10N.register(
 		"Every run fails until you choose another target user. A new account with the ID %s would get every document.": "在您选择其他目标用户之前，每次运行都会失败。ID 为 %s 的新账号将获得所有文档。",
 		"Import %1$s: Paperless could not import its former content: %2$s; the file changed since its upload, so a run uploads its new content": "导入 %1$s：Paperless 无法导入其之前的内容：%2$s；文件在上传后已更改，因此运行会上传其新内容",
 		"Sent to Paperless without %s": "已发送到 Paperless，但没有 %s",
-		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type or correspondent that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的账号在 Paperless 中看不到这样名称的标签，或看不到此类文件夹所指的文档类型或往来方，因此这些文件在没有它的情况下发送到了那里：%s。请让管理员在 Paperless 中创建它或与该账号共享，或者（对于标签）开启“创建缺失的标签”。",
+		"The account of Paperless Sync sees no tag of such a name in Paperless, or no document type, correspondent or value of a custom field that such a folder names, so these files went there without it: %s. Ask an administrator to create it in Paperless or to share it with the account, or, for tags, to turn on \"Create missing tags\".": "Paperless Sync 的账号在 Paperless 中看不到这样名称的标签，或看不到此类文件夹所指的文档类型、往来方或自定义字段的值，因此这些文件在没有它的情况下发送到了那里：%s。请让管理员在 Paperless 中创建它或与该账号共享，或者（对于标签）开启“创建缺失的标签”。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter %3$s as the URL of Paperless in the settings of Paperless Sync.": "Paperless 或其前端代理将 Paperless Sync 的请求重定向到 %1$s（HTTP %2$s）。请在 Paperless Sync 的设置中将 %3$s 填写为 Paperless 的 URL。",
 		"Paperless, or a proxy in front of it, redirects the requests of Paperless Sync to %1$s (HTTP %2$s). Enter the URL under which Paperless answers without a redirect: a proxy that asks for a sign-in has to let the API of Paperless through.": "Paperless 或其前端代理将 Paperless Sync 的请求重定向到 %1$s（HTTP %2$s）。请填写 Paperless 无需重定向即可应答的 URL：要求登录的代理必须放行 Paperless 的 API。",
 		"Paperless, or a proxy in front of it, redirects to %1$s (HTTP %2$s).": "Paperless 或其前端代理重定向到 %1$s（HTTP %2$s）。",
@@ -912,7 +924,7 @@ OC.L10N.register(
 		"Enter it when browsers reach Paperless at another address than Nextcloud does, such as https://paperless.example.com instead of http://paperless:8000. The links to Paperless then lead there.": "当浏览器访问 Paperless 的地址与 Nextcloud 使用的地址不同时填写，例如用 https://paperless.example.com 代替 http://paperless:8000。指向 Paperless 的链接随后会使用该地址。",
 		"Deletes the stored token and turns scheduled synchronization off. The other settings and the files stay.": "删除已存储的令牌并关闭定时同步。其他设置和文件保持不变。",
 		"With \"Each user\", everyone finds the documents of their user of Paperless in their own files. The target user gets those without an owner and those whose owner has no user of Nextcloud.": "选择“每个用户”时，每个人都会在自己的文件中找到其 Paperless 用户的文档。没有所有者的文档，以及所有者没有对应 Nextcloud 用户的文档，归目标用户。",
-		"Each user in this table gets the documents with at least one of their tags in an archive of their own, and no other document. The target user always gets every document.": "此表中的每个用户都会在自己的归档中获得至少带有其一个标签的文档，而不会获得其他文档。目标用户始终获得所有文档。",
+		"Each user in this table gets the documents with at least one of their tags, or in one of their saved views of Paperless, in an archive of their own, and no other document. The target user always gets every document.": "此表中的每个用户都会在自己的归档中获得至少带有其一个标签的文档，或其某个 Paperless 已保存视图中的文档，而不会获得其他文档。目标用户始终获得所有文档。",
 		"When it synchronizes": "何时同步",
 		"A large archive arrives in several runs: 4,000 documents take 40 runs of 100.": "大型归档会分多次运行到达：4,000 个文档需要 40 次运行，每次 100 个。",
 		"Which documents come to Nextcloud": "哪些文档进入 Nextcloud",
@@ -943,7 +955,7 @@ OC.L10N.register(
 		"Write variables as {{ name }}, and a custom field of Paperless as {{ custom_fields.Name }}; {{ id }} is required.": "变量写作 {{ name }}，Paperless 的自定义字段写作 {{ custom_fields.Name }}；{{ id }} 为必填项。",
 		"Every file name keeps the marker [P{{ id }}] and ends with {{ extension }}, which are added when the template leaves them out.": "每个文件名都会保留标记 [P{{ id }}] 并以 {{ extension }} 结尾，模板中省略时会自动添加。",
 		"With \"Subfolders become tags\", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.": "启用“子文件夹作为标签”后，收件箱子文件夹“税务/2026”中的文件会获得标签“税务”和“2026”，标签按名称查找，不区分大小写。",
-		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.": "名为“文档类型=发票”或“往来方=Example GmbH”的子文件夹会设置文档类型或往来方，而不是标签。",
+		"A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.": "名为“文档类型=发票”或“往来方=Example GmbH”的子文件夹会设置文档类型或往来方，而不是标签；当 Paperless 中有名为“项目”的自定义字段时，“项目=房屋”会设置该字段。",
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流在添加或更改文档时会调用此 Webhook，文档的副本会在几秒内更新，而不必等待下次定时运行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前为止 %n 个文件"

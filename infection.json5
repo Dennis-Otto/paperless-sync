@@ -61,7 +61,8 @@
         // The columns of a row of a sent file or of an import are NOT NULL with a default (the
         // migrations), so the state always has them, and the default after ?? never counts.
         "if \\(\\(\\$status === self::RETRY && \\(int\\)\\(\\$send\\['retry_at'\\] \\?\\? 0\\) > \\$now\\) .*",
-        "\\} elseif \\(\\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= ImportPlanner::TASK_TIMEOUT\\) \\{",
+        "\\$late = \\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= ImportPlanner::TASK_TIMEOUT;",
+        "\\} elseif \\(\\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= self::UNANSWERED_TIMEOUT\\) \\{",
         "\\$ruleId = \\(int\\)\\(\\$send\\['rule_id'\\] \\?\\? 0\\);",
         "if \\(\\$status === 'retry' && \\$unchangedFile && \\(int\\)\\(\\$pending\\['retry_at'\\] \\?\\? 0\\) <= \\$now\\) \\{",
         "\\$attempts\\[\\$path\\] = \\(int\\)\\(\\$pending\\['attempts'\\] \\?\\? 0\\);",
@@ -81,9 +82,9 @@
         "\\$trashScan = \\$single \\? new PaperlessScan\\(\\[\\], true, 0\\) : .*",
         // The run of one document reaches the archives by an ID that PaperlessApiService::document()
         // has checked, and a scheduled run, without the document, needs no ID.
-        "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
+        "\\$documentId = \\$document !== null \\? self::idOf\\(\\$document\\) : 0;",
         // A document without a valid ID is the same with -1 as with 0: both are below 1.
-        "\\$documentId = is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;"
+        "return is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;"
       ]
     },
     "GreaterThan": {
@@ -97,7 +98,8 @@
       "ignoreSourceCodeByRegex": [
         // As for DecrementInteger.
         "if \\(\\(\\$status === self::RETRY && \\(int\\)\\(\\$send\\['retry_at'\\] \\?\\? 0\\) > \\$now\\) .*",
-        "\\} elseif \\(\\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= ImportPlanner::TASK_TIMEOUT\\) \\{",
+        "\\$late = \\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= ImportPlanner::TASK_TIMEOUT;",
+        "\\} elseif \\(\\$now - \\(int\\)\\(\\$send\\['submitted_at'\\] \\?\\? 0\\) >= self::UNANSWERED_TIMEOUT\\) \\{",
         "\\$ruleId = \\(int\\)\\(\\$send\\['rule_id'\\] \\?\\? 0\\);",
         "if \\(\\$status === 'retry' && \\$unchangedFile && \\(int\\)\\(\\$pending\\['retry_at'\\] \\?\\? 0\\) <= \\$now\\) \\{",
         "\\$attempts\\[\\$path\\] = \\(int\\)\\(\\$pending\\['attempts'\\] \\?\\? 0\\);",
@@ -106,16 +108,10 @@
         "\\$value = json_decode\\(\\$operation, true, 4, JSON_THROW_ON_ERROR\\);",
         "\\$documentScan = \\$single \\? new PaperlessScan\\(\\[\\$document\\], true, 1\\) : .*",
         "\\$trashScan = \\$single \\? new PaperlessScan\\(\\[\\], true, 0\\) : .*",
-        "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;",
+        "\\$documentId = \\$document !== null \\? self::idOf\\(\\$document\\) : 0;",
         // The run of one document reads that document alone, so each archive has one document
         // to change: a batch of two changes the same as a batch of one.
         "\\$this->sync(Users|Exports)\\(\\$paperless, \\$config->withBatchSize\\(1\\), .*"
-      ]
-    },
-    "LogicalAnd": {
-      "ignoreSourceCodeByRegex": [
-        // As for DecrementInteger: the ID of the run of one document is a number.
-        "\\$documentId = \\$document !== null && is_numeric\\(\\$document\\['id'\\] \\?\\? null\\) \\? \\(int\\)\\$document\\['id'\\] : 0;"
       ]
     },
     "TrueValue": {

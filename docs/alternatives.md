@@ -15,7 +15,7 @@ the row with it; the sources at the end say where the facts of the others come f
 
 [← README](https://github.com/Dennis-Otto/paperless-sync) · [Guide](guide.md) · [Automation](automation.md) · [Architecture](architecture.md)
 
-Paperless-ngx keeps your documents, and Nextcloud is where you work with your files, on the web, on the desktop and on the phone. Six ways bring the two together, and they solve different problems: some bring the documents of Paperless into Nextcloud, some bring files into Paperless, and some go well together. This page compares them as they are in October 2026, helps you choose, and shows how to move to Paperless Sync from a mount of the media folder or from the WebDAV container, without duplicates.
+Paperless-ngx keeps your documents, and Nextcloud is where you work with your files, on the web, on the desktop and on the phone. Six ways bring the two together, and they solve different problems: some bring the documents of Paperless into Nextcloud, some bring files into Paperless, and some go well together. This page compares them as they are in December 2026, helps you choose, and shows how to move to Paperless Sync from a mount of the media folder or from the WebDAV container, without duplicates.
 
 ## Which one fits?
 
@@ -77,7 +77,7 @@ Choose it when you can't install apps in Nextcloud, or when your cloud is ownClo
 
 ### An rclone or WebDAV script
 
-A scheduled `rclone sync` on the Paperless server copies the media folder to Nextcloud over WebDAV, and so does a script with `rsync` to a WebDAV mount. It is all in your hands: any cloud that rclone knows, any schedule, `--dry-run` for a preview, and `rclone copy` in place of `rclone sync` when nothing should be deleted. The folders are those of `PAPERLESS_FILENAME_FORMAT`, a renamed document is a new upload, and the app password is in `rclone.conf`.
+A scheduled `rclone sync` on the Paperless server copies the media folder to Nextcloud over WebDAV, and so does a script with `rsync` to a WebDAV mount. It is all in your hands: any cloud that rclone knows, any schedule, `--dry-run` for a preview, and `rclone copy` in place of `rclone sync` when nothing should be deleted. The folders are those of `PAPERLESS_FILENAME_FORMAT`, a renamed document is a new upload unless `--track-renames` finds its old one, and the app password is in `rclone.conf`.
 
 Choose it when you want to write and look after the script yourself.
 
@@ -86,7 +86,7 @@ Choose it when you want to write and look after the script yourself.
 Nextcloud's app External storage support mounts the media folder of Paperless, `documents/archive` or `documents/originals`, as a folder for users and groups: a local folder when both run on one server, or a share over SMB or SFTP. There is no copy, because Nextcloud shows the files of Paperless itself. That is also the catch:
 
 - **Mount it read-only.** Paperless warns that a file moved or renamed by hand in its media folder is reported missing.
-- **Nextcloud learns of a change only when it scans the folder:** when someone opens it, or with `occ files_external:scan` from a cron job. Until then, the desktop clients miss a change deep in the tree.
+- **Nextcloud learns of a change only when it scans the folder:** when someone opens it, or with `occ files_external:scan` from a cron job; for an SMB share, `occ files_external:notify` hears of each change. Until then, the desktop clients miss a change deep in the tree.
 - **A renamed file is a new file for Nextcloud,** without the shares, tags and comments of the old one, such as after a new title in Paperless.
 - **The folders are those of `PAPERLESS_FILENAME_FORMAT`;** without it, the files are named by their number, such as `0000123.pdf`.
 
@@ -155,7 +155,7 @@ The container copies the media folder of Paperless into a folder of a Nextcloud 
 
 ## Sources
 
-Checked on 13 October 2026:
+Checked on 23 December 2026:
 
 - [The Nextcloud App Store](https://apps.nextcloud.com/apps/integration_paperless) and the [repository of the Paperless integration](https://github.com/nextcloud/integration_paperless): version 1.0.14, its action *Upload to Paperless*, the settings of each user and its state of maintenance.
 - [The repository of paperless-nextcloud-sync](https://github.com/Flo-R1der/paperless-nextcloud-sync): its README, with a comparison of its own, and its scripts `sync_full.sh` and `sync_live.sh`.

@@ -1,4 +1,6 @@
 ---
+title: Sync Paperless-ngx to Nextcloud Files
+description: "Free Nextcloud app that keeps your Paperless-ngx documents as a tidy archive in Nextcloud Files, by correspondent, type and year, with an inbox folder."
 hide:
   - navigation
   - toc
@@ -122,9 +124,9 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
       <img alt="The group Who gets the documents: the Nextcloud target user ID, the base folder and the choice Who gets the documents with what Each user means" src="images/settings-owner-light.png">
     </picture>
 
-    One user can own the archive and share it. Or each user of Nextcloud gets the documents they own in Paperless in their own files, through the one connection of the app, and, if you choose, those that Paperless shares with them.
+    One user can own the archive and share it. Or each user of Nextcloud gets the documents they own in Paperless in their own files, through the one connection of the app, and, if you choose, those that Paperless shares with them. Somebody who is to see only a part, such as your accountant, gets the documents with some tags or of a saved view.
 
-    [:octicons-arrow-right-24: Per-user ownership](guide.md#per-user-ownership)
+    [:octicons-arrow-right-24: Per-user ownership](guide.md#per-user-ownership) · [Tags and views of a user](guide.md#tags-that-a-user-may-see)
 
 </div>
 
@@ -304,7 +306,7 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
 
 The app speaks English, German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese. Its settings, its actions in Files and its form in Flow are checked for accessibility against WCAG 2.1 AA in every change of the app. Every release is signed, the same package in the Nextcloud App Store and on GitHub, with an SBOM and signed build provenance.
 
---8<-- "README.md:how-it-works"
+--8<-- "docs/guide.md:how-it-works"
 
 ## Try it
 

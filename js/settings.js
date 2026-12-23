@@ -540,8 +540,9 @@
 			} else {
 				forgetTags()
 			}
-			viewsLoaded = false
+			forgetViews()
 			loadViews()
+			loadUserViews()
 			tagPickers.forEach(function(picker) {
 				picker.show()
 			})
@@ -1103,6 +1104,8 @@
 			'fields-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'view-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'copies-go': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			// The same in a report that version 1.14.0 stored, for a saved view alone.
 			'view-copies-go': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'view-copies-stay': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'field-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1173,6 +1176,7 @@
 					values.tags ? translate('Tags: {tags}', { tags: values.tags }) : '',
 					values.documentType ? translate('Document type: {name}', { name: values.documentType }) : '',
 					values.correspondent ? translate('Correspondent: {name}', { name: values.correspondent }) : '',
+					values.customFields ? translate('Custom fields: {fields}', { fields: values.customFields }) : '',
 					withoutOwner(values),
 				].filter(Boolean).join(' · ')
 			case 'new-tag':
@@ -1204,8 +1208,14 @@
 			}
 			case 'view-renamed':
 				return translate('Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.', { from: values.from, to: values.to })
+			case 'copies-go':
 			case 'view-copies-go':
-				return translate('The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.', { count: values.count, name: values.name, limit: values.limit })
+				return translatePlural(
+					'The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each.',
+					'The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.',
+					Number(values.count) || 0,
+					{ limit: values.limit },
+				)
 			case 'view-copies-stay': {
 				const count = Number(values.count) || 0
 				if (values.reason === 'empty') {
@@ -1317,8 +1327,8 @@
 				)
 			case 'fields-unknown':
 				return translatePlural(
-					'Paperless shows the account no document type or correspondent for the folder {names}, so its files go to Paperless without it. Create it in Paperless, or share it with the account.',
-					'Paperless shows the account no document type or correspondent for the folders {names}, so their files go to Paperless without it. Create them in Paperless, or share them with the account.',
+					'Paperless shows the account no document type, correspondent or value of a custom field for the folder {names}, so its files go to Paperless without it. Correct the folder, create it in Paperless, or share it with the account.',
+					'Paperless shows the account no document type, correspondent or value of a custom field for the folders {names}, so their files go to Paperless without it. Correct the folders, create them in Paperless, or share them with the account.',
 					Number(values.count) || 0,
 					{ names: values.names },
 				)
@@ -2285,14 +2295,68 @@
 			})
 		}
 
+		// The saved views of Paperless, which the page asks for once something needs them, and again
+		// after a save, which may have changed the connection, or after a failure: their IDs and names,
+		// or null while the page doesn't know them. Until then, the names of those that users may see
+		// are the ones that the last run or save saw.
+		const lastViewNames = initialState('userViews') || {}
+		let paperlessViews = null
+		let viewsLoading = null
+		let viewsRequest = 0
+		// Why Paperless didn't list its saved views, for the rows of the users who have one.
+		let viewsProblem = ''
+
+		function fetchViews() {
+			if (viewsLoading === null) {
+				const current = ++viewsRequest
+				viewsLoading = request(root.dataset.viewsUrl, 'GET').then(function(answer) {
+					const views = Array.isArray(answer.views) ? answer.views : []
+					if (current === viewsRequest) {
+						paperlessViews = views
+						viewsProblem = ''
+					}
+					return views
+				}, function(error) {
+					if (current === viewsRequest) {
+						viewsLoading = null
+						viewsProblem = error.message
+					}
+					throw error
+				})
+			}
+			return viewsLoading
+		}
+
+		function forgetViews() {
+			viewsRequest++
+			viewsLoading = null
+			paperlessViews = null
+			viewsProblem = ''
+		}
+
+		// The name of a view for a list, with its ID when another view has the name.
+		function viewName(view, views) {
+			const repeated = views.filter(function(other) { return other.name === view.name }).length > 1
+			return repeated ? view.name + ' (' + view.id + ')' : view.name
+		}
+
+		// The ID of the saved view that a name between the tags of a user stands for, as view:3, or null
+		// for a tag.
+		function viewOf(name) {
+			const match = /^view:([1-9]\d*)$/i.exec(name)
+			return match === null ? null : match[1]
+		}
+
 		// A list of tags of a setting, as templates/settings.php draws it: a chip for each name, with
 		// a button that removes it, and a field that adds the tags of Paperless or any name that is
 		// typed, also of a tag that Paperless doesn't have yet, which is marked, so that a typo shows.
 		// The setting itself is the hidden input, with the names separated by commas, as the server
 		// stores them; a change of it is an input event of the form, as a change of any other setting.
+		// The list of a user who may see some tags holds saved views of Paperless as well, as view:3.
 		function tagPicker(container) {
 			// The hidden setting, or the hidden tags of a row of the tags that a user may see.
 			const setting = container.querySelector('[data-setting], [data-tags]')
+			const withViews = setting.dataset.tags !== undefined
 			const input = container.querySelector('[role="combobox"]')
 			const prefix = input.id.replace(/-input$/, '')
 			const part = function(name) {
@@ -2301,21 +2365,52 @@
 			const list = part('list')
 			const status = part('status')
 			const announcement = part('announcement')
+			let tagsStatus = ''
 
 			function chosen() {
 				return splitTags(setting.value)
 			}
 
+			function viewIdOf(name) {
+				return withViews ? viewOf(name) : null
+			}
+
+			// The name of Paperless for a name of the list, as paperlessName() gives that of a tag.
+			function nameOf(name) {
+				const id = viewIdOf(name)
+				if (id === null) {
+					return paperlessName(name)
+				}
+				return paperlessViews === null || paperlessViews.some(function(view) { return String(view.id) === id }) ? 'view:' + id : undefined
+			}
+
+			// What a chip and the announcements call a name of the list: a view by its name.
+			function labelOf(name) {
+				const id = viewIdOf(name)
+				if (id === null) {
+					return name
+				}
+				const view = (paperlessViews || []).find(function(listed) { return String(listed.id) === id })
+				const known = view !== undefined ? viewName(view, paperlessViews) : lastViewNames[id]
+				return known ? translate('Saved view: {name}', { name: known }) : translate('Saved view {id}', { id })
+			}
+
+			function showProblems() {
+				const views = chosen().some(function(name) { return viewIdOf(name) !== null })
+				setText(status, [tagsStatus, views ? viewsProblem : ''].filter(Boolean).join(' '))
+			}
+
 			function show() {
 				const names = chosen()
+				showProblems()
 				list.hidden = names.length === 0
 				list.replaceChildren(...names.map(function(name) {
 					const item = document.createElement('li')
 					item.className = 'paperless-sync-chip'
 					const label = document.createElement('span')
-					label.textContent = name
+					label.textContent = labelOf(name)
 					item.append(label)
-					if (paperlessName(name) === undefined) {
+					if (nameOf(name) === undefined) {
 						item.classList.add('paperless-sync-chip--new')
 						const note = document.createElement('span')
 						note.className = 'paperless-sync-chip-note'
@@ -2325,7 +2420,7 @@
 					const remove = document.createElement('button')
 					remove.type = 'button'
 					remove.className = 'paperless-sync-chip-remove'
-					remove.title = translate('Remove {tag}', { tag: name })
+					remove.title = translate('Remove {tag}', { tag: labelOf(name) })
 					remove.setAttribute('aria-label', remove.title)
 					remove.textContent = '×'
 					remove.addEventListener('click', function() {
@@ -2350,7 +2445,7 @@
 				const added = []
 				let repeated = ''
 				names.forEach(function(typed) {
-					const name = paperlessName(typed) || typed
+					const name = nameOf(typed) || typed
 					if (before.concat(added).some(function(tag) { return tagKey(tag) === tagKey(name) })) {
 						repeated = name
 					} else {
@@ -2359,9 +2454,9 @@
 				})
 				if (added.length > 0) {
 					set(before.concat(added))
-					setText(announcement, translate('Added: {tags}', { tags: added.join(', ') }))
+					setText(announcement, translate('Added: {tags}', { tags: added.map(labelOf).join(', ') }))
 				} else if (repeated !== '') {
-					setText(announcement, translate('{tag} is already in the list.', { tag: repeated }))
+					setText(announcement, translate('{tag} is already in the list.', { tag: labelOf(repeated) }))
 				}
 			}
 
@@ -2369,7 +2464,7 @@
 				set(chosen().filter(function(tag) {
 					return tag !== name
 				}))
-				setText(announcement, translate('Removed: {tag}', { tag: name }))
+				setText(announcement, translate('Removed: {tag}', { tag: labelOf(name) }))
 			}
 
 			// Adds what is typed in the field, which a save or a dry-run sends too, and closes the
@@ -2389,10 +2484,14 @@
 
 			async function search(text) {
 				await loadTags()
+				if (withViews && tokenConfigured) {
+					// An account that may not list the views offers the tags alone.
+					await fetchViews().catch(showProblems)
+				}
 				const taken = chosen().map(tagKey)
 				const wanted = tagKey(text)
 				const names = (paperlessTags || []).filter(function(tag) {
-					return !taken.includes(tagKey(tag)) && tagKey(tag).includes(wanted)
+					return !taken.includes(tagKey(tag)) && tagKey(tag).includes(wanted) && viewIdOf(tag) === null
 				})
 				// The tags whose names start with the text first, each group in the order of the server.
 				names.sort(function(first, second) {
@@ -2401,7 +2500,14 @@
 				const found = names.map(function(tag) {
 					return { value: tag, label: tag, note: '' }
 				})
-				if (text !== '' && !taken.includes(wanted) && paperlessTags !== null && paperlessName(text) === undefined) {
+				if (withViews) {
+					(paperlessViews || []).forEach(function(view) {
+						if (!taken.includes('view:' + view.id) && tagKey(view.name).includes(wanted)) {
+							found.push({ value: 'view:' + view.id, label: viewName(view, paperlessViews), note: translate('Saved view') })
+						}
+					})
+				}
+				if (text !== '' && !taken.includes(wanted) && paperlessTags !== null && nameOf(text) === undefined) {
 					found.push({ value: text, label: translate('Add "{tag}"', { tag: text }), note: translate('not in Paperless') })
 				}
 				return found
@@ -2458,7 +2564,8 @@
 					return input.value.trim() !== ''
 				},
 				showStatus: function(text) {
-					setText(status, text)
+					tagsStatus = text
+					showProblems()
 				},
 			}
 		}
@@ -2466,11 +2573,6 @@
 		root.querySelectorAll('[data-tag-picker]').forEach(function(container) {
 			tagPickers.push(tagPicker(container))
 		})
-
-		// The saved views of Paperless, which the page asks for once their fold is open, and again
-		// after a save, which may have changed the connection, or after a failure.
-		let viewsLoaded = false
-		let viewsRequest = 0
 
 		// Adds the option of a view that the page doesn't know, such as the chosen one before Paperless
 		// answers, so that the list can show it.
@@ -2485,8 +2587,7 @@
 		function showViews(views) {
 			const chosen = savedView.selectedOptions[0]
 			const options = views.map(function(view) {
-				const repeated = views.filter(function(other) { return other.name === view.name }).length > 1
-				return new window.Option(repeated ? view.name + ' (' + view.id + ')' : view.name, String(view.id))
+				return new window.Option(viewName(view, views), String(view.id))
 			})
 			if (chosen.value !== '0' && !options.some(function(option) { return option.value === chosen.value })) {
 				if (chosen.dataset.gone === undefined) {
@@ -2502,25 +2603,40 @@
 			showGroups()
 		}
 
+		// Asks for the views once their fold is open.
 		async function loadViews() {
-			if (viewsLoaded || !savedViewFold.open || !tokenConfigured) {
+			if (!savedViewFold.open || !tokenConfigured) {
 				return
 			}
-			viewsLoaded = true
-			const current = ++viewsRequest
+			const asked = fetchViews()
+			const current = viewsRequest
 			try {
-				const answer = await request(root.dataset.viewsUrl, 'GET')
+				const views = await asked
 				if (current === viewsRequest) {
-					showViews(Array.isArray(answer.views) ? answer.views : [])
+					showViews(views)
 				}
 			} catch (error) {
 				if (current === viewsRequest) {
-					viewsLoaded = false
 					setText(savedViewStatus, error.message)
 				}
 			}
 		}
 		savedViewFold.addEventListener('toggle', loadViews)
+
+		// Asks for the views once a user has one, and shows their names in the rows.
+		async function loadUserViews() {
+			const pickers = userTagRows.filter(function(row) {
+				return splitTags(row.tags.value).some(function(name) { return viewOf(name) !== null })
+			}).map(function(row) { return row.picker })
+			if (pickers.length === 0 || !tokenConfigured) {
+				return
+			}
+			// A failure stands in viewsProblem, which the rows show.
+			await fetchViews().catch(function() {})
+			pickers.forEach(function(picker) {
+				picker.show()
+			})
+		}
 
 		// The pages of Paperless, whose addresses people copy from the browser: a request of the app
 		// goes to the address before them.
@@ -2556,7 +2672,8 @@
 		// The tags that a user may see, as a table: a row for each user, with a field that offers the
 		// users of Nextcloud and a tag picker of the tags of Paperless. The setting itself is the
 		// hidden field, with a line for each row, user = Tag, Tag, as the server stores it and
-		// Paperless Unified Search reads it; a change of a row is a change of the setting.
+		// Paperless Unified Search reads it, with view:3 for a saved view; a change of a row is a change
+		// of the setting.
 		const userTagsSetting = root.querySelector('[data-setting="user_tags"]')
 		const userTagsTable = element('user-tags-table')
 		const userTagsBody = element('user-tags-rows')

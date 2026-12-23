@@ -110,6 +110,8 @@ Yes, when the documents of your Paperless have owners: set *Who gets the documen
 
 With *Each user, those they own or may view in Paperless*, they also get a copy of each document that Paperless shares with them, which counts against their quota. One administrator still connects Paperless with one token, whose account must see the documents of every user. [Per-user ownership](guide.md#per-user-ownership) and [Documents that Paperless shares](guide.md#documents-that-paperless-shares) have the details.
 
+Without owners in Paperless, a table gives each user the documents [with some tags](guide.md#tags-that-a-user-may-see) or [of a saved view](guide.md#a-saved-view-for-one-user), such as an accountant those of this year, while your archive stays complete.
+
 ### Can I change the target user?
 
 Yes, but the app remembers what it wrote for each target user. Another target user starts a new archive, which the runs write anew from Paperless, and the archive of the previous user stays as it is, no longer updated. To move an archive to another user, share it with them instead, or delete the old one once the new one is complete.

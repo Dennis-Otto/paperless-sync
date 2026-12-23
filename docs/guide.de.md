@@ -4,11 +4,68 @@
 
 Wie Paperless Sync funktioniert, was es braucht, wie du es installierst und einrichtest, was es tut, wie du es verwendest und was jeder Teil seiner Konfiguration bedeutet. Die Bilder zeigen Nextcloud auf Deutsch, mit den Dokumenten eines erfundenen Haushalts in Paperless, deren Namen englisch sind.
 
---8<-- "README.de.md:how-it-works"
+<!-- --8<-- [start:how-it-works] -->
 
---8<-- "README.de.md:requirements"
+## So funktioniert es
 
---8<-- "README.de.md:quick-start-section"
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/how-paperless-sync-moves-documents.de.dark.svg">
+  <img src="images/diagrams/how-paperless-sync-moves-documents.de.svg" alt="Wie Paperless Sync Dokumente bewegt: Paperless Sync liest die fertigen Dokumente und den Papierkorb von Paperless-ngx über seine REST-API. Es schreibt, benennt und verschiebt ihre Dateien im Ordner Archiv von Nextcloud, nach Korrespondent, Typ und Jahr, und spiegelt den Papierkorb nach Archiv/_Gelöscht. In der Gegenrichtung holt es die Dateien des Ordners Eingang ab und lädt sie als neue Dokumente zu Paperless-ngx hoch; ein fehlgeschlagener Import kommt in den Ordner Fehler. Paperless-ngx ist grün, die Ordner von Nextcloud sind blau.">
+</picture>
+
+Alle paar Minuten, im Intervall, das du einstellst, startet Nextcloud einen Lauf der App:
+
+- **Von Paperless zu Nextcloud:** Der Lauf liest die fertigen Dokumente und schreibt jedes in das Archiv, in den Dateien eines Nextcloud-Benutzers, des *Zielbenutzers*. Der Pfad kommt aus einer Vorlage und den Metadaten des Dokuments. Andere sehen das Archiv, sobald der Zielbenutzer es mit ihnen teilt.
+- **Wenn sich etwas ändert:** Neue Metadaten verschieben die Datei, und ein Dokument im Papierkorb von Paperless verschiebt seine Kopie nach `_Gelöscht`.
+- **Von Nextcloud zu Paperless:** Eine Datei in `Eingang` geht als neues Dokument zu Paperless.
+
+<!-- --8<-- [end:how-it-works] -->
+
+<a id="requirements"></a>
+
+## Voraussetzungen
+
+<!-- On the website, the hook in .github/mkdocs_project.py writes the versions of appinfo/info.xml into the fields. -->
+
+- **Nextcloud <span data-app="nextcloud">33–35</span>**, mit dem System-Cron für seine Hintergrundjobs, wie Nextcloud es empfiehlt: *Administrationseinstellungen → Grundeinstellungen → Hintergrundaufgaben → Cron*. Jeder Lauf der App ist einer dieser Jobs. Nextcloud hält die Tabellen der App in SQLite, MySQL oder MariaDB oder PostgreSQL; Oracle kann sie nicht aufnehmen, da es einen leeren Text als fehlenden Wert speichert.
+- **PHP <span data-app="php">8.2+</span>** auf dem Nextcloud-Server.
+- **Paperless-ngx 2.16 oder neuer, 3.x eingeschlossen**, unter einer Adresse, die der Nextcloud-Server über HTTP oder HTTPS erreicht.
+    - Für eine Adresse deines lokalen Netzwerks, etwa `http://paperless:8000` in Docker oder `http://192.168.1.20:8000`, schalte die Einstellung [Paperless läuft in meinem lokalen Netzwerk](#paperless-im-lokalen-netzwerk) ein.
+    - Paperless-ngx 3.5 und neuer antwortet nur unter den Hostnamen von `PAPERLESS_ALLOWED_HOSTS`, sobald `PAPERLESS_URL` gesetzt ist. Ergänze den Hostnamen der Adresse, die die App verwendet, etwa `paperless`, wie es [Meldungen und ihre Lösungen](troubleshooting.de.md#messages-and-their-fixes) sagt.
+    - Die App verlangt Version 9 der Paperless-API, die alle diese Versionen bereitstellen, damit ein Update von Paperless die Antworten, die sie liest, nicht verändern kann.
+- **Ein Paperless-Konto für die App**, mit einem API-Token, das kein Superuser ist. Die Einstellungen [legen es für dich an](#das-konto-der-app), mit nur den Berechtigungen, die es braucht. [Paperless-Verbindung](#paperless-verbindung) listet sie auf, und **Verbindung testen** prüft sie.
+- **Platz in den Dateien des Zielbenutzers**, des Nextcloud-Benutzers, dem das Archiv gehört: Das Archiv zählt zum Kontingent dieses Benutzers.
+
+| Getestet mit | Versionen | Wie |
+| --- | --- | --- |
+| Nextcloud | <span data-app="nextcloud">33–35</span>, jeweils das aktuelle Release | die End-to-End-Tests in Docker, jede Nacht und bei jeder Änderung der App, auf SQLite, PostgreSQL, MariaDB und S3-Objektspeicher, und das Update vom letzten Release auf PostgreSQL und MariaDB |
+| Paperless-ngx | 2.20, das letzte Release von 2.x, und das aktuelle Release von 3.x | die [Vertragstests](https://github.com/Dennis-Otto/paperless-sync/blob/main/tests/e2e/README.md#contract-tests-against-a-real-paperless-ngx) gegen ein echtes Paperless in Docker, jede Woche und bei jeder Änderung daran, wie die App mit Paperless spricht |
+
+## Schnellstart
+
+--8<-- "README.de.md:quick-start"
+
+<a id="getting-started-in-the-settings"></a>
+
+### Erste Schritte in den Einstellungen
+
+Bis der erste Lauf erfolgreich war, öffnen sich die Einstellungen mit **Erste Schritte**, den Schritten des Schnellstarts in ihrer sicheren Reihenfolge:
+
+1. Mit Paperless verbinden, bis keine Zeile der Verbindungs-Checkliste fehlschlägt.
+2. Wählen, wer die Dokumente erhält.
+3. Einen Testlauf machen.
+4. Die geplante Synchronisation einschalten.
+5. Auf den ersten Lauf warten. Nach einem Testlauf schätzt dieser Schritt, wie lange die erste Synchronisation dauert, wie es die [FAQ](faq.de.md#wie-lange-dauert-die-erste-synchronisation) erklärt.
+
+Jeder Schritt sagt, ob er *Erledigt*, *Als Nächstes* oder *Offen* ist, nach dem, was Nextcloud speichert, und sein Knopf führt an seine Stelle auf der Seite. Ein Screenreader hört, wenn ein Schritt erledigt ist und welcher als Nächstes kommt. Sobald der erste Lauf erfolgreich war, blendet sich die Liste aus, und **Erste Schritte zeigen** oben in den Einstellungen holt sie zurück.
+
+Solange den Einstellungen die Adresse von Paperless, sein Token oder der Zielbenutzer fehlt, sagt *Administration → Übersicht*, dass Paperless Sync installiert, aber noch nicht eingerichtet ist, mit einem Link zu seinen Einstellungen.
+
+<!-- Das Bild kommt aus tests/e2e/screenshots.mjs, auf einer neuen Installation, deren Verbindung gespeichert ist. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-getting-started-dark.png">
+  <img alt="Erste Schritte oben in den Einstellungen von Paperless Sync: Mit Paperless verbinden und Wählen, wer die Dokumente erhält, sind erledigt, mit einem Haken, Einen Testlauf machen ist als Nächstes dran und hervorgehoben, Die geplante Synchronisation einschalten und Auf den ersten Lauf warten sind noch offen, und jeder Schritt hat einen Knopf, der an seine Stelle auf der Seite führt" src="images/de/settings-getting-started-light.png">
+</picture>
 
 Der Testlauf und die erste Synchronisation des Schnellstarts:
 
@@ -17,7 +74,60 @@ Der Testlauf und die erste Synchronisation des Schnellstarts:
   <img alt="Die Einstellungen von Paperless Sync: Testlauf starten listet die Dokumente auf, die ein Lauf exportieren würde, dann exportiert Jetzt synchronisieren sie, und der Status wechselt zu abgeschlossen" src="images/de/dry-run.gif">
 </picture>
 
---8<-- "README.de.md:features"
+## Funktionen
+
+### Archiv
+
+- Ein Ordnerbaum in den Dateien des eingestellten Nextcloud-Benutzers, oder [jedes Benutzers, mit den Dokumenten, die ihm in Paperless gehören](#eigentum-je-benutzer) und, wenn du es wählst, [denen, die Paperless mit ihm teilt](#dokumente-die-paperless-teilt), nach Korrespondent, Dokumenttyp und Jahr, aus einer [Pfadvorlage](#variablen-der-pfadvorlage), die du ändern kannst, mit Basis-, Archiv-, Eingangs-, Fehler- und Gelöscht-Ordnern deiner Wahl
+- [Tags, die ein Benutzer sehen darf](#tags-die-ein-benutzer-sehen-darf): Der Administrator gibt einigen Benutzern nur die Dokumente mit ihren Tags von Paperless oder [die einer gespeicherten Ansicht](#eine-gespeicherte-ansicht-für-einen-benutzer), in einem eigenen Archiv, auch wenn der Zielbenutzer jedes Dokument erhält, und Paperless Unified Search zeigt ihnen die mit ihren Tags
+- Variablen mit den Namen, die Paperless-ngx für seine eigenen Dateinamen verwendet, etwa die Archivseriennummer, der Eigentümer, die Tags, der Name des Monats und Zusatzfelder, und eine Vorschau unter der Vorlage, die schon beim Tippen zeigt, wohin die neuesten Dokumente kommen, bevor du speicherst
+- Auf Wunsch kommt jedes Dokument [dorthin, wo sein Speicherpfad es in Paperless ablegt](#speicherpfade-von-paperless), also sind die Ordner deiner Speicherpfade auch die des Archivs
+- Das Archiv-PDF jedes Dokuments oder seine Originaldatei
+- Umbenennen und Verschieben, wenn sich die Metadaten in Paperless ändern, ohne leere Ordner zurückzulassen
+- Jede Kopie bleibt in Nextcloud dieselbe Datei: Ein neuer Inhalt ihres Dokuments, etwa eine neue Archivversion, aktualisiert sie an Ort und Stelle, sodass ihre Freigaben, öffentlichen Links, Kommentare, Tags, Favoriten und Versionen bei ihr bleiben
+- Dokumente im Posteingang von Paperless warten, bis sie fertig sind, und ein Dokument, das einen ausgeschlossenen Tag oder wieder den Posteingangs-Tag bekommt, bleibt draußen, seine Kopie wird entfernt; oder das Archiv [spiegelt nur die Dokumente mit den Tags, die du wählst](#welche-dokumente-das-archiv-spiegelt), etwa `Nextcloud`, oder [die einer gespeicherten Ansicht von Paperless](#eine-gespeicherte-ansicht-spiegeln)
+- Eine feste Markierung wie `[P123]` in jedem Dateinamen, die [Paperless Unified Search](https://github.com/Dennis-Otto/paperless-unified-search) versteht
+- Auf Wunsch [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv): eine JSON-Datei für jedes Dokument mit seinen Tags, Notizen, Zusatzfeldern und Daten, und ein Verzeichnis des ganzen Archivs als CSV, sodass sich das Archiv auch ohne Paperless selbst beschreibt
+- Auf Wunsch die [Tags von Paperless als Tags von Nextcloud](#tags-in-nextcloud) an den Kopien, die jeder Änderung in Paperless folgen, sodass Dateien das Archiv nach ihnen filtert und durchsucht; die Tags, die Leute in Nextcloud anlegen, bleiben ihre
+
+### Eingang
+
+- Dateien in einem Eingangsordner von Nextcloud, auf Wunsch auch in seinen Unterordnern, gehen als neue Dokumente zu Paperless
+- Jede Datei kann ihre Tags mitbringen: einen für jeden ihrer Unterordner, wie es der Consume-Ordner von Paperless mit `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` tut, und Tags für jeden Import; die App legt die Tags an, die Paperless fehlen, wenn du sie lässt. Ein Unterordner wie `Dokumenttyp=Rechnung` oder `Projekt=Haus` setzt stattdessen den Dokumenttyp, den Korrespondenten oder ein Zusatzfeld
+- Die Dokumente gehören in Paperless dem Konto der App oder [niemandem](#eigentümer-importierter-dokumente), sodass jeder dort, der Dokumente ansehen darf, sie sieht
+- Die App verfolgt die Paperless-Aufgabe jeder Datei: Nach einem Erfolg entfernt sie die Datei oder behält sie, wie du wählst; nach einem Fehler verschiebt sie die Datei in den Fehlerordner, neben den Grund
+- Kann Paperless eine Datei gerade nicht annehmen, wartet das Hochladen und versucht es erneut, nach 15 Minuten bis zu einem Tag
+
+### Dateien
+
+- [An Paperless senden](#aus-dateien-senden) im Menü einer Datei oder eines Ordners in Dateien: Die Mitglieder einer Gruppe, die du wählst, standardmäßig die Administratoren, senden sie mit den Tags des Eingangs, sie bleibt, wo sie ist, und eine Benachrichtigung sagt ihnen, sobald Paperless sie hat, mit einem Link zum neuen Dokument
+- [Regeln von Flow](#durch-eine-regel-von-flow-senden), die Dateien von selbst senden, etwa jedes PDF, das ein Mitglied einer Gruppe hochlädt, mit eigenen Tags; nur die Administratoren legen sie an
+- *In Paperless öffnen* im Menü jeder Kopie des Archivs öffnet ihr Dokument in Paperless
+- [Ein Hinweis über der Liste](use.de.md#was-bearbeiten-umbenennen-und-löschen-bewirken) sagt, was ein Ordner der App tut: dass das Archiv ein Spiegel ist, wann der Eingang seine Dateien sendet und wo die Gründe fehlgeschlagener Importe stehen; auch für alle, die den Ordner über eine Freigabe erreichen
+- Eine Datei, deren Inhalt Paperless schon hat, wird nicht noch einmal hochgeladen, Paperless-ngx 3.x legt also kein Duplikat an; der Absender erfährt das Dokument, das ihn hat, und ein Dokument, das nur über seine MD5 gefunden wird, wie bei Paperless-ngx 2.x, zählt nur, wenn sein Original die SHA-256 der Datei hat
+
+### Sicherheit
+
+- Die Synchronisation bleibt aus, bis du sie einschaltest, und ein Testlauf listet jede Änderung auf, die ein Lauf machen würde, ohne sie zu machen: Er nimmt den Plan eines Laufs, Änderung für Änderung, in derselben Batchgröße
+- Der Papierkorb von Paperless wird in einen eigenen Ordner gespiegelt; endgültiges Löschen ist standardmäßig aus und wartet, wenn es an ist, auf die eingestellte Zahl vollständiger Scans von Paperless in Folge
+- Eine Konfliktregel für eine Datei im Weg: ersetzen, oder überspringen und den Konflikt melden; die eigenen Kopien der App sind nie im Weg
+- Keine WebDAV-Zugangsdaten und kein Passwort eines Nextcloud-Benutzers: Die App schreibt über die Dateisystem-API von Nextcloud
+- Das API-Token von Paperless bleibt im Anmeldedaten-Speicher von Nextcloud, erreicht nie den Browser und geht nur an die Adresse, mit der es gespeichert wurde
+- Ein Paperless in deinem lokalen Netzwerk, etwa `http://paperless:8000`, ohne den Schutz von Nextcloud gegen Server-Side Request Forgery für den ganzen Server abzuschalten, mit [seiner Adresse im Browser](#the-address-of-paperless-in-the-browser) für die Links zu Paperless
+
+### Betrieb
+
+- Der Cron von Nextcloud führt die Synchronisation im Intervall aus, das du einstellst, und die Batchgröße begrenzt die Änderungen eines Laufs
+- [Änderungen in Sekunden](#änderungen-in-sekunden): Ein Arbeitsablauf von Paperless ruft den Webhook der App auf, wenn er ein Dokument hinzufügt oder ändert, und seine Kopie ändert sich sofort, ohne einen Container neben Paperless, seinen Medienordner oder ein Passwort von Nextcloud
+- Läufe auf Abruf und Testläufe aus den Einstellungen, jeder mit einem Bericht seiner Änderungen und Fehler in der Sprache des Administrators, Fehler zuerst, mit einem Filter für jede Art von Änderung, Links zu den Dateien und einem Knopf, der ihn für einen Fehlerbericht kopiert, und mit dem Status des letzten Laufs; ein Testlauf probiert Änderungen der Einstellungen aus, bevor du sie speicherst, und ein Lauf auf Abruf läuft als Hintergrundjob, sodass kein Proxy ihn abschneidet
+- [Die Einstellungen an eine Gruppe delegieren](#die-einstellungen-delegieren), für die Person, die Paperless betreibt, aber kein Administrator von Nextcloud ist
+- [Auswahlfelder in den Einstellungen](#zielbenutzer-und-tags) bieten die Benutzer von Nextcloud für den Zielbenutzer und die Tags von Paperless für die ausgeschlossenen Tags, die Tags zum Spiegeln und die Tags jedes Imports an und markieren einen Benutzer oder einen Tag, den es nicht gibt, sodass sich ein Tippfehler vor dem ersten Lauf zeigt
+- Der [Aktivitätenstrom](#aktivität) des Zielbenutzers erzählt, was jeder Lauf geändert hat, mit Links zu seinen Dateien, und jeden Import, mit einem Link zum neuen Dokument in Paperless
+- Auf Englisch, Deutsch mit Du und mit Sie, Französisch, Spanisch, Niederländisch, vereinfachtem und traditionellem Chinesisch: Die Einstellungen, ihre Meldungen, der Aktivitätenstrom, die Benachrichtigungen und die Ordner, die eine neue Installation vorschlägt, folgen der Sprache von Nextcloud, die Links *Hilfe* öffnen die Anleitung auf Englisch oder Deutsch, und die Zeiten folgen dem Gebietsschema deiner persönlichen Einstellungen
+- [Benachrichtigungen, Einrichtungsprüfungen, eine Zustandsprüfung und eine Status-API](#benachrichtigungen) sagen den Administratoren, wenn die Spiegelung immer wieder scheitert oder stehen geblieben ist, auch in Uptime Kuma oder Home Assistant, mit einem Token für die Überwachung, das sonst nichts öffnet
+- [`occ`-Befehle](#kommandozeile) für Skripte, Cron-Jobs und Überwachung: ein Lauf oder ein Testlauf mit eigener oder ohne Batchgröße, der Status und neu geschriebene Kopien, mit JSON-Ausgabe und Exit-Codes
+- Barrierefrei: Die Einstellungen, die Aktionen in Dateien und das Formular der Regel in Flow werden mit axe-core gegen WCAG 2.1 AA geprüft, ohne ernsten oder kritischen Befund, im hellen und im dunklen Design, am Computer und auf einem Telefon mit 320 Pixeln Breite, auf dem die Einstellungen und das Formular ohne seitliches Scrollen passen, und die Einstellungen lassen sich allein mit der Tastatur bedienen, mit einem sichtbaren Fokus, den die Leiste der Knöpfe nie verdeckt; die End-to-End-Tests prüfen das bei jeder Änderung der App
+- Signierte Releases: dasselbe Paket im Nextcloud App Store und auf GitHub, mit einer SBOM und signierter Build-Provenienz
 
 ## Verwendung
 
@@ -94,10 +204,10 @@ Verwende ein eigenes Dienstkonto in Paperless, das kein Superuser ist, mit nur d
 | [`{{ owner_username }}`](#variablen-der-pfadvorlage) in der Pfadvorlage | **Anzeigen** für Benutzer | findet den Benutzernamen des Eigentümers jedes Dokuments |
 | Zusatzfelder in der Pfadvorlage, oder [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) | **Anzeigen** für Zusatzfelder | liest die Namen und die Auswahlwerte der Zusatzfelder |
 | [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) | **Anzeigen** für Notizen | liest die Notizen der Dokumente für ihre Begleitdateien: Paperless-ngx 3.6.2 und neuer schicken sie nur einem Konto, das Notizen ansehen darf |
-| [Eine gespeicherte Ansicht](#eine-gespeicherte-ansicht-spiegeln) als Archiv | **Anzeigen** für gespeicherte Ansichten, und die Ansicht selbst mit dem Konto geteilt | liest die Filter der Ansicht |
+| [Eine gespeicherte Ansicht](#eine-gespeicherte-ansicht-spiegeln) als Archiv oder [für einen Benutzer](#eine-gespeicherte-ansicht-für-einen-benutzer) | **Anzeigen** für gespeicherte Ansichten, und die Ansicht selbst mit dem Konto geteilt | liest die Filter der Ansicht |
 | [Speicherpfade von Paperless](#speicherpfade-von-paperless) | **Anzeigen** für Benutzer und für Zusatzfelder | findet den Eigentümer und die Zusatzfelder, die die Vorlage eines Speicherpfads verwenden kann |
 | Nextcloud-Eingang, oder [*An Paperless senden*](#aus-dateien-senden), standardmäßig für die Administratoren an | **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben | lädt die Dateien hoch und erfährt, ob Paperless sie importiert hat |
-| [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen*; **Anzeigen** für Dokumenttypen und Korrespondenten für Ordner, die einen nennen | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen, und findet den Dokumenttyp und den Korrespondenten eines Ordners |
+| [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen*; **Anzeigen** für Dokumenttypen, Korrespondenten und Zusatzfelder für Ordner, die einen oder eines nennen | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen, und findet den Dokumenttyp, den Korrespondenten und die Zusatzfelder eines Ordners |
 | [Importierte Dokumente ohne Eigentümer](#eigentümer-importierter-dokumente) | **Bearbeiten** für Dokumente | nimmt den Dokumenten, die die App gesendet hat, den Eigentümer |
 | Verbindungs-Checkliste | **Anzeigen** für UI-Einstellungen | liest die Berechtigungen des Kontos, damit **Verbindung testen** die des Eingangs und das Eigentum an den Dokumenten prüfen kann |
 | [Eigentum je Benutzer](#eigentum-je-benutzer) | **Anzeigen** für Benutzer, **Anzeigen** auf den Dokumenten jedes Benutzers, und mit dem Eingang **Bearbeiten** für Dokumente | findet den Eigentümer jedes Dokuments, spiegelt die Dokumente jedes Benutzers, und gibt dem Dokument eines Uploads den Benutzer von Paperless seines Benutzers |
@@ -167,7 +277,7 @@ rm -rf "${SECRETS}"
 Der letzte Befehl gibt `{"token":"…"}` aus: Gib dieses Token in **Paperless-API-Token** ein und klicke auf **Verbindung testen**. Für die anderen Module ergänze ihre Berechtigungen in der Liste, wie die Tabelle oben sie nennt:
 
 - `"add_tag"` für *Fehlende Tags anlegen*
-- `"view_customfield"` für Zusatzfelder in der Pfadvorlage, und mit `"view_note"` für die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv)
+- `"view_customfield"` für Zusatzfelder in der Pfadvorlage und für Ordner des Eingangs, die eines setzen, und mit `"view_note"` für die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv)
 - `"view_user"` und `"view_customfield"` für die [Speicherpfade von Paperless](#speicherpfade-von-paperless)
 - `"view_user"` für `{{ owner_username }}` und für das Eigentum je Benutzer, das mit Uploads auch `"change_document"` braucht
 - `"view_group"` für die Dokumente, die Paperless teilt
@@ -419,6 +529,32 @@ Nicht jeder in einem Haushalt soll jedes Dokument sehen. Mit **Tags, die ein Ben
 
 Ein Testlauf listet jede Änderung mit ihrem Benutzer, starte also nach einer Änderung der Tabelle einen: Der Testlauf ungespeicherter Zeilen verlangt zuerst ein Speichern, denn sie entscheiden, wessen Archive ein Lauf liest.
 
+<a id="a-saved-view-for-one-user"></a>
+
+#### Eine gespeicherte Ansicht für einen Benutzer
+
+Alles für dich und ein Teil für die Steuerberatung: Eine Zeile von *Tags, die ein Benutzer sehen darf* nimmt auch eine gespeicherte Ansicht von Paperless, neben Tags oder allein. Ihr Feld bietet die gespeicherten Ansichten unter den Tags an. Der Benutzer erhält die Dokumente, die Paperless in der Ansicht zeigt, etwa die Rechnungen dieses Jahres, in einem eigenen Archiv, während das Archiv des Zielbenutzers vollständig bleibt. Kommt ein Dokument in die Ansicht, bringt der nächste Lauf seine Kopie, und verlässt es die Ansicht, geht seine Kopie wie die eines Dokuments, das den letzten seiner Tags verloren hat.
+
+<!-- The picture comes from tests/e2e/screenshots.mjs. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-user-view-dark.png">
+  <img alt="Tags, die ein Benutzer sehen darf, aufgeklappt: eine Zeile mit dem Benutzer accountant und der gespeicherten Ansicht Tax return von Paperless und der Knopf Benutzer hinzufügen" src="images/de/settings-user-view-light.png">
+</picture>
+
+1. **Zeige dem Konto der App die Ansicht** und lass das Konto gespeicherte Ansichten anzeigen, wie es die ersten beiden Schritte von [Eine gespeicherte Ansicht spiegeln](#eine-gespeicherte-ansicht-spiegeln) sagen.
+2. **Füge den Benutzer** zur Tabelle hinzu, wähle die Ansicht in seiner Zeile und speichere. Der Benutzer braucht ein Konto in Nextcloud, keines in Paperless.
+3. **Starte einen Testlauf.** Sein Bericht nennt jede Kopie, die der Benutzer erhalten würde. **Verbindung testen** sagt, wie viele Dokumente die Ansicht zeigt.
+
+Was für eine solche Ansicht gilt:
+
+- **Sie zeigt nie mehr, als dein Archiv enthält.** Der Eingang von Paperless, ausgeschlossene Tags, Tags zum Spiegeln und eine gespeicherte Ansicht für das Archiv lassen ein Dokument für alle aus, was auch immer die Ansicht eines Benutzers zeigt.
+- **Wer die Ansicht in Paperless ändern darf, entscheidet, was der Benutzer sieht,** denn die Läufe folgen ihren Filtern. Teile sie also mit dem Konto der App zum Anzeigen und mit niemandem zum Bearbeiten.
+- **Keine unsichere Antwort nimmt eine Kopie weg.** Solange die Ansicht gar kein Dokument zeigt oder ihre Suche ein Dokument nicht mehr findet, etwa während Paperless seinen Suchindex neu aufbaut, bleiben die Kopien, und der Bericht sagt es. Um den Zugang eines Benutzers zu beenden, entferne seine Zeile: Die nächsten Läufe nehmen jede Kopie weg.
+- **Eine Ansicht, der ein Lauf nicht folgen kann, hält nur dieses Archiv an.** Wurde die Ansicht gelöscht, ist sie nicht mehr mit dem Konto geteilt oder hat sie einen Filter, den die App nicht kennt, behält der Benutzer, was er hat, und erhält nichts Neues, und der Bericht nennt den Grund. Jedes andere Archiv geht weiter.
+- **Paperless Unified Search kennt nur die Tags.** In der Suche, im Dashboard und in seinen Benachrichtigungen zeigt es dem Benutzer die Dokumente mit einem der Tags seiner Zeile und keines, das ihm nur eine Ansicht gibt. In Dateien findet er sie alle.
+
+Die Einstellung merkt sich die ID der Ansicht zwischen den Tags, etwa `accountant = Steuer, view:3`, sodass ein neuer Name in Paperless nichts ändert.
+
 <a id="folder-names"></a>
 
 ### Ordnernamen
@@ -554,7 +690,7 @@ Das Archiv spiegelt jedes Dokument, das das Konto des Tokens in Paperless sehen 
 
 **Nur Dokumente mit diesen Tags spiegeln** dreht das um, für ein Archiv eines Teils von Paperless, etwa der Dokumente, die eine Familie teilt: Mit Tags in der Liste, etwa `Nextcloud`, spiegelt das Archiv nur die Dokumente, die mindestens einen davon haben, und lässt die anderen in Paperless in Ruhe. Ein ausgeschlossener Tag und der Posteingang gehen weiter vor, sodass ein Dokument mit den Tags `Nextcloud` und `Private` draußen bleibt. Leer, wie sie es von Anfang an ist, spiegelt die Liste jedes Dokument.
 
-Ein Dokument, das das Archiv verlässt, weil es seinen letzten Tag zum Spiegeln verloren oder einen ausgeschlossenen Tag bekommen hat, verliert seine Kopie im nächsten Lauf, den der Bericht als *Ausgeschlossen* führt: Die Kopie geht, wie es die [Löschsicherheit](#löschsicherheit) beschreibt, mit den Ordnern, die sie leert, im Rahmen der [Batchgröße](#batchgröße). Bekommt das Dokument seinen Tag wieder, exportiert es der nächste Lauf wieder. Ein Testlauf zeigt, welche Kopien eine neue Liste entfernen würde, bevor du sie speicherst, und die Vorschau unter der Pfadvorlage markiert die neuesten Dokumente, die ein Lauf überspringt.
+Ein Dokument, das das Archiv verlässt, weil es seinen letzten Tag zum Spiegeln verloren oder einen ausgeschlossenen Tag bekommen hat, verliert seine Kopie im nächsten Lauf, den der Bericht als *Ausgeschlossen* führt: Die Kopie geht, wie es die [Löschsicherheit](#löschsicherheit) beschreibt, mit den Ordnern, die sie leert, im Rahmen der [Batchgröße](#batchgröße). Bekommt das Dokument seinen Tag wieder, exportiert es der nächste Lauf wieder. Ein Testlauf zeigt, welche Kopien eine neue Liste entfernen würde, bevor du sie speicherst, und wie viele insgesamt, wenn ein Lauf sie nicht auf einmal entfernt (`COPIES GO` auf der Kommandozeile), sodass eine Liste, die ein Archiv von Tausenden leert, nicht nach hundert aussieht. Die Vorschau unter der Pfadvorlage markiert die neuesten Dokumente, die ein Lauf überspringt.
 
 Ein Lauf vergleicht die Namen ohne Rücksicht auf Groß- und Kleinschreibung, wie bei den ausgeschlossenen Tags, und das Feld übernimmt die Schreibweise von Paperless. Jeder Tag zum Spiegeln muss ein Tag von Paperless sein: Ein Name mit einem Tippfehler, oder einer, der in Paperless gelöscht wurde, würde sonst die Kopien jedes Dokuments entfernen, das bleiben soll. Deshalb hält der Export an, bevor sich eine Datei ändert, mit *Paperless hat keinen Tag namens „…“, den „Nur Dokumente mit diesen Tags spiegeln“ nennt*, und die Vorschau unter der Pfadvorlage sagt dasselbe schon beim Tippen; der Eingang schickt seine Dateien weiter.
 
@@ -592,7 +728,7 @@ Was eine Änderung der Ansicht in Paperless bewirkt:
 | Ein Tag, ein Korrespondent, ein Dokumenttyp oder ein Speicherpfad ihrer Filter wird gelöscht | Dasselbe. Nimm ihn in Paperless aus der Ansicht, und die Läufe gehen weiter. |
 | Sie hat einen Filter, den die App nicht kennt, oder *Ähnliche Dokumente*, deren Ergebnis sich mit jedem neuen Dokument ändert | Dasselbe, schon auf der Einstellungsseite. |
 
-Die Ansicht zeigt, was Paperless dem *Konto der App* in ihr zeigt, und das kann weniger sein, als du siehst. Ein Archiv spiegelt eine Ansicht; wer von einem vollständigen Archiv nur einen Teil sehen soll, bekommt ihn mit [Tags, die ein Benutzer sehen darf](#tags-die-ein-benutzer-sehen-darf) ([Entscheidung 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
+Die Ansicht zeigt, was Paperless dem *Konto der App* in ihr zeigt, und das kann weniger sein, als du siehst. Ein Archiv spiegelt eine Ansicht; wer von einem vollständigen Archiv nur einen Teil sehen soll, bekommt [eine eigene Ansicht](#eine-gespeicherte-ansicht-für-einen-benutzer) oder [Tags, die er sehen darf](#tags-die-ein-benutzer-sehen-darf) ([Entscheidung 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
 
 #### Ein Tag, der in Paperless umbenannt oder gelöscht wird
 
@@ -773,6 +909,18 @@ Eine Datei kann ihre Tags zu Paperless mitbringen, wie es der Consume-Ordner von
 </picture>
 
 - **Ein Ordner kann statt eines Tags den Dokumenttyp oder den Korrespondenten nennen:** Eine Datei in `Eingang/Dokumenttyp=Rechnung` kommt als *Rechnung* in Paperless an, und eine in `Eingang/Dokumenttyp=Rechnung/Korrespondent=Example GmbH` als Rechnung der *Example GmbH*, sodass ein Scanner mit einem Ordner für jede seiner Tasten seine Scans von selbst einordnet. Das geht mit *Unterordner werden zu Tags*, zusammen mit Ordnern für Tags und in jeder Sprache der App, etwa auch `Type=Invoice`. Namen werden gefunden wie die von Tags, auch nach einer Umbenennung, und von zwei Ordnern für dasselbe Feld zählt der innere. Die App legt weder einen Dokumenttyp noch einen Korrespondenten an: Eine Datei, deren Ordner einen nennt, den das Konto nicht sieht, geht ohne ihn, und der Bericht sagt es einmal (`FOLDERS UNKNOWN: …` auf der Kommandozeile).
+- **Ein Ordner kann ein Zusatzfeld setzen:** Sobald Paperless ein Zusatzfeld *Projekt* hat, bekommt eine Datei in `Eingang/Projekt=Haus` darin den Wert *Haus*, neben den Tags, dem Dokumenttyp und dem Korrespondenten ihrer anderen Ordner. Der Name vor dem Gleichheitszeichen ist der des Felds, gleich in welcher Schreibweise, und findet es auch nach einer Umbenennung. Was dahinter steht, muss ein Wert des Felds sein:
+
+    | Typ in Paperless | Im Namen des Ordners |
+    | --- | --- |
+    | Text, Langer Text | `Projekt=Haus`, im Typ Text höchstens 128 Zeichen |
+    | Auswählen | `Priorität=Hoch`, eine der Optionen |
+    | Zahl, Ganzzahl | `Seiten=12`, `Gewicht=4,25` oder `Gewicht=4.25` |
+    | Währung | `Betrag=12,50` oder `Betrag=EUR12,50` |
+    | Datum | `Fällig=2026-12-23` |
+    | Wahrheitswert | `Bezahlt=ja` oder `Bezahlt=nein`, in jeder Sprache der App |
+
+    Ein Wert, der keiner seines Felds ist, geht den Weg eines Namens, den Paperless nicht hat: Die Datei geht ohne ihn, und der Bericht sagt es. Eine Webadresse und ein Verweis auf ein Dokument passen in keinen Ordnernamen. Ohne ein Zusatzfeld seines Namens ist ein solcher Ordner ein Tag wie bisher, ebenso auf Paperless-ngx vor 2.19, das beim Hochladen keinen Wert annimmt, und für ein Konto ohne die Berechtigung **Anzeigen** für Zusatzfelder.
 - **Das Konto der App findet nur die Tags, die es anzeigen darf:** die ohne Eigentümer, seine eigenen und die, die mit ihm geteilt sind. Paperless macht den Menschen, der einen Tag anlegt, zu seinem Eigentümer, also teile einen vorhandenen Tag mit dem Konto (oder entferne seinen Eigentümer), bevor du die Funktion einschaltest; sonst findet das Konto ihn nicht, und mit *Fehlende Tags anlegen* legt der Lauf einen zweiten Tag mit demselben Namen an.
 - **Ein Name, zu dem das Konto keinen Tag findet,** hält die Datei nicht auf: Sie geht ohne diesen Tag, und der Bericht des Laufs sagt das einmal, in einem Hinweis auf der Einstellungsseite (`TAGS UNKNOWN: Paperless shows the account no tag named 2026, …` auf der Kommandozeile), mit einer Warnung im Nextcloud-Protokoll. Lege den Tag in Paperless an oder teile ihn mit dem Konto, und die nächsten Dateien bekommen ihn.
 - **Ein Ordner, dessen Tag du in Paperless umbenennst,** gibt diesen Tag unter seinem neuen Namen weiter, und der Bericht sagt es einmal. Hat Paperless wieder einen Tag mit dem Namen des Ordners, gibt der Ordner diesen.
@@ -825,7 +973,7 @@ Eine Datei muss nicht über den Eingang gehen: **An Paperless senden** im Menü 
 - **Ein Ordner sendet die Dateien unter ihm,** ohne versteckte, höchstens so viele in einem Klick, wie die Batchgröße erlaubt; sende die Unterordner eines größeren Ordners einzeln. Mit *Unterordner werden zu Tags* bekommt eine Datei in `Steuer/2026` unterhalb des gesendeten Ordners die Tags *Steuer* und *2026*, und jede Datei bekommt die *Tags für jeden Import*, wie aus dem [Eingang](#tags-des-eingangs). Ein Tag, den Paperless nicht hat, bleibt weg, wie beim Eingang, und wird genannt: Der Absender bekommt eine Benachrichtigung, *Ohne die Tags … an Paperless gesendet*, die die Dateien aufzählt, und das Nextcloud-Protokoll eine Warnung.
 - **Paperless bekommt jede Datei einmal:** Der Job fragt Paperless zuerst nach einem Dokument mit dem Inhalt der Datei, über ihre Prüfsumme, und hat Paperless eines, gefunden über die SHA-256 der Datei oder bestätigt durch die seines Originals, nennt es die Benachrichtigung statt eines Uploads, den Paperless-ngx 3.x als zweites Dokument importieren würde. Eine Datei, die auf ihren Upload oder ihre Aufgabe wartet, ist schon unterwegs, und ein zweiter Klick sendet sie nicht noch einmal.
 - **Dateien des Archivs bleiben außen vor:** Eine Datei, deren Name eine Markierung wie `[P123]` trägt, ist schon ein Dokument von Paperless, und die Dateien des Basisordners, etwa der Eingang und das Archiv, gehören den Läufen, beim [Eigentum je Benutzer](#eigentum-je-benutzer) die des Basisordners jedes Benutzers: Verschiebe eine Datei in den Eingang, um sie von dort zu senden. Das Menü lässt die Aktion bei Dateien mit Markierung weg; ein Klick auf eine andere Datei des Basisordners antwortet, dass die Läufe sich um sie kümmern. Nextcloud prüft jeden Klick erneut, zusammen mit der Gruppe und dass die Person jede Datei lesen und herunterladen darf: Eine Freigabe, deren Besitzer nur das Ansehen erlaubt, bleibt außen vor.
-- **Kann Paperless eine Datei gerade nicht annehmen,** wartet das Hochladen 15 Minuten, dann jedes Mal doppelt so lange, und gibt nach dem sechsten auf, mit einer Benachrichtigung; eine Datei, die Paperless ablehnt, etwa eine eines Typs, den es nicht nimmt, wird nicht noch einmal hochgeladen. Eine Aufgabe, die Paperless einen Tag nach dem Upload nicht beendet hat oder dem Konto der App nicht zeigt, beendet den Import: als importiert, wenn Paperless bis dahin ein Dokument mit dem Inhalt der Datei hat, und sonst mit einer Benachrichtigung, die sagt, was zu tun ist, da Paperless das Dokument noch anlegen kann. Eine Datei, die vor ihrem Upload gelöscht wurde oder deren Absender kein Konto mehr hat, endet mit einer Benachrichtigung; kann Nextcloud die Datei aus einem anderen Grund nicht nachschlagen, etwa solange ein Benutzer-Backend wie LDAP nicht antwortet, wartet die Datei auf ihren nächsten Versuch wie nach einem fehlgeschlagenen Upload.
+- **Kann Paperless eine Datei gerade nicht annehmen,** wartet das Hochladen 15 Minuten, dann jedes Mal doppelt so lange, und gibt nach dem sechsten auf, mit einer Benachrichtigung; eine Datei, die Paperless ablehnt, etwa eine eines Typs, den es nicht nimmt, wird nicht noch einmal hochgeladen. Eine Aufgabe, die Paperless einen Tag nach dem Upload nicht beendet hat oder dem Konto der App nicht zeigt, beendet den Import: als importiert, wenn Paperless bis dahin ein Dokument mit dem Inhalt der Datei hat, und sonst mit einer Benachrichtigung, die sagt, was zu tun ist, da Paperless das Dokument noch anlegen kann. Solange Paperless die Frage nach der Aufgabe mit einem Fehler beantwortet, wartet der Import, höchstens eine Woche. Eine Datei, die vor ihrem Upload gelöscht wurde oder deren Absender kein Konto mehr hat, endet mit einer Benachrichtigung; kann Nextcloud die Datei aus einem anderen Grund nicht nachschlagen, etwa solange ein Benutzer-Backend wie LDAP nicht antwortet, wartet die Datei auf ihren nächsten Versuch wie nach einem fehlgeschlagenen Upload.
 
 **In Paperless öffnen** steht im Menü jeder Datei, deren Name eine Markierung wie `[P123]` trägt, etwa jeder Kopie des Archivs, für alle, die die Datei sehen, auch über eine Freigabe: Es öffnet das Dokument in Paperless, unter der [Paperless-Adresse im Browser](#the-address-of-paperless-in-the-browser), wo Paperless nach seiner eigenen Anmeldung fragt und das Dokument nur denen zeigt, denen es das erlaubt. So erfährt jeder Benutzer von Dateien diese Adresse; die [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) nennen sie auch.
 
@@ -854,7 +1002,7 @@ Dateien können auch von selbst zu Paperless gehen: **An Paperless senden** ist 
   <img src="images/diagrams/how-a-rule-of-flow-sends-a-file-to-paperless.de.svg" alt="Wie eine Regel von Flow eine Datei an Paperless sendet: Jemand lädt eine Datei in Nextcloud hoch, ändert, verschiebt, kopiert oder taggt sie. Flow prüft die Bedingungen der Regeln der Administratoren mit der Aktion An Paperless senden, etwa den Typ der Datei, einen Tag ihres Ordners oder die Gruppe der Person. Passt eine Regel, reiht Paperless Sync die Datei für ihren Eigentümer mit den Tags jeder passenden Regel ein, außer die App ist nicht verbunden, die Datei liegt im Ordner von Paperless Sync, hat eine Markierung wie [P123] oder wartet schon. Mit dem nächsten Cron-Lauf lädt der Hintergrundjob sie wie eine Datei aus Dateien hoch, mit den Tags für jeden Import des Eingangs und denen der Regel, und verfolgt ihre Aufgabe. Der Eigentümer erfährt von einem Import, den Paperless abgelehnt hat oder der gescheitert ist; einer, der geklappt hat, steht im Protokoll. Die Datei bleibt, wo sie ist.">
 </picture>
 
-- **Nur Administratoren legen solche Regeln an,** denn die Uploads nutzen das API-Token der App, wie aus Dateien. *Gruppe, die Dateien senden darf* ist die Gruppe der Aktion in Dateien und begrenzt keine Regel: Ihre Bedingungen wählen, wessen Dateien sie sendet. Der Hintergrundjob sendet sie mit dem nächsten Cron-Lauf, für den Eigentümer jeder Datei; eine Datei ohne Eigentümer, etwa in einem Gruppenordner, für die Person, die sie geschrieben hat. Solange die App nicht mit Paperless verbunden ist, sendet eine Regel nichts.
+- **Nur Administratoren legen solche Regeln an,** denn die Uploads nutzen das API-Token der App, wie aus Dateien. *Gruppe, die Dateien senden darf* ist die Gruppe der Aktion in Dateien und begrenzt keine Regel: Ihre Bedingungen wählen, wessen Dateien sie sendet. Der Hintergrundjob sendet sie mit dem nächsten Cron-Lauf, für den Eigentümer jeder Datei; eine Datei ohne Eigentümer, etwa in einem Gruppenordner, für die Person, die sie geschrieben hat. Solange die App nicht mit Paperless verbunden ist, sendet eine Regel nichts. Das Konto der App braucht dafür **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben, auch solange der Eingang aus ist und keine Gruppe senden darf: Die Einstellungen und *Verbindung testen* kennen die Regeln von Flow nicht.
 - **Wann die Regel läuft:** *Datei erstellt* und *Datei aktualisiert* senden eine neue oder geänderte Datei, *Datei umbenannt* und *Datei kopiert* eine Datei, die dorthin kommt, wo die Regel passt, und *Schlagwort zugewiesen* eine Datei in dem Moment, in dem jemand ihr einen Tag gibt. Eine Datei, die auf ihren Upload oder ihre Aufgabe wartet, wird nicht noch einmal eingereiht, weder durch ein zweites Ereignis noch durch eine zweite Regel; die Tags jeder Regel, die zum Ereignis passt, gehen mit ihr.
 - **Die Tags der Regel** folgen den Einstellungen des [Eingangs](#tags-des-eingangs): Einen Tag, den Paperless nicht hat, legt *Fehlende Tags anlegen* an, sonst bleibt er weg, und der Besitzer der Dateien erfährt es in einer Benachrichtigung, die die Tags und die Dateien nennt, mit einer Warnung im Nextcloud-Protokoll, wie der Eingang es meldet. Flow speichert keinen Namen mit einem Komma oder Zeilenumbruch, die die Namen trennen, und keinen, der länger ist als die 128 Zeichen, die Paperless speichert.
 - **Dateien des Archivs bleiben außen vor,** wie aus Dateien: die Dateien des Basisordners, beim Eigentum je Benutzer des Basisordners jedes Benutzers, die die Läufe schreiben, etwa die Kopien des Archivs und die Dateien des Eingangs, und jede Datei, deren Name eine Markierung wie `[P123]` hat, damit eine Regel für jedes neue PDF das Archiv nicht zurück an Paperless sendet. Eine Datei, deren Inhalt Paperless nach seiner Prüfsumme schon hat, wird nicht noch einmal hochgeladen.
@@ -1051,7 +1199,7 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
 
 - der Nextcloud-Benutzer, dem das Archiv gehört, ausgewählt aus den [Benutzern von Nextcloud](guide.de.md#zielbenutzer-und-tags), und der Basisordner in den Dateien dieses Benutzers, mit [Namen in der Sprache von Nextcloud](guide.de.md#ordnernamen)
 - wer die Dokumente erhält: der Zielbenutzer alle, oder [jeder Benutzer die, die ihm in Paperless gehören](guide.de.md#eigentum-je-benutzer)
-- zugeklappt: die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags erhalten
+- zugeklappt: die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags oder aus einer [gespeicherten Ansicht](guide.de.md#a-saved-view-for-one-user) erhalten
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-owner-dark.png">
@@ -1101,7 +1249,7 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
 
 ### Dateien an Paperless senden
 
-- der [Eingangsordner](guide.de.md#nextcloud-inbox), seine Unterordner und ob sie zu [Tags](guide.de.md#tags-des-eingangs) werden oder den Dokumenttyp oder den Korrespondenten nennen, und ob eine importierte Datei den Eingang verlässt; Videos, Programme und Archive bleiben immer dort
+- der [Eingangsordner](guide.de.md#nextcloud-inbox), seine Unterordner und ob sie zu [Tags](guide.de.md#tags-des-eingangs) werden oder den Dokumenttyp, den Korrespondenten oder ein Zusatzfeld nennen, und ob eine importierte Datei den Eingang verlässt; Videos, Programme und Archive bleiben immer dort
 - die Gruppe, deren Mitglieder [Dateien aus Dateien an Paperless senden](guide.de.md#aus-dateien-senden) dürfen
 - zugeklappt: die Tags für jeden Import, ob die App die anlegt, die Paperless fehlen, der [Eigentümer importierter Dokumente](guide.de.md#eigentümer-importierter-dokumente) in Paperless und der Fehlerordner
 
@@ -1180,7 +1328,7 @@ Die Seite und jeder Fehler, den die App erklärt, stehen in der Sprache des Admi
   <img src="images/diagrams/how-the-report-shows-a-change.de.svg" alt="Wie der Bericht eine Änderung zeigt: Für jede Änderung schreibt ein Lauf eine Zeile auf Englisch und daneben einen Eintrag mit der Art der Änderung, der ID des Dokuments, der Datei und einem Detail, etwa dem Grund von Paperless. Die Kommandozeile und Bericht kopieren nehmen die Zeilen. Die Einstellungsseite zeigt die Einträge in der Sprache des Administrators, die Fehler zuerst, dann die Hinweise, dann die Änderungen in der Reihenfolge des Laufs; jeden mit einem farbigen Abzeichen, einem Filter für jede Art und einem Link zum Ordner der Datei in Dateien, wenn der Administrator der Zielbenutzer ist und die Datei dort liegt.">
 </picture>
 
-Der Bericht zählt jede Änderung und listet bis zu 100 Zeilen davon auf. Ein Lauf mit mehr Zeilen listet seine Fehler, Löschungen, das Entfernen ausgeschlossener Kopien, Verschiebungen in den Gelöscht-Ordner und fehlgeschlagene Importe zuerst auf, an Stelle von Exporten, Verschiebungen und Importen, und sagt, wie viele Zeilen er auslässt, sodass ein Testlauf nie eine Löschung hinter hundert Importen versteckt; `SCAN INCOMPLETE` und `EXPORT STOPPED` bleiben immer. Der Status behält die ersten 50 Fehler des Laufs und zählt die übrigen.
+Der Bericht zählt jede Änderung und listet bis zu 100 Zeilen davon auf. Ein Lauf mit mehr Zeilen listet seine Fehler, Löschungen, das Entfernen ausgeschlossener Kopien, Verschiebungen in den Gelöscht-Ordner und fehlgeschlagene Importe zuerst auf, an Stelle von Exporten, Verschiebungen und Importen, und sagt, wie viele Zeilen er auslässt, sodass ein Testlauf nie eine Löschung hinter hundert Importen versteckt; die Hinweise, etwa `SCAN INCOMPLETE`, `EXPORT STOPPED` und `COPIES GO`, bleiben immer. Der Status behält die ersten 50 Fehler des Laufs und zählt die übrigen.
 
 Das Nextcloud-Protokoll hat eine Warnung, mit der ID des Dokuments und seinem Pfad, wenn ein Fehler eines Dokuments zum ersten Mal auftritt oder sich ändert; ein Fehler, der in jedem Lauf wiederkommt, wird einmal protokolliert. Ein Lauf, der als Ganzes scheitert, wird als Fehler protokolliert.
 

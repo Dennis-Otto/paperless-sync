@@ -34,6 +34,8 @@ final class ConnectionChecklist {
 	public ?array $listedTags = null;
 	/** The saved view of the settings, as the last checks() read it, for the save as well; null without one that a run can follow. */
 	public ?SavedView $listedView = null;
+	/** @var array<int, SavedView> the same for the views that users may see, by their IDs */
+	public array $listedUserViews = [];
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -47,16 +49,17 @@ final class ConnectionChecklist {
 	/**
 	 * The checks of Paperless, with $token to the URL of $config and its local network, in
 	 * per-user ownership who gets the documents of whom, and whether Paperless has the excluded tags
-	 * and the tags of the users with tags, once Paperless answered, then whether the target user may create files in the
+	 * and the tags and saved views of the users with tags, once Paperless answered, then whether the target user may create files in the
 	 * base folder, which every run needs, whatever Paperless answered, and with users with tags
 	 * whether a share of the target user shows them more than their tags.
 	 *
 	 * @param Known $known the tags that the app keeps, by which it knows a renamed one (ConfigService::knownTags())
 	 * @param KnownUsers $knownUsers the users of Paperless that the app keeps, by which it knows a renamed one (ConfigService::knownUsers())
 	 * @param KnownView|null $knownView the saved view that the app keeps, by which it knows one of another connection (ConfigService::knownView())
+	 * @param array<int, KnownView> $knownUserViews the same for the views that users may see (ConfigService::knownUserViews())
 	 * @return list<ConnectionCheck>
 	 */
-	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = [], array $knownUsers = [], ?array $knownView = null): array {
+	public function checks(SyncConfig $config, #[\SensitiveParameter] string $token, array $known = [], array $knownUsers = [], ?array $knownView = null, array $knownUserViews = []): array {
 		$paperless = $this->clients->connect(PaperlessConnection::of($config, $token));
 		$checks = $paperless->preflight($config);
 		$answered = array_filter($checks, static fn (ConnectionCheck $check): bool => $check->blocks()) === [];
@@ -71,6 +74,10 @@ final class ConnectionChecklist {
 		$savedView = $config->exportEnabled && $answered ? $this->savedView($config, $paperless, $knownView) : null;
 		if ($savedView !== null) {
 			$checks[] = $savedView;
+		}
+		$this->listedUserViews = [];
+		if ($config->exportEnabled && $answered) {
+			array_push($checks, ...$this->userViews($config, $paperless, $knownUserViews));
 		}
 		$checks[] = $this->folder($config);
 		$shares = $this->tagShares->check($config);
@@ -90,7 +97,7 @@ final class ConnectionChecklist {
 	 * @return list<ConnectionCheck>
 	 */
 	private function tags(SyncConfig $config, PaperlessClientInterface $paperless, array $known): array {
-		$users = UserTags::of($config)->users() !== [];
+		$users = UserTags::of($config)->named();
 		try {
 			$this->listedTags = $paperless->tags()['names'];
 		} catch (\Throwable $exception) {
@@ -154,11 +161,42 @@ final class ConnectionChecklist {
 			return null;
 		}
 		$this->listedView = $view->view;
+
+		return self::documentsOf($view, ConnectionCheck::SAVED_VIEW, 'saved_view');
+	}
+
+	/**
+	 * How many documents each saved view shows that users may see, or why the runs leave the archives of
+	 * these users as they are, which a save goes on with, as with a tag that Paperless lacks.
+	 *
+	 * @param array<int, KnownView> $known
+	 * @return list<ConnectionCheck>
+	 */
+	private function userViews(SyncConfig $config, PaperlessClientInterface $paperless, array $known): array {
+		$tags = UserTags::of($config);
+		$views = UserViews::read($tags, $paperless, $known);
+		$this->listedUserViews = $views->followed();
+		$checks = [];
+		foreach ($tags->users() as $user) {
+			$failure = $views->failure($tags->viewsOf($user));
+			if ($failure !== null) {
+				$checks[] = new ConnectionCheck(ConnectionCheck::USER_TAGS, ConnectionCheck::WARNING, 'Archive of %1$s: %2$s', [$user, $failure], 'The runs leave the archive of this user as it is until they can follow the view.', [], false, FollowedTags::USERS);
+			}
+		}
+		foreach ($views->following($tags->views()) as $view) {
+			$checks[] = self::documentsOf($view, ConnectionCheck::USER_TAGS, FollowedTags::USERS);
+		}
+
+		return $checks;
+	}
+
+	/** How many documents a saved view shows, with a warning for one that shows none. */
+	private static function documentsOf(MirroredView $view, string $id, string $setting): ConnectionCheck {
 		$found = [$view->view->name, (string)$view->scan->listed];
 
 		return $view->scan->listed === 0
-			? new ConnectionCheck(ConnectionCheck::SAVED_VIEW, ConnectionCheck::WARNING, 'Documents in the saved view %1$s: %2$s', $found, 'While the view shows no document, none comes to Nextcloud, and copies that are there already stay.', [], false, 'saved_view')
-			: ConnectionCheck::passed(ConnectionCheck::SAVED_VIEW, 'Documents in the saved view %1$s: %2$s', $found);
+			? new ConnectionCheck($id, ConnectionCheck::WARNING, 'Documents in the saved view %1$s: %2$s', $found, 'While the view shows no document, none comes to Nextcloud, and copies that are there already stay.', [], false, $setting)
+			: ConnectionCheck::passed($id, 'Documents in the saved view %1$s: %2$s', $found);
 	}
 
 	/** Whether the target user may create files in the base folder, which every run needs. */

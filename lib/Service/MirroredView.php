@@ -16,8 +16,9 @@ use OCA\PaperlessSync\Model\SyncConfig;
 use RuntimeException;
 
 /**
- * The saved view of Paperless whose documents the archive mirrors, as one run sees it: which
- * documents Paperless shows in it, and for which of the others that is sure enough to remove a copy.
+ * A saved view of Paperless whose documents the archive mirrors, or that a user may see
+ * (UserViews), as one run sees it: which documents Paperless shows in it, and for which of the
+ * others that is sure enough to remove a copy.
  *
  * The settings hold the ID of the view, so a new name changes nothing. A run stops before a copy
  * moves when Paperless no longer shows the view, when a rule of it can't be followed or names a tag
@@ -59,11 +60,21 @@ final class MirroredView {
 	 * @throws RuntimeException when Paperless can't be read
 	 */
 	public static function read(SyncConfig $config, PaperlessClientInterface $paperless, ?array $known, ?array $listed = null, ?array $documentIds = null): ?self {
-		if ($config->savedView === 0) {
-			return null;
-		}
-		$known = $known !== null && $known['id'] === $config->savedView ? $known : null;
-		$view = self::find($paperless, $config->savedView, $known['name'] ?? '');
+		return $config->savedView === 0 ? null : self::of($config->savedView, $paperless, $known, $listed, $documentIds);
+	}
+
+	/**
+	 * The view with an ID; the parameters are those of read().
+	 *
+	 * @param KnownView|null $known
+	 * @param array{tags: array<array-key, string>, correspondents: array<array-key, string>, 'document types': array<array-key, string>, 'storage paths': array<array-key, string>}|null $listed
+	 * @param list<int>|null $documentIds
+	 * @throws InvalidSettingException when the run can't follow the view
+	 * @throws RuntimeException when Paperless can't be read
+	 */
+	public static function of(int $id, PaperlessClientInterface $paperless, ?array $known, ?array $listed = null, ?array $documentIds = null): self {
+		$known = $known !== null && $known['id'] === $id ? $known : null;
+		$view = self::find($paperless, $id, $known['name'] ?? '');
 		if ($known !== null && $known['other'] && $known['name'] !== $view->name) {
 			throw new InvalidSettingException('The connection to Paperless changed since the saved view %1$s was chosen, and the view with its ID is %2$s there, so every copy stays as it is. Check the saved view in the settings and save them.', [$known['name'], $view->name], 'saved_view');
 		}

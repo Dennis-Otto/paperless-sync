@@ -305,6 +305,14 @@ elif mode == "view-copies-stay":
     expect("errors", 0)
     if not any(str(action).startswith("COPIES STAY (2): the saved view Household invoices shows no document at all") for action in payload.get("actions", [])):
         raise AssertionError(f"view-copies-stay: the report doesn't say why the copies stay: {payload!r}")
+elif mode in ("user-view-empty", "user-view-deleted"):
+    # The archive of the user with the view stays as it is, and the others go on.
+    expect("removedReassigned", 0)
+    expect("removedExcluded", 0)
+    expect("errors", 0 if mode == "user-view-empty" else 1)
+    says = "[e2e-other] COPIES STAY (1): the saved view" if mode == "user-view-empty" else "[e2e-other] ERROR: Archive of e2e-other: Paperless does not show the account of the app the saved view"
+    if not any(str(action).startswith(says) for action in payload.get("actions", [])):
+        raise AssertionError(f"{mode}: the report doesn't say why the copy stays: {payload!r}")
 elif mode == "view-followed":
     expect("removedExcluded", 1)
     expect("unchanged", 1)
@@ -315,11 +323,13 @@ elif mode in ("view-saved", "view-off"):
 elif mode == "import-fields":
     expect("importsSubmitted", 1)
     expect("errors", 0)
-    expect_action("IMPORT: Documents/Paperless/Inbox/Type=Invoice/Correspondent=Example GmbH/bill.pdf (tags: Scanned; document type: Invoice; correspondent: Example GmbH)")
+    expect_action("IMPORT: Documents/Paperless/Inbox/Type=Invoice/Correspondent=Example GmbH/Invoice number=INV-7/bill.pdf (tags: Scanned; document type: Invoice; correspondent: Example GmbH; custom fields: Invoice number=INV-7)")
 elif mode == "mock-fields":
     bill = [upload for upload in payload.get("uploads", []) if upload.get("filename") == "bill.pdf"]
     if len(bill) != 1 or bill[0].get("fields") != {"correspondent": 4, "document_type": 7}:
         raise AssertionError(f"mock-fields: the upload of bill.pdf has another correspondent or document type: {bill!r}")
+    if bill[0].get("values") != {"1": "INV-7"}:
+        raise AssertionError(f"mock-fields: the upload of bill.pdf has other values of custom fields: {bill!r}")
 elif mode == "trash":
     expect("movedToTrash", 1)
     expect("errors", 0)

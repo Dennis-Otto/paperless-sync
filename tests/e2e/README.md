@@ -103,6 +103,7 @@ The scenarios share one installation of Nextcloud and build on each other, so a 
 A run without either variable runs everything, which is what the CI does: `scripts/check-project.sh` fails when a workflow sets them. It also fails when a function `scenario_<name>` of `run.sh` has no entry in the list, which would leave it out of every run, or when an entry has no function or comes before what it needs; each start of `run.sh` stops for the same reasons.
 
 - A check in the browser runs with the scenario of its name, `files` and `flow`. `E2E_BROWSER` names others instead, `accessibility`, `keyboard`, `settings`, `files` and `flow`, or `none`; without `E2E_ONLY`, only what they need runs before them. `E2E_ONLY=browser` runs all five, and `E2E_ACCESSIBILITY=0` none of them.
+- `excluded-tags`, `deletion` and `inbox` end without the copy that most scenarios of the archive read, and a later one, `quota` or `restore`, brings it back. A selection that runs a scenario of the archive after that one runs it as well: `E2E_ONLY="status conflicts"` runs `restore` between them. `BRINGS_BACK` of `run.sh` names these pairs.
 - Every scenario prints `The scenario <name> starts after <seconds> s.`, and a run that fails names the scenario and the command that runs it alone, after the line `The end-to-end tests fail`.
 - A scenario that fails alone but passes in a full run lacks a name in its entry: add the scenario that leaves what it needs.
 - `E2E_COVERAGE=1` applies [the floors of the coverage](#coverage-of-the-javascript) only to all of the checks in the browser, as a selection runs less of the scripts. It reports the table all the same.
@@ -148,7 +149,7 @@ A run without either variable runs everything, which is what the CI does: `scrip
 | `failing-mirror` | a mirror that keeps failing and recovers: notifications, setup check, status API and the health check with its token |
 | `per-user` | per-user ownership and the inbox of each user |
 | `shared` | the documents that Paperless shares through a group |
-| `user-tags` | the tags that a user may see, a share of the archive that shows them more, and their copies once their line is gone |
+| `user-tags` | the tags and the saved view that a user may see, a share of the archive that shows them more, and their copies once their line is gone, or while the view is empty or deleted |
 | `no-owner` | the imported documents without an owner in Paperless: of the inbox, of a file that Paperless splits by its barcodes, and of *Send to Paperless* |
 | `languages` | the settings in every language of `l10n/`, first with Nextcloud in French, and `languages.mjs` |
 

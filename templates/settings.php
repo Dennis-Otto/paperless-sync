@@ -396,12 +396,12 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 					</label>
 				</div>
 				<p id="paperless-sync-ownership-hint" class="settings-hint"><?php p($l->t('With "Each user", everyone finds the documents of their user of Paperless in their own files. The target user gets those without an owner and those whose owner has no user of Nextcloud.')); ?> <?php $help('per-user-ownership', $l->t('Per-user ownership')); ?></p>
-				<!-- The tags of Paperless that some users of Nextcloud may see, in every choice of who gets the documents: a row for each user, which js/settings.js writes into the hidden setting as one line each, user = Tag, Tag. -->
+				<!-- The tags of Paperless that some users of Nextcloud may see, in every choice of who gets the documents: a row for each user, which js/settings.js writes into the hidden setting as one line each, user = Tag, Tag, with view:3 for a saved view. -->
 				<details id="paperless-sync-user-tags" class="paperless-sync-more" <?php if ($config->userTags !== '') {
 					print_unescaped('open');
 				} ?>>
 					<summary><?php p($l->t('Tags that a user may see')); ?></summary>
-					<p id="paperless-sync-user-tags-hint" class="settings-hint"><?php p($l->t('Each user in this table gets the documents with at least one of their tags in an archive of their own, and no other document. The target user always gets every document.')); ?> <?php $help('tags-that-a-user-may-see', $l->t('Tags that a user may see')); ?></p>
+					<p id="paperless-sync-user-tags-hint" class="settings-hint"><?php p($l->t('Each user in this table gets the documents with at least one of their tags, or in one of their saved views of Paperless, in an archive of their own, and no other document. The target user always gets every document.')); ?> <?php $help('tags-that-a-user-may-see', $l->t('Tags that a user may see')); ?></p>
 					<div class="paperless-sync-field paperless-sync-field--wide paperless-sync-user-tags">
 						<span id="paperless-sync-user-tags-label" class="paperless-sync-visually-hidden"><?php p($l->t('Tags that a user may see')); ?></span>
 						<textarea data-setting="user_tags" hidden><?php p($config->userTags); ?></textarea>
@@ -409,7 +409,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 							<thead>
 								<tr>
 									<th scope="col"><?php p($l->t('User of Nextcloud')); ?></th>
-									<th scope="col"><?php p($l->t('Tags of Paperless')); ?></th>
+									<th scope="col"><?php p($l->t('Tags and saved views of Paperless')); ?></th>
 									<th scope="col"><span class="paperless-sync-visually-hidden"><?php p($l->t('Remove this user')); ?></span></th>
 								</tr>
 							</thead>
@@ -427,10 +427,10 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 								<td>
 									<div class="paperless-sync-tags" data-row-tags>
 										<input data-tags type="hidden" value="">
-										<ul data-part="list" class="paperless-sync-chips" aria-label="<?php p($l->t('Tags of Paperless')); ?>" hidden></ul>
+										<ul data-part="list" class="paperless-sync-chips" aria-label="<?php p($l->t('Tags and saved views of Paperless')); ?>" hidden></ul>
 										<div class="paperless-sync-combobox">
-											<input type="text" placeholder="<?php p($l->t('Add a tag')); ?>" role="combobox" aria-label="<?php p($l->t('Tags of Paperless')); ?>" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false">
-											<ul data-part="options" class="paperless-sync-options" role="listbox" aria-label="<?php p($l->t('Tags of Paperless')); ?>" hidden></ul>
+											<input type="text" placeholder="<?php p($l->t('Add a tag or a saved view')); ?>" role="combobox" aria-label="<?php p($l->t('Tags and saved views of Paperless')); ?>" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false">
+											<ul data-part="options" class="paperless-sync-options" role="listbox" aria-label="<?php p($l->t('Tags and saved views of Paperless')); ?>" hidden></ul>
 										</div>
 										<p data-part="status" class="paperless-sync-field-hint" aria-live="polite"></p>
 										<span data-part="announcement" class="paperless-sync-visually-hidden" aria-live="polite"></span>
@@ -671,7 +671,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 						print_unescaped('checked');
 					} ?>> <span><?php p($l->t('Subfolders become tags')); ?></span></label>
 				</div>
-				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
+				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag, and Project=House the custom field Project, once Paperless has one of that name.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
 				<h4><?php p($l->t('From the menu of Files')); ?></h4>
 				<div class="paperless-sync-grid">
 					<div class="paperless-sync-field">

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-10
 - Amended by [0714](0714-a-tag-of-the-settings-is-followed-by-its-id.md): a renamed tag goes on choosing the documents of its user, and while a tag of a line is missing, the documents of that user without another of their tags wait
+- Amended by [0743](0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md): a line may name saved views of Paperless as well, whose documents the user gets
 - Amends [0025](0025-each-user-gets-the-documents-they-own-through-one-account-of-the-app.md) and [0033](0033-each-user-also-gets-a-copy-of-what-paperless-shares-with-them.md): for a user with tags, the tags decide which documents they get, not who owns or may view a document in Paperless
 
 ## Context

@@ -94,6 +94,7 @@
           - lib/Service/InboxFileTypes.php
           - lib/Service/InboxTags.php
           - lib/Service/InboxFolderField.php
+          - lib/Service/CustomFieldValue.php
           - lib/Service/ImportPlanner.php
           - lib/Service/ImportExecutor.php
           - lib/Service/KnownContent.php
@@ -112,6 +113,7 @@
           - tests/Unit/Service/InboxFileTypesTest.php
           - tests/Unit/Service/OwnerlessUploadsTest.php
           - tests/Unit/Service/InboxTagsTest.php
+          - tests/Unit/Service/CustomFieldValueTest.php
           - tests/Unit/Service/UploadRecordsTest.php
           - tests/Unit/Service/UploadSettlementTest.php
           - tests/Unit/Service/UploadNotesTest.php
@@ -195,6 +197,7 @@
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
           - lib/Service/MirroredView.php
+          - lib/Service/UserViews.php
           - lib/Service/SavedViewQuery.php
           - lib/Model/SavedView.php
           - lib/Service/FollowedFields.php
@@ -228,6 +231,7 @@
           - tests/Unit/Service/SyncServiceTest.php
           - tests/Unit/Service/FollowedFieldsTest.php
           - tests/Unit/Service/MirroredViewTest.php
+          - tests/Unit/Service/UserViewsTest.php
           - tests/Unit/Service/SavedViewQueryTest.php
           - tests/Unit/Service/FollowedTagsTest.php
           - tests/Unit/Service/UploadNamesTest.php

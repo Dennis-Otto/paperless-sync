@@ -15,7 +15,7 @@ the end say where the facts of the others come from. -->
 
 [← README](https://github.com/Dennis-Otto/paperless-sync/blob/main/README.de.md) · [Anleitung](guide.de.md) · [Automatisierung](automation.md) · [Architektur](architecture.md)
 
-Paperless-ngx hält deine Dokumente, und Nextcloud ist der Ort, an dem du mit deinen Dateien arbeitest, im Web, am Computer und auf dem Handy. Sechs Wege bringen die beiden zusammen, und sie lösen verschiedene Probleme: Manche bringen die Dokumente von Paperless nach Nextcloud, manche bringen Dateien nach Paperless, und manche passen gut zusammen. Diese Seite vergleicht sie, wie sie im Oktober 2026 sind, hilft dir bei der Wahl und zeigt, wie du von einem Mount des Medienordners oder vom WebDAV-Container zu Paperless Sync umziehst, ohne Duplikate.
+Paperless-ngx hält deine Dokumente, und Nextcloud ist der Ort, an dem du mit deinen Dateien arbeitest, im Web, am Computer und auf dem Handy. Sechs Wege bringen die beiden zusammen, und sie lösen verschiedene Probleme: Manche bringen die Dokumente von Paperless nach Nextcloud, manche bringen Dateien nach Paperless, und manche passen gut zusammen. Diese Seite vergleicht sie, wie sie im Dezember 2026 sind, hilft dir bei der Wahl und zeigt, wie du von einem Mount des Medienordners oder vom WebDAV-Container zu Paperless Sync umziehst, ohne Duplikate.
 
 ## Welcher passt?
 
@@ -77,7 +77,7 @@ Wähle ihn, wenn du in Nextcloud keine Apps installieren kannst oder wenn deine 
 
 ### Ein Skript mit rclone oder WebDAV
 
-Ein geplantes `rclone sync` auf dem Server von Paperless kopiert den Medienordner über WebDAV nach Nextcloud, und das tut auch ein Skript mit `rsync` auf einen WebDAV-Mount. Alles liegt in deiner Hand: jede Cloud, die rclone kennt, jeder Zeitplan, `--dry-run` für eine Vorschau und `rclone copy` statt `rclone sync`, wenn nichts gelöscht werden soll. Die Ordner sind die von `PAPERLESS_FILENAME_FORMAT`, ein umbenanntes Dokument ist ein neuer Upload, und das App-Passwort liegt in `rclone.conf`.
+Ein geplantes `rclone sync` auf dem Server von Paperless kopiert den Medienordner über WebDAV nach Nextcloud, und das tut auch ein Skript mit `rsync` auf einen WebDAV-Mount. Alles liegt in deiner Hand: jede Cloud, die rclone kennt, jeder Zeitplan, `--dry-run` für eine Vorschau und `rclone copy` statt `rclone sync`, wenn nichts gelöscht werden soll. Die Ordner sind die von `PAPERLESS_FILENAME_FORMAT`, ein umbenanntes Dokument ist ein neuer Upload, außer `--track-renames` findet sein altes, und das App-Passwort liegt in `rclone.conf`.
 
 Wähle es, wenn du das Skript selbst schreiben und pflegen möchtest.
 
@@ -86,7 +86,7 @@ Wähle es, wenn du das Skript selbst schreiben und pflegen möchtest.
 Die App External storage support von Nextcloud bindet den Medienordner von Paperless, `documents/archive` oder `documents/originals`, als Ordner für Benutzer und Gruppen ein: einen lokalen Ordner, wenn beide auf einem Server laufen, oder eine Freigabe über SMB oder SFTP. Es gibt keine Kopie, weil Nextcloud die Dateien von Paperless selbst zeigt. Das ist auch der Haken:
 
 - **Binde ihn schreibgeschützt ein.** Paperless warnt, dass eine von Hand verschobene oder umbenannte Datei in seinem Medienordner als fehlend gemeldet wird.
-- **Nextcloud erfährt von einer Änderung erst, wenn es den Ordner scannt:** wenn jemand ihn öffnet, oder mit `occ files_external:scan` aus einem Cron-Job. Bis dahin verpassen die Desktop-Clients eine Änderung tief im Baum.
+- **Nextcloud erfährt von einer Änderung erst, wenn es den Ordner scannt:** wenn jemand ihn öffnet, oder mit `occ files_external:scan` aus einem Cron-Job; bei einer SMB-Freigabe erfährt `occ files_external:notify` von jeder Änderung. Bis dahin verpassen die Desktop-Clients eine Änderung tief im Baum.
 - **Eine umbenannte Datei ist für Nextcloud eine neue,** ohne die Freigaben, Tags und Kommentare der alten, etwa nach einem neuen Titel in Paperless.
 - **Die Ordner sind die von `PAPERLESS_FILENAME_FORMAT`;** ohne es sind die Dateien nach ihrer Nummer benannt, etwa `0000123.pdf`.
 
@@ -157,7 +157,7 @@ Die Namen `Archiv`, `Eingang` und `Fehler` sind die, die eine neue Installation 
 
 ## Quellen
 
-Geprüft am 13. Oktober 2026:
+Geprüft am 23. Dezember 2026:
 
 - [Der Nextcloud App Store](https://apps.nextcloud.com/apps/integration_paperless) und das [Repository der Paperless-Integration](https://github.com/nextcloud/integration_paperless): die Version 1.0.14, ihre Aktion *Upload to Paperless*, die Einstellungen jedes Benutzers und der Stand ihrer Pflege.
 - [Das Repository von paperless-nextcloud-sync](https://github.com/Flo-R1der/paperless-nextcloud-sync): sein README, mit einem eigenen Vergleich, und seine Skripte `sync_full.sh` und `sync_live.sh`.

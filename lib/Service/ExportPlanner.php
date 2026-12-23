@@ -48,6 +48,10 @@ final class ExportPlanner {
 	private array $seen = [];
 	/** The exported documents that the plan counts as missing without having seen them in the trash. */
 	private int $missingActive = 0;
+	/** The copies that leave this archive as the settings or Paperless no longer give it their documents, those that wait for a later run included. */
+	private int $leaving = 0;
+	/** Those of them that the batch has no place for. */
+	private int $leavingLater = 0;
 	/**
 	 * The questions to Paperless that confirm a missing scan, for copies to move or delete and for
 	 * states alone, each at most the batch size per run.
@@ -129,6 +133,15 @@ final class ExportPlanner {
 			($this->heartbeat)();
 			yield from $this->missing($documentId, $entry, $complete);
 		}
+	}
+
+	/**
+	 * How many copies leave this archive in all, when more do than this run removes, or else 0: the
+	 * lines of a report end with the batch, so a list of tags that empties an archive of thousands
+	 * would look in a dry-run as if it took a hundred.
+	 */
+	public function leavingOverSeveralRuns(): int {
+		return $this->leavingLater > 0 ? $this->leaving : 0;
 	}
 
 	/** The exported documents that the plan counted as missing, without having seen them in the trash. */
@@ -303,7 +316,14 @@ final class ExportPlanner {
 				return [new ForgetState($documentId, $context)];
 			}
 
-			return $this->batch->fits(SyncBatch::DELETE) ? [new RemoveCopy($context, $path, $type)] : [];
+			++$this->leaving;
+			if (!$this->batch->fits(SyncBatch::DELETE)) {
+				++$this->leavingLater;
+
+				return [];
+			}
+
+			return [new RemoveCopy($context, $path, $type)];
 		} catch (\Throwable $exception) {
 			return [new Failed($context, $exception)];
 		}

@@ -194,16 +194,10 @@ def test_the_home_page_has_both_fields() -> None:
     assert '<li>PHP <span data-app="php">PHP</span></li>' in filled
 
 
-def test_the_requirements_of_the_readme_get_both_fields() -> None:
-    # The guide takes the requirements from the README by a snippet, which MkDocs
-    # writes into its HTML before the hook fills the fields.
-    guide = (ROOT / "docs" / "guide.md").read_text(encoding="utf-8")
-    assert '--8<-- "README.md:requirements"' in guide
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    start = readme.index("<!-- --8<-- [start:requirements] -->")
-    end = readme.index("<!-- --8<-- [end:requirements] -->")
+def test_the_requirements_of_the_guide_get_both_fields() -> None:
     known(nextcloud="NEXTCLOUD", php="PHP")
-    filled = hook.on_page_content(readme[start:end], page=page("guide.md"))
+    guide = (ROOT / "docs" / "guide.md").read_text(encoding="utf-8")
+    filled = hook.on_page_content(guide, page=page("guide.md"))
     assert '**Nextcloud <span data-app="nextcloud">NEXTCLOUD</span>**' in filled
     assert '**PHP <span data-app="php">PHP</span>**' in filled
 
