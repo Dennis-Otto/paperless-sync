@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.15.1](https://github.com/Dennis-Otto/paperless-sync/compare/v1.15.0...v1.15.1) (2026-12-23)
+
+
+### Bug fixes
+
+* name an imported document whose copy can't come back, and let the first step of the start go through ([#751](https://github.com/Dennis-Otto/paperless-sync/issues/751)) ([cb092fd](https://github.com/Dennis-Otto/paperless-sync/commit/cb092fd2b2cc3d68d16ccee56e3701c4f192d4da))
+
 ## [1.15.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.14.0...v1.15.0) (2026-12-23)
 
 ### Features
