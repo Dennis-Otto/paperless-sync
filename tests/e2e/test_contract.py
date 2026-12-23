@@ -3,7 +3,9 @@
 
 """The tests of the recording of tests/e2e/contract.py: two runs of one image of Paperless
 give the same bytes, so that a change of a fixture is a change of Paperless, and the fixture
-bot of .github/workflows/paperless-fixtures.yml commits nothing without one.
+bot of .github/workflows/paperless-fixtures.yml commits nothing without one. And run-contract.sh
+finds the commands of the guide that it runs, which a change of the documentation alone doesn't
+start it for.
 
 scripts/check-project.sh runs them with the Python of the machine alone:
 python3 tests/e2e/test_contract.py. They need no pytest; pytest finds them all the same.
@@ -27,7 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import contract  # noqa: E402 - after the folder of the script
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
 ORIGINAL = {"base64": "L3RtcC9hYmMvMjAyNi0wNS0wNA==", "md5": "1" * 32, "sha256": "2" * 64}
 DOCUMENT = "2026-08-26"
 
@@ -298,6 +301,45 @@ def test_no_name_of_a_function_hides_a_function_of_the_script() -> None:
     assert hidden == [], f"Local names hide functions of contract.py that their function calls: {hidden}"
 
 
+def test_the_contract_finds_the_commands_of_the_guide() -> None:
+    """run-contract.sh runs the commands of a page of the documentation that create the account of
+    the app: they stand in the page that it reads, and the German page has the same."""
+    script = Path(contract.__file__).with_name("run-contract.sh").read_text(encoding="utf-8")
+    pages = re.findall(r"^contract snippet < (\S+)", script, re.MULTILINE)
+    assert len(pages) == 1, f"run-contract.sh reads the commands for the account from {pages}, not from one page."
+    commands = []
+    for page in (pages[0], pages[0].replace(".md", ".de.md")):
+        path = ROOT / page
+        assert path.is_file(), f"run-contract.sh reads the commands for the account from {page}, which is gone."
+        try:
+            commands.append(contract.snippet_of(path.read_text(encoding="utf-8")))
+        except contract.ContractError as error:
+            raise AssertionError(f"{page}: {error}") from error
+    assert commands[0] == commands[1], f"The commands for the account in {pages[0]} and in its German twin differ."
+
+
+def test_a_page_without_the_commands_fails() -> None:
+    """The markers without the commands, twice or around something else, and commands that begin
+    with other lines than those that run-contract.sh sets, name what is wrong."""
+    block = "```sh\nPAPERLESS_URL='a'\nSUPERUSER_TOKEN='b'\nACCOUNT='c'\ncurl /api/token/\n```\n"
+    page = f"Text\n\n<!-- account-snippet:start -->\n\n{block}\n<!-- account-snippet:end -->\n"
+    assert contract.snippet_of(page) == "curl /api/token/\n"
+    for broken, reason in (
+        (block, "0 times"),
+        (page * 2, "2 times"),
+        (page.replace("```sh", "```text"), "no single block"),
+        (page.replace(block, block * 2), "no single block"),
+        (page.replace("ACCOUNT=", "NAME="), "don't begin"),
+        (page.replace("/api/token/", "/api/users/"), "no token"),
+    ):
+        try:
+            contract.snippet_of(broken)
+        except contract.ContractError as error:
+            assert re.search(reason, str(error)), f"{error} doesn't say {reason}."
+        else:
+            raise AssertionError(f"A page passes that should fail with: {reason}.")
+
+
 def main() -> int:
     """Run every test of this file, as pytest would, and count the failures."""
     tests: list[tuple[str, Callable[[], None]]] = [
@@ -311,7 +353,7 @@ def main() -> int:
             failures += 1
             frame = traceback.extract_tb(error.__traceback__)[-1]
             print(f"FAIL {name}, line {frame.lineno}: {frame.line} {error}")
-    print(f"{len(tests) - failures} of {len(tests)} tests of the recording of tests/e2e/contract.py pass.")
+    print(f"{len(tests) - failures} of {len(tests)} tests of tests/e2e/contract.py pass.")
     return 1 if failures else 0
 
 

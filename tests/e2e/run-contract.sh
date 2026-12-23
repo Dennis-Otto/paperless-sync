@@ -298,17 +298,12 @@ if occ config:list paperless_sync --private | grep --fixed-strings "${SUPERUSER_
 	exit 1
 fi
 
-# The commands of the README that create the account without the settings page, as an
+# The commands of the guide that create the account without the settings page, as an
 # administrator runs them, with the first three lines as their environment: curl in the
 # container of Nextcloud, which reaches Paperless. The token that they print passes the
 # checklist with the modules that they grant, the archive and the inbox without its tags.
-sed -n '/<!-- account-snippet:start -->/,/<!-- account-snippet:end -->/p' README.md \
-	| sed -e '/^```/d' -e '/^<!--/d' -e '/^PAPERLESS_URL=/d' -e '/^SUPERUSER_TOKEN=/d' -e '/^ACCOUNT=/d' \
-	> "${TMP_DIR}/account-snippet.sh"
-if ! grep --fixed-strings '/api/token/' "${TMP_DIR}/account-snippet.sh" >/dev/null; then
-	echo "README.md has no commands for the account between its account-snippet markers." >&2
-	exit 1
-fi
+# test_contract.py reads them from that page as well, in every pull request.
+contract snippet < docs/guide.md > "${TMP_DIR}/account-snippet.sh"
 "${COMPOSE[@]}" exec -T --env "PAPERLESS_URL=${PAPERLESS_URL}" --env "SUPERUSER_TOKEN=${SUPERUSER_TOKEN}" \
 	--env ACCOUNT=contract-snippet nextcloud sh -eu < "${TMP_DIR}/account-snippet.sh" > "${TMP_DIR}/account-snippet.out"
 nextcloud_request --request POST \
@@ -318,7 +313,7 @@ nextcloud_request --request POST \
 	--output "${TMP_DIR}/account-snippet.json" \
 	"${BASE_URL}/apps/paperless_sync/settings/test"
 contract checklist < "${TMP_DIR}/account-snippet.json"
-echo "The setup of the account and the commands of the README pass after ${SECONDS} s."
+echo "The setup of the account and the commands of the guide pass after ${SECONDS} s."
 
 nextcloud_request --output "${TMP_DIR}/status.json" "${BASE_URL}/apps/paperless_sync/sync/status"
 contract status < "${TMP_DIR}/status.json"

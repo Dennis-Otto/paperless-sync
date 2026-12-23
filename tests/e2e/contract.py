@@ -29,8 +29,10 @@ container of the mock, inside the network of Compose, with Python alone:
     python contract.py account NAME   checks the answer of the setup of the account NAME on standard
                                       input, and the account in Paperless
     python contract.py checklist      checks that no line of the checklist on standard input failed
-    python contract.py snippet-token  the token in the output of the commands of the README on
-                                      standard input
+    python contract.py snippet        the commands that create the account of the app without its
+                                      settings page, from the page of the guide on standard input,
+                                      without their first lines, which the environment sets
+    python contract.py snippet-token  the token in the output of these commands on standard input
     python contract.py shapes DIR     compares the shapes of the answers with the fixtures in DIR,
                                       and fails when a field is gone or has another type
     python contract.py fixtures       the recorded answers, the same bytes in every run of one image
@@ -64,6 +66,8 @@ from assert_log import error_of_the_app
 API_VERSION = "9"
 USERNAME = "contract-admin"
 PASSWORD = "contract-only-password"
+# The lines of the commands of the guide that its reader fills in, and run-contract.sh in the environment.
+SNIPPET_VARIABLES = ("PAPERLESS_URL", "SUPERUSER_TOKEN", "ACCOUNT")
 STATE = Path("/tmp/contract/state.json")
 RECORDINGS = Path("/tmp/contract/fixtures")
 # Paperless takes a few seconds for each PDF, longer for the first one after its start.
@@ -1334,12 +1338,27 @@ def checklist():
     expect_checklist(json.load(sys.stdin))
 
 
+def snippet_of(page):
+    """The commands between the markers account-snippet of a page of the documentation, without the
+    lines that the reader fills in."""
+    found = re.findall(r"^<!-- account-snippet:start -->$(.*?)^<!-- account-snippet:end -->$", page, re.DOTALL | re.MULTILINE)
+    check(len(found) == 1, f"The page has {len(found)} times commands for the account between the markers account-snippet, not once.")
+    block = re.fullmatch(r"\s*```sh\n((?:(?!```).*\n)+)```\s*", found[0])
+    check(block is not None, "Between the markers account-snippet stands no single block of sh.")
+    lines = block[1].splitlines(keepends=True)
+    filled_in = [f"{name}=" for name in SNIPPET_VARIABLES]
+    check([line[: line.find("=") + 1] for line in lines[: len(filled_in)]] == filled_in, f"The commands for the account don't begin with {', '.join(SNIPPET_VARIABLES)}.")
+    commands = "".join(lines[len(filled_in) :])
+    check("/api/token/" in commands, "The commands for the account ask for no token.")
+    return commands
+
+
 def snippet_token():
-    """The token that the last command of the snippet of the README prints, as JSON."""
+    """The token that the last command of the snippet of the guide prints, as JSON."""
     lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
-    check(lines, "The commands of the README printed nothing.")
+    check(lines, "The commands of the guide printed nothing.")
     token = json.loads(lines[-1]).get("token")
-    check(is_text(token) and token, f"The commands of the README printed no token: {lines[-1]!r}")
+    check(is_text(token) and token, f"The commands of the guide printed no token: {lines[-1]!r}")
     print(token)
 
 
@@ -1731,6 +1750,8 @@ def main(arguments):
         account(rest[0])
     elif command == "checklist":
         checklist()
+    elif command == "snippet":
+        print(snippet_of(sys.stdin.read()), end="")
     elif command == "snippet-token":
         snippet_token()
     elif command == "shapes":

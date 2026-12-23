@@ -1487,11 +1487,11 @@ try {
 	expect((await message.textContent()).startsWith('Paperless refused this token (HTTP 401).') && await focused(accountToken), `A refused token must get the focus: ${await message.textContent()}`)
 	await accountToken.fill('')
 	await page.locator('#paperless-sync-account summary').click()
-	// The checks after this one use the token of the account of the README again.
+	// The checks after this one use the token of the account of the guide again.
 	await token.fill(TOKEN)
 	await save.click()
 	await settle()
-	expect((await message.textContent()) === SAVED, `The token of the README must connect again: ${await message.textContent()}`)
+	expect((await message.textContent()) === SAVED, `The token of the account must connect again: ${await message.textContent()}`)
 	console.log('Settings: the setup of the account creates it, asks before it updates a user, and keeps no token of the superuser.')
 
 	// The questions of the page are in the language of the administrator.

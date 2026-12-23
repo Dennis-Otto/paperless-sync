@@ -118,6 +118,17 @@ const REPORT_STATUS = {
 	},
 }
 
+// What "Look up a document" answers: a line of each status, one with the way to its setting.
+const LOOKED_UP = {
+	document: 123,
+	url: 'https://paperless.example.com/documents/123/details',
+	lines: [
+		{ status: 'passed', message: 'Copy: Documents/Paperless/Archive/invoice [P123].pdf', setting: '' },
+		{ status: 'warning', message: 'It has the tag Private.', setting: 'excluded_tags' },
+		{ status: 'failed', message: 'The last run could not write it.', setting: '' },
+	],
+}
+
 // The pages of the app, each with the element that holds its markup and what to do
 // before the check, such as opening a section or showing a result.
 const PAGES = [
@@ -127,7 +138,16 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
-			await page.locator('.paperless-sync-advanced summary').click()
+			// Every fold of the page, such as "Look up a document" with a line of each status and
+			// the way to a setting, which the page gets as the answer to its search.
+			for (const fold of await page.locator('#paperless-sync-settings summary:visible').all()) {
+				await fold.click()
+			}
+			await page.route('**/apps/paperless_sync/settings/document?*', (route) => route.fulfill({ json: LOOKED_UP }))
+			const lookup = page.locator('#paperless-sync-lookup')
+			await lookup.locator('input').fill('P123')
+			await lookup.locator('input').press('Enter')
+			await lookup.locator('.paperless-sync-text-button').first().waitFor()
 		},
 	},
 	{

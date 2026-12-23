@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import showcase
 
-# The token of the account of the app, as the README sets it up: no superuser, with every
+# The token of the account of the app, as the guide sets it up: no superuser, with every
 # permission that the export and the inbox need, and the owner of every document.
 TOKEN = "e2e-only-token"
 # The token of an account that may view the documents, correspondents, document types and

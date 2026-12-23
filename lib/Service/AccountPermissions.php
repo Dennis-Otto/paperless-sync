@@ -14,7 +14,7 @@ use OCP\IL10N;
 
 /**
  * The permissions of Paperless that the account of the app needs, for the modules that the
- * settings turn on and no more: the table that the README shows, that the connection checklist
+ * settings turn on and no more: the table that the guide shows, that the connection checklist
  * checks and that the setup of the account grants (decision 0027). Paperless names a permission by
  * its codename, such as add_document, and its settings show it as a box in the row of a kind of
  * object, such as Add for Documents.

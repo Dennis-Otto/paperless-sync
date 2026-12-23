@@ -1199,7 +1199,7 @@ worker_finished() {
 	fi
 }
 
-# A worker of Nextcloud that keeps running, as the README recommends one for "Synchronize now",
+# A worker of Nextcloud that keeps running, as the guide recommends one for "Synchronize now",
 # runs each job with the settings saved since its last one (#323): Nextcloud keeps the settings
 # that a process loaded, and its worker doesn't forget them between two jobs, so each job of the
 # app loads them anew. Here, the settings page turns the archive export off between two jobs of
@@ -2047,7 +2047,7 @@ account_setup() {
 # token and answers the checklist, in which nothing fails. A second setup changes the user
 # only with update. The token of the superuser reaches no answer, which assert_json.py
 # checks, not the configuration of the app, and no line of the log, which assert_log.py
-# checks below. Then the runs go on with the token of the account of the README.
+# checks below. Then the runs go on with the token of the account of the guide.
 scenario_account() {
 	# The setup completes the connection of the getting-started checklist, as a save does: here
 	# after a checklist that failed, as the mark of the app says.
