@@ -263,7 +263,7 @@
 			"%n 项检查失败。连接检查清单会告诉您该怎么做。"
 		],
 		"Connect to Paperless": "连接到 Paperless",
-		"Enter the URL of Paperless, then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "输入 Paperless 的 URL，然后在 Paperless 中为本应用创建一个账号，或输入其专用账号的 API 令牌并保存。当连接检查清单中没有任何一项失败时，此步骤即完成。",
+		"Enter the URL of Paperless and, in the group below it, the target user who gets the files. Then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "输入 Paperless 的 URL，并在其下方的分组中输入接收文件的目标用户。然后在 Paperless 中为本应用创建一个账号，或输入其专用账号的 API 令牌并保存。当连接检查清单中没有任何一项失败时，此步骤即完成。",
 		"Go to the connection": "前往连接",
 		"Choose who gets the documents": "选择由谁获得文档",
 		"The target user of Nextcloud gets the archive, or with per-user ownership each user gets the documents that they own in Paperless.": "由 Nextcloud 的目标用户获得归档；启用按用户分配所有权后，则由每个用户获得自己在 Paperless 中拥有的文档。",
@@ -888,6 +888,7 @@
 			"Paperless 按条形码将其拆分为 %n 个文档，这些文档保留在本应用的账号下，直到有人在 Paperless 中为它们设置所有者。"
 		],
 		"Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.": "Paperless 按条形码将其拆分为多个文档，这些文档保留在本应用的账号下，直到有人在 Paperless 中为它们设置所有者。",
+		"The account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: {documents}. Give the account the permission View on new documents, such as with a workflow of Paperless.": "本应用的账号无权查看这些已导入的文档，它们现在在 Paperless 中归其用户所有，因此没有任何归档会得到副本：{documents}。请授予该账号对新文档的查看权限，例如通过 Paperless 的工作流。",
 		"_No archive gets the document {documents} of the account of the app, which may come from an upload of {user}, until someone in Paperless gives it its owner._::_No archive gets the documents {documents} of the account of the app, which may come from uploads of {user}, until someone in Paperless gives them their owner._": [
 			"本应用账号的文档 {documents} 可能来自 {user} 的上传，因此在有人于 Paperless 中为其设置所有者之前，任何归档都不会获得它们。"
 		],

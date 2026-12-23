@@ -54,7 +54,7 @@ OC.L10N.register(
 		"Next": "Als Nächstes",
 		"To do": "Offen",
 		"Connect to Paperless": "Mit Paperless verbinden",
-		"Enter the URL of Paperless, then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "Geben Sie die Adresse von Paperless ein, legen Sie dann ein Konto für die App in Paperless an, oder geben Sie das API-Token eines eigens dafür angelegten Kontos ein und speichern Sie. Der Schritt ist erledigt, wenn keine Zeile der Verbindungs-Checkliste fehlschlägt.",
+		"Enter the URL of Paperless and, in the group below it, the target user who gets the files. Then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "Geben Sie die Adresse von Paperless ein und in der Gruppe darunter den Zielbenutzer, der die Dateien erhält. Legen Sie dann ein Konto für die App in Paperless an, oder geben Sie das API-Token eines eigens dafür angelegten Kontos ein und speichern Sie. Der Schritt ist erledigt, wenn keine Zeile der Verbindungs-Checkliste fehlschlägt.",
 		"Go to the connection": "Zur Verbindung",
 		"Choose who gets the documents": "Wählen, wer die Dokumente erhält",
 		"The target user of Nextcloud gets the archive, or with per-user ownership each user gets the documents that they own in Paperless.": "Der Zielbenutzer von Nextcloud erhält das Archiv, oder mit Eigentum je Benutzer erhält jeder Benutzer die Dokumente, die ihm in Paperless gehören.",
@@ -935,6 +935,7 @@ OC.L10N.register(
 			"Paperless hat die Datei an ihren Barcodes in %n Dokumente geteilt, die beim Konto der App bleiben, bis jemand in Paperless ihnen ihren Eigentümer gibt."
 		],
 		"Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.": "Paperless hat die Datei an ihren Barcodes in Dokumente geteilt, die beim Konto der App bleiben, bis jemand in Paperless ihnen ihren Eigentümer gibt.",
+		"The account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: {documents}. Give the account the permission View on new documents, such as with a workflow of Paperless.": "Das Konto der App darf diese importierten Dokumente nicht anzeigen, die in Paperless jetzt ihrem Benutzer gehören, also erhält kein Archiv eine Kopie: {documents}. Geben Sie dem Konto die Berechtigung „Anzeigen“ für neue Dokumente, etwa mit einem Arbeitsablauf von Paperless.",
 		"_No archive gets the document {documents} of the account of the app, which may come from an upload of {user}, until someone in Paperless gives it its owner._::_No archive gets the documents {documents} of the account of the app, which may come from uploads of {user}, until someone in Paperless gives them their owner._": [
 			"Kein Archiv erhält das Dokument {documents} des Kontos der App, das aus einem Upload von {user} stammen kann, bis jemand in Paperless ihm seinen Eigentümer gibt.",
 			"Kein Archiv erhält die Dokumente {documents} des Kontos der App, die aus Uploads von {user} stammen können, bis jemand in Paperless ihnen ihren Eigentümer gibt."

@@ -87,6 +87,8 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
 	public const TYPE_DOCUMENTS_WAITING = 'documents-waiting';
+	/** A document of an upload that the account of the app no longer sees, since its user owns it in Paperless. */
+	public const TYPE_IMPORT_HIDDEN = 'import-hidden';
 
 	/**
 	 * The priority of a line by its type, 1 the highest. A full report gives up its last line of
@@ -309,7 +311,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_FIELDS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING|self::TYPE_VIEW_RENAMED|self::TYPE_VIEW_COPIES_STAY|self::TYPE_COPIES_GO $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_FIELDS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING|self::TYPE_VIEW_RENAMED|self::TYPE_VIEW_COPIES_STAY|self::TYPE_COPIES_GO|self::TYPE_IMPORT_HIDDEN $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {

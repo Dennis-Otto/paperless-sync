@@ -1117,6 +1117,7 @@
 			'storage-paths-unsupported': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'uploads-waiting': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'documents-waiting': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'import-hidden': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			delete: { label: translate('Deletion'), tone: 'warning', rank: 2 },
 			'remove-excluded': { label: translate('Excluded'), tone: 'warning', rank: 2 },
 			'remove-reassigned': { label: translate('Other user'), tone: 'warning', rank: 2 },
@@ -1318,6 +1319,8 @@
 					Number(values.count) || 0,
 					{ documents: values.documents, user: values.user },
 				)
+			case 'import-hidden':
+				return translate('The account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: {documents}. Give the account the permission View on new documents, such as with a workflow of Paperless.', { documents: values.documents })
 			case 'tags-unknown':
 				return translatePlural(
 					'Paperless shows the account no tag named {names}, so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',

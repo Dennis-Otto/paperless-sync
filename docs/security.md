@@ -151,7 +151,7 @@ With *Who gets the documents* set to *Each user, those they own in Paperless*, o
     - **The app passes on what the administrator wrote:** a wrong tag, or a tag that someone adds to a document in Paperless, gives a copy to whoever has it in their line. A save refuses a line for a user that Nextcloud doesn't have, whom someone could create later under that name. A line that names a tag that Paperless doesn't have changes nothing in that archive, so a typo takes nothing away.
     - **A copy that leaves goes to the trash bin of its user,** who can restore it until the trash bin expires; `occ trashbin:cleanup <user>` takes it away at once.
     - **A share by hand is past the tags:** one that the target user made of the base folder, of what is in it or of a folder that holds it, with such a user or a group or a Team of theirs, still shows them every document in it. The settings page, the connection checklist and `occ paperless_sync:status` name each, and one with a conversation of Talk or a board of Deck, whose members Nextcloud doesn't name, with a warning. Only a click of an administrator, with their password, removes them. A link names nobody and is not among them.
-    - **Paperless Unified Search reads the same lines** and checks the tags of each result in Paperless against them, so a file that such a user names with the marker of another document shows them nothing more.
+    - **Paperless Unified Search reads the same lines** and checks the tags of each result in Paperless against them, or, for a user with a saved view, the copies that the runs noted for that user, so a file that such a user names with the marker of another document shows them nothing more.
 
 ### The setup of the account
 

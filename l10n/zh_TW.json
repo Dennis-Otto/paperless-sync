@@ -263,7 +263,7 @@
 			"%n 項檢查失敗。連線檢查清單會告訴您該怎麼做。"
 		],
 		"Connect to Paperless": "連線到 Paperless",
-		"Enter the URL of Paperless, then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "輸入 Paperless 的 URL，然後在 Paperless 中為本應用程式建立一個帳號，或輸入其專用帳號的 API Token 並儲存。當連線檢查清單中沒有任何一項失敗時，此步驟即完成。",
+		"Enter the URL of Paperless and, in the group below it, the target user who gets the files. Then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.": "輸入 Paperless 的 URL，並在其下方的群組中輸入接收檔案的目標使用者。然後在 Paperless 中為本應用程式建立一個帳號，或輸入其專用帳號的 API Token 並儲存。當連線檢查清單中沒有任何一項失敗時，此步驟即完成。",
 		"Go to the connection": "前往連線",
 		"Choose who gets the documents": "選擇由誰取得文件",
 		"The target user of Nextcloud gets the archive, or with per-user ownership each user gets the documents that they own in Paperless.": "由 Nextcloud 的目標使用者取得封存；啟用按使用者分配所有權後，則由每個使用者取得自己在 Paperless 中擁有的文件。",
@@ -888,6 +888,7 @@
 			"Paperless 依條碼將其分割為 %n 個文件，這些文件保留在本應用程式的帳號下，直到有人在 Paperless 中為它們設定擁有者。"
 		],
 		"Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.": "Paperless 依條碼將其分割為多個文件，這些文件保留在本應用程式的帳號下，直到有人在 Paperless 中為它們設定擁有者。",
+		"The account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: {documents}. Give the account the permission View on new documents, such as with a workflow of Paperless.": "本應用程式的帳號無權檢視這些已匯入的文件，它們現在在 Paperless 中歸其使用者所有，因此沒有任何封存會得到副本：{documents}。請授予該帳號對新文件的檢視權限，例如透過 Paperless 的工作流程。",
 		"_No archive gets the document {documents} of the account of the app, which may come from an upload of {user}, until someone in Paperless gives it its owner._::_No archive gets the documents {documents} of the account of the app, which may come from uploads of {user}, until someone in Paperless gives them their owner._": [
 			"本應用程式帳號的文件 {documents} 可能來自 {user} 的上傳，因此在有人於 Paperless 中為其設定擁有者之前，任何封存都不會取得它們。"
 		],

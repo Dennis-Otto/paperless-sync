@@ -37,7 +37,7 @@ $setupStates = [
 	'todo' => $l->t('To do'),
 ];
 $setupSteps = [
-	'connect' => [$l->t('Connect to Paperless'), $l->t('Enter the URL of Paperless, then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.'), $l->t('Go to the connection')],
+	'connect' => [$l->t('Connect to Paperless'), $l->t('Enter the URL of Paperless and, in the group below it, the target user who gets the files. Then create an account for the app in Paperless, or enter the API token of an account of its own and save. The step is done when no line of the connection checklist fails.'), $l->t('Go to the connection')],
 	'owner' => [$l->t('Choose who gets the documents'), $l->t('The target user of Nextcloud gets the archive, or with per-user ownership each user gets the documents that they own in Paperless.'), $l->t('Go to the target user')],
 	'dry-run' => [$l->t('Try a dry-run'), $l->t('A dry-run lists in its report every change that a run would make, without changing a file. Read it before you go on.'), $l->t('Go to the dry-run')],
 	'schedule' => [$l->t('Turn on scheduled synchronization'), $l->t('Turn it on and save: the background jobs of Nextcloud then synchronize at the interval of the schedule.'), $l->t('Go to the schedule')],

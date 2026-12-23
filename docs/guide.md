@@ -75,7 +75,7 @@ The dry-run and the first synchronization of the quick start:
 ### Archive
 
 - A folder tree in the files of the configured Nextcloud user, or [of each user, with the documents that they own in Paperless](#per-user-ownership) and, if you choose, [those that it shares with them](#documents-that-paperless-shares), by correspondent, document type and year, from a [path template](#path-template-variables) that you can change, with base, archive, inbox, error and deleted folders of your choice
-- [Tags that a user may see](#tags-that-a-user-may-see): the administrator gives some users only the documents with their tags of Paperless, or [those of a saved view](#a-saved-view-for-one-user), in an archive of their own, also when the target user gets every document, and Paperless Unified Search shows them those with their tags
+- [Tags that a user may see](#tags-that-a-user-may-see): the administrator gives some users only the documents with their tags of Paperless, or [those of a saved view](#a-saved-view-for-one-user), in an archive of their own, also when the target user gets every document, and Paperless Unified Search shows them the same documents
 - Variables with the names that Paperless-ngx uses for its own file names, such as the archive serial number, the owner, the tags, the name of the month and custom fields, and a preview under the template that shows where the newest documents go while you type, before you save
 - Optionally, each document [goes where its storage path files it in Paperless](#storage-paths-of-paperless), so the folders of your storage paths are those of the archive too
 - The archive PDF of each document, or its original file
@@ -525,7 +525,7 @@ What holds for such a view:
 - **Whoever may change the view in Paperless decides what the user sees,** as the runs follow its filters. So share it with the account of the app for viewing, and with nobody for editing.
 - **No unsure answer takes a copy away.** While the view shows no document at all, or its search doesn't find a document that it did, as while Paperless builds its search index anew, the copies stay, and the report says so. To end the access of a user, remove their row: the next runs take every copy.
 - **A view that a run can't follow holds this archive alone.** When the view was deleted, is no longer shared with the account, or has a filter that the app doesn't know, the user keeps what they have and gets nothing new, and the report names the reason. Every other archive goes on.
-- **Paperless Unified Search knows the tags alone.** In the search, on the dashboard and in its notifications, it shows the user the documents with one of the tags of their row, and none that only a view gives them. In Files, they find all of them.
+- **Paperless Unified Search shows the user the same.** In the search, on the dashboard and in its notifications, they meet exactly the documents that the runs have put into their files, so a new document of the view shows after the next run. A version of it that doesn't know saved views yet takes the view for a tag that no document has and shows them less, never more, so update both apps. In Files, they find all of them.
 
 The setting keeps the ID of the view between the tags, such as `accountant = Taxes, view:3`, so a new name in Paperless changes nothing.
 
