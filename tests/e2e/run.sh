@@ -904,6 +904,14 @@ SCENARIOS=(
 	'no-owner: connection'
 	'languages: connection'
 )
+# The scenarios that end without the copy of P123, which most of those after them read, each with
+# the later one that brings it back. A selection that runs a scenario of the archive after that one
+# runs it as well, as a full run does: E2E_ONLY="status conflicts" runs restore between them.
+declare -A BRINGS_BACK=(
+	[excluded-tags]=quota
+	[deletion]=restore
+	[inbox]=restore
+)
 # The checks in the browser of the scenario browser, in the order of a full run, with the
 # scenarios that leave what each needs. languages.mjs is the scenario languages of its own, as it
 # takes away what the others read.
@@ -2697,11 +2705,36 @@ check_scenario_list() {
 	fi
 }
 
+# Whether a scenario needs another one, itself or through one of those that it needs.
+needs_scenario() {
+	local need
+	for need in ${NEEDS["$1"]}; do
+		if [[ "${need}" == "$2" ]] || needs_scenario "${need}" "$2"; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Adds to wanted, of plan_scenarios, what its scenarios need. It comes before them in the list, so
+# one pass from the end of the list also finds what those need.
+want_needs() {
+	local name need index
+	for ((index = ${#SCENARIO_NAMES[@]} - 1; index >= 0; index--)); do
+		name="${SCENARIO_NAMES[index]}"
+		if [[ -n "${wanted["${name}"]:-}" ]]; then
+			for need in ${NEEDS["${name}"]}; do
+				wanted["${need}"]=1
+			done
+		fi
+	done
+}
+
 # What this run runs, from E2E_ONLY and E2E_BROWSER, into PLAN and BROWSER_PLAN.
 PLAN=()
 BROWSER_PLAN=""
 plan_scenarios() {
-	local name need index
+	local name need later after
 	local -A wanted=() checks=()
 	for name in ${E2E_ONLY}; do
 		if [[ -z "${NEEDS["${name}"]+set}" ]]; then
@@ -2750,15 +2783,24 @@ plan_scenarios() {
 	if [[ "${E2E_LANGUAGES}" != 1 ]]; then
 		unset 'wanted[languages]'
 	fi
-	# What a scenario needs comes before it in the list, so one pass from the end of the list also
-	# finds what those need.
-	for ((index = ${#SCENARIO_NAMES[@]} - 1; index >= 0; index--)); do
-		name="${SCENARIO_NAMES[index]}"
-		if [[ -n "${wanted["${name}"]:-}" ]]; then
-			for need in ${NEEDS["${name}"]}; do
-				wanted["${need}"]=1
-			done
+	want_needs
+	# A scenario of the archive that comes after the one that brings a copy back needs that one, too.
+	for name in "${SCENARIO_NAMES[@]}"; do
+		need="${BRINGS_BACK["${name}"]:-}"
+		if [[ -z "${need}" || -z "${wanted["${name}"]:-}" || -n "${wanted["${need}"]:-}" ]]; then
+			continue
 		fi
+		after=0
+		for later in "${SCENARIO_NAMES[@]}"; do
+			if [[ "${after}" == 1 && -n "${wanted["${later}"]:-}" ]] && needs_scenario "${later}" moves; then
+				wanted["${need}"]=1
+				want_needs
+				break
+			fi
+			if [[ "${later}" == "${need}" ]]; then
+				after=1
+			fi
+		done
 	done
 	for name in "${SCENARIO_NAMES[@]}"; do
 		if [[ -n "${wanted["${name}"]:-}" ]]; then

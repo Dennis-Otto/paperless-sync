@@ -12,6 +12,7 @@ namespace OCA\PaperlessSync\Tests\Unit\Service;
 use InvalidArgumentException;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\PathTemplateService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
@@ -54,8 +55,20 @@ final class PathTemplatePropertiesTest extends TestCase {
 		'original_filename', 'extension', 'custom_fields.Invoice number', 'custom_fields. Priority ',
 	];
 
-	/** The paths of the templates of before, by the seeds of their cases. */
+	/**
+	 * Every variable of the templates that people save since then, with the custom fields in the
+	 * spelling of a filter as well. The list belongs to PathTemplatePathsToday.json: a new variable
+	 * joins it with a file that is written anew, whose other cases then come from the code before.
+	 */
+	private const VARIABLES_TODAY = [
+		...self::VARIABLES_BEFORE,
+		'doc_pk', 'original_name', 'created_month_name_short', 'added_year_short', 'added_month_name', 'added_month_name_short',
+		'custom_fields|get_cf_value("Invoice number", "none")', "custom_fields | get_cf_value('Priority')",
+	];
+
+	/** The paths of the templates of before and of today, by the seeds of their cases. */
 	private const PATHS_BEFORE = __DIR__ . '/PathTemplatePathsBefore.json';
+	private const PATHS_TODAY = __DIR__ . '/PathTemplatePathsToday.json';
 
 	private PathTemplateService $service;
 
@@ -118,30 +131,45 @@ final class PathTemplatePropertiesTest extends TestCase {
 	 * A template that people saved before keeps every path byte for byte, so that a new variable
 	 * or spelling moves no file of an archive. PathTemplatePathsBefore.json holds the SHA-256 of
 	 * the saved template and the path of 500 random templates of the variables of before, with
-	 * documents that have a value for each or none, as the code before #385 rendered them. A
-	 * change that moves paths on purpose writes the file anew, says so in its changelog and
-	 * moves the files:
+	 * documents that have a value for each or none, as the code before #385 rendered them, and
+	 * PathTemplatePathsToday.json the same for every variable of today. A change that moves paths
+	 * on purpose writes the file anew, says so in its changelog and moves the files:
 	 *
-	 *     PATHS_BEFORE=write vendor/bin/phpunit --filter testTemplatesOfBeforeKeepTheirPaths
+	 *     PATHS=write vendor/bin/phpunit --filter testSavedTemplatesKeepTheirPaths
+	 *
+	 * @param list<string> $variables
 	 */
+	#[DataProvider('savedTemplates')]
 	#[RequiresPhpExtension('intl')]
-	public function testTemplatesOfBeforeKeepTheirPaths(): void {
-		if (getenv('PATHS_BEFORE') === 'write') {
+	public function testSavedTemplatesKeepTheirPaths(string $file, array $variables): void {
+		if (getenv('PATHS') === 'write') {
 			$hashes = [];
 			for ($seed = 1; $seed <= 500; ++$seed) {
-				$hashes[(string)$seed] = $this->pathOfBefore($seed)['hash'];
+				$hashes[(string)$seed] = $this->savedPath($seed, $variables)['hash'];
 			}
-			file_put_contents(self::PATHS_BEFORE, json_encode($hashes, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n");
+			file_put_contents($file, json_encode($hashes, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n");
 		}
-		/** @var array<string, string> $before */
-		$before = json_decode((string)file_get_contents(self::PATHS_BEFORE), true, 2, JSON_THROW_ON_ERROR);
-		self::assertCount(500, $before);
-		foreach ($before as $seed => $hash) {
-			$case = $this->pathOfBefore((int)$seed);
-			$problems = $case['hash'] === $hash ? [] : ["The saved template or the path of the case of seed {$seed} differs from the one of before."];
+		/** @var array<string, string> $saved */
+		$saved = json_decode((string)file_get_contents($file), true, 2, JSON_THROW_ON_ERROR);
+		self::assertCount(500, $saved);
+		foreach ($saved as $seed => $hash) {
+			$case = $this->savedPath((int)$seed, $variables);
+			$problems = $case['hash'] === $hash ? [] : ["The saved template or the path of the case of seed {$seed} differs from the one of {$file}."];
 			unset($case['hash']);
-			$this->assertNoProblems($problems, (int)$seed, $case, 'vendor/bin/phpunit --filter testTemplatesOfBeforeKeepTheirPaths');
+			$this->assertNoProblems($problems, (int)$seed, $case, 'vendor/bin/phpunit --filter testSavedTemplatesKeepTheirPaths');
 		}
+	}
+
+	public function testThePathsOfTodayCoverEveryVariable(): void {
+		self::assertSame([], array_values(array_diff(PathTemplateService::VARIABLES, self::VARIABLES_TODAY)), 'Add the new variables to VARIABLES_TODAY, and write its file anew.');
+	}
+
+	/** @return array<string, array{string, list<string>}> */
+	public static function savedTemplates(): array {
+		return [
+			'before the variables of the file names of Paperless' => [self::PATHS_BEFORE, self::VARIABLES_BEFORE],
+			'today' => [self::PATHS_TODAY, self::VARIABLES_TODAY],
+		];
 	}
 
 	public function testCleaningAgainChangesNothing(): void {
@@ -249,14 +277,15 @@ final class PathTemplatePropertiesTest extends TestCase {
 	}
 
 	/**
-	 * The path of a case of the templates of before, with its saved template, its document and
-	 * the SHA-256 of both.
+	 * The path of a case of the saved templates with these variables, with its template, its document
+	 * and the SHA-256 of both.
 	 *
+	 * @param list<string> $variables
 	 * @return array{template: string, document: array<string, mixed>, path: string, hash: string}
 	 */
-	private function pathOfBefore(int $seed): array {
+	private function savedPath(int $seed, array $variables): array {
 		$random = new Randomizer(new Mt19937($seed));
-		[$config, $document, $correspondents, $documentTypes, $storagePaths] = $this->scenario($random, self::VARIABLES_BEFORE);
+		[$config, $document, $correspondents, $documentTypes, $storagePaths] = $this->scenario($random, $variables);
 		$document += [
 			'owner' => $this->pick($random, [3, '3', null, 8]),
 			'tags' => $this->pick($random, [[], [10, 12], [['id' => 12], 99], null]),

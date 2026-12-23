@@ -645,6 +645,12 @@ expect_plan 'connection files flow' E2E_ONLY='flow files' E2E_BROWSER=none
 expect_plan 'connection flow browser (flow)' E2E_BROWSER=flow
 expect_plan 'connection dry-run export files flow browser (accessibility flow)' E2E_BROWSER='flow accessibility'
 expect_plan 'connection inbox' E2E_ONLY=inbox
+# A scenario that ends without the copy of P123 alone, and one of the archive after it.
+expect_plan 'connection dry-run export moves excluded-tags' E2E_ONLY=excluded-tags
+expect_plan 'connection dry-run export moves excluded-tags included-tags quota nextcloud-tags' E2E_ONLY='excluded-tags nextcloud-tags' E2E_BROWSER=none
+expect_plan 'connection dry-run export moves metadata deletion restore conflicts' E2E_ONLY='deletion conflicts' E2E_BROWSER=none
+expect_plan 'connection dry-run export moves metadata deletion inbox restore conflicts' E2E_ONLY='inbox conflicts' E2E_BROWSER=none
+expect_plan 'connection dry-run export moves new-content schedule file-versions excluded-tags included-tags quota metadata deletion inbox status restore conflicts' E2E_ONLY='status conflicts' E2E_BROWSER=none
 expect_plan 'connection languages' E2E_ONLY=languages
 expect_plan 'connection' E2E_ONLY='connection languages' E2E_LANGUAGES=0
 expect_plan "${whole_plan/ browser ($all_checks)/}" E2E_BROWSER=none
