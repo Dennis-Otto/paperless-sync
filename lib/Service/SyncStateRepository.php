@@ -118,6 +118,7 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 				'attempts' => 0,
 				'retry_at' => 0,
 				'last_error' => null,
+				'sha256' => '',
 				'created_at' => $now,
 			], $values);
 			$this->insert(self::IMPORT_TABLE, $values);
@@ -181,6 +182,8 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 				'attempts' => 0,
 				'retry_at' => 0,
 				'last_error' => null,
+				'sha256' => '',
+				'md5' => '',
 				'created_at' => $now,
 			], $values);
 			try {
@@ -200,6 +203,26 @@ final class SyncStateRepository implements SyncStateRepositoryInterface {
 
 	public function deleteSend(string $userId, int $fileId): void {
 		$this->delete(self::SEND_TABLE, ['user_id' => $userId, 'file_id' => $fileId]);
+	}
+
+	public function contentsOnTheirWay(int $since, ?string $userId = null): array {
+		$contents = [];
+		foreach ([self::IMPORT_TABLE => 'owner_uid', self::SEND_TABLE => 'user_id'] as $table => $owner) {
+			$query = $this->connection->getQueryBuilder();
+			$query->select('*')
+				->from($table)
+				->where($query->expr()->eq('status', $query->createNamedParameter(SendService::PENDING)));
+			if ($userId !== null) {
+				$query->andWhere($query->expr()->eq($owner, $query->createNamedParameter($userId)));
+			}
+			foreach ($this->rows($query) as $row) {
+				if ((string)($row['sha256'] ?? '') !== '' && (int)($row['submitted_at'] ?? 0) > $since) {
+					$contents[(string)$row['sha256']] = true;
+				}
+			}
+		}
+
+		return array_map('strval', array_keys($contents));
 	}
 
 	public function allUploads(): array {

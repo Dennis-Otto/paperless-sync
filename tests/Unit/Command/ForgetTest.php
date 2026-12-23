@@ -98,6 +98,14 @@ final class ForgetTest extends TestCase {
 		self::assertSame("Paperless Sync has no copy of P999.\n", $this->command->getErrorOutput());
 	}
 
+	/** With --output=json, a script reads which copies the next runs write again, and which documents have none. */
+	public function testTheAnswerAsJson(): void {
+		self::assertSame(Forget::ERRORS, $this->execute(['documents' => ['P123', '7'], '--output' => 'json']));
+		self::assertSame(['forgotten' => [123], 'withoutCopy' => [7]], json_decode($this->command->getDisplay(), true, 512, JSON_THROW_ON_ERROR));
+		self::assertSame(Forget::OK, $this->execute(['--all' => true, '--output' => 'json_pretty']));
+		self::assertSame(Forget::FAILED, $this->execute(['--all' => true, '--output' => 'xml']));
+	}
+
 	public function testForgetsEveryCopy(): void {
 		self::assertSame(Forget::OK, $this->execute(['--all' => true]));
 

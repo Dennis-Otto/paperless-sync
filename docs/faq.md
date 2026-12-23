@@ -150,7 +150,7 @@ Yes, with a workflow of Paperless that calls the webhook of the app on *Document
 
 ### Is there a command line?
 
-Yes: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:forget` and `paperless_sync:create-account`, with JSON output and exit codes for scripts and monitoring. The [command line](guide.md#command-line) describes them.
+Yes: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:explain`, `paperless_sync:forget` and `paperless_sync:create-account`, with JSON output and exit codes for scripts and monitoring. The [command line](guide.md#command-line) describes them.
 
 ### Can I connect several Paperless instances?
 

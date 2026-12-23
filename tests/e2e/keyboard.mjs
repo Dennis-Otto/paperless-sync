@@ -90,13 +90,28 @@ function listControls(selector) {
 
 // Runs in the page: the element with the focus, whether it is in the scope, which of the controls
 // it is, its box in the scope and what hides it, when something hides it at the points that it
-// shows.
+// shows. The browser scrolls a list inside the scope, such as that of the changes of a run, when
+// the focus goes to a control further down in it, and with it the control that had the focus
+// before: moved tells how far that one has gone since, so that the two boxes compare as the page
+// shows them together.
 function focused(selector) {
 	const root = document.querySelector(selector)
 	const element = document.activeElement
 	if (element === null || !root.contains(element)) {
 		return { inside: false, name: element === null ? 'nothing' : window.e2eName(element) }
 	}
+	const scrolled = (control) => {
+		const sum = { left: 0, top: 0 }
+		for (let node = control.parentElement; node !== null && node !== root; node = node.parentElement) {
+			sum.left += node.scrollLeft
+			sum.top += node.scrollTop
+		}
+		return sum
+	}
+	const last = window.e2eFocused
+	const now = last ? scrolled(last.control) : null
+	const moved = last ? { left: last.scrolled.left - now.left, top: last.scrolled.top - now.top } : { left: 0, top: 0 }
+	window.e2eFocused = { control: element, scrolled: scrolled(element) }
 	const box = element.getBoundingClientRect()
 	const origin = root.getBoundingClientRect()
 	const related = (hit) => hit !== null && (hit === element || element.contains(hit) || hit.contains(element) || [...(element.labels ?? [])].some((label) => label.contains(hit)))
@@ -117,6 +132,7 @@ function focused(selector) {
 	return {
 		inside: true,
 		stuck,
+		moved,
 		scrollY: window.scrollY,
 		index: window.e2eControls.indexOf(element),
 		name: window.e2eName(element),
@@ -156,6 +172,11 @@ async function startAtTop(page) {
 	await page.mouse.move(0, 0)
 }
 
+// A box after a scroll that moved it.
+function shifted(box, { left, top }) {
+	return { left: box.left + left, top: box.top + top, right: box.right + left, bottom: box.bottom + top }
+}
+
 // Tab from the top of the settings to the end: the controls in the order that the focus
 // reached them, as their indexes in the list of the page.
 async function walk(page, label) {
@@ -177,7 +198,7 @@ async function walk(page, label) {
 		if (focus.hiddenBy !== null) {
 			problems.push(`${label}: ${focus.name} has the focus but is hidden behind ${focus.hiddenBy}.`)
 		}
-		if (previous !== null && breaksOrder(previous.box, focus.box)) {
+		if (previous !== null && breaksOrder(shifted(previous.box, focus.moved), focus.box)) {
 			problems.push(`${label}: Tab goes from ${previous.name} back to ${focus.name}, against the order of the page.`)
 		}
 		previous = focus
@@ -248,8 +269,9 @@ async function focusIndicators(page, order, label) {
 // The check checks itself first, on a page with a control of every kind that it must fail: a
 // button and a field without a visible focus, a button behind a bar that sticks to the bottom
 // of the window, a button in a bar that sticks there and scrolls the page when it takes the focus,
-// and two buttons that the page shows in the other order than Tab reaches them. A button with an
-// outline passes.
+// and two buttons that the page shows in the other order than Tab reaches them, once on a line and
+// once in a list that scrolls. A button with an outline passes, and so do the others of that list,
+// which Tab reaches from the top to the bottom while the list scrolls under it.
 async function seeded(browser) {
 	const context = await browser.newContext({ viewport: WIDE })
 	try {
@@ -259,6 +281,9 @@ async function seeded(browser) {
 			<p><button type="button" class="outlined">Visible</button></p>
 			<p><button type="button">Invisible</button> <input type="text" aria-label="Faint" style="border: 1px solid #ccc"></p>
 			<p style="display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 20px"><button type="button" class="outlined">First</button><button type="button" class="outlined">Second</button></p>
+			<ul style="height: 150px; margin: 0; padding: 0; overflow: auto; list-style: none">${Array.from({ length: 12 }, (_, index) => `<li style="height: 45px"><button type="button" class="outlined">Row ${index + 1}</button></li>`).join('')}
+				<li style="display: flex; flex-direction: column-reverse"><button type="button" class="outlined">Lower</button><button type="button" class="outlined">Upper</button></li>
+			</ul>
 			<div style="height: 1500px"></div>
 			<p style="position: sticky; bottom: 100px; margin: 0"><button type="button" class="outlined" style="scroll-margin-block-end: 200px">Jumping</button></p>
 			<p style="position: fixed; bottom: 0; margin: 0"><button type="button" class="outlined">Covered</button></p>
@@ -271,10 +296,10 @@ async function seeded(browser) {
 		const found = problems.splice(before)
 		const fails = (name, kind) => found.some((problem) => problem.includes(name) && problem.includes(kind))
 		expect(
-			fails('Invisible', 'the focus shows') && fails('Faint', 'the focus shows') && fails('Covered', 'hidden behind') && fails('Jumping', 'scrolls the page') && fails('Second', 'against the order') && !fails('Visible', ''),
+			fails('Invisible', 'the focus shows') && fails('Faint', 'the focus shows') && fails('Covered', 'hidden behind') && fails('Jumping', 'scrolls the page') && fails('Second', 'against the order') && fails('Upper', 'against the order') && !fails('Visible', '') && !fails('Row', ''),
 			`The check must fail the seeded controls, and only them: ${found.join(' ')}`,
 		)
-		console.log('Keyboard: the check fails a seeded button and field without a visible focus, a button behind a bar, a button in a bar that scrolls the page and a focus against the order of the page.')
+		console.log('Keyboard: the check fails a seeded button and field without a visible focus, a button behind a bar, a button in a bar that scrolls the page and a focus against the order of the page, also in a list that scrolls, and passes such a list in its order.')
 	} finally {
 		await context.close()
 	}

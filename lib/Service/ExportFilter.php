@@ -18,6 +18,11 @@ use OCA\PaperlessSync\Model\SyncConfig;
  * over a tag to mirror.
  */
 final class ExportFilter {
+	/** The reasons to leave a document out: an inbox tag, an excluded tag, or none of the tags to mirror. */
+	public const INBOX = 'inbox';
+	public const EXCLUDED = 'excluded';
+	public const NOT_INCLUDED = 'not-included';
+
 	/** @var list<string> the excluded tags, in lower case */
 	private array $excludedNames;
 	/** @var list<string> the tags to mirror, in lower case; none mirrors every document */
@@ -49,21 +54,33 @@ final class ExportFilter {
 
 	/** @param array<string, mixed> $document */
 	public function excludes(array $document): bool {
-		$documentTags = self::tagIds($document);
-		if ($this->config->skipInbox && array_intersect($documentTags, $this->tags['inbox']) !== []) {
-			return true;
-		}
+		return $this->reason($document) !== null;
+	}
+
+	/**
+	 * Why the archive leaves the document out, with the name of the tag that decides it, or null.
+	 *
+	 * @param array<string, mixed> $document
+	 * @return array{self::INBOX|self::EXCLUDED|self::NOT_INCLUDED, string}|null
+	 */
+	public function reason(array $document): ?array {
 		$names = [];
-		foreach ($documentTags as $tagId) {
-			if (isset($this->tags['names'][$tagId])) {
-				$names[] = mb_strtolower($this->tags['names'][$tagId]);
+		foreach (self::tagIds($document) as $tagId) {
+			$name = $this->tags['names'][$tagId] ?? null;
+			if ($this->config->skipInbox && in_array($tagId, $this->tags['inbox'], true)) {
+				return [self::INBOX, $name ?? $tagId];
+			}
+			if ($name !== null) {
+				$names[mb_strtolower($name)] = $name;
 			}
 		}
-		if (array_intersect($names, $this->excludedNames) !== []) {
-			return true;
+		foreach (array_map('strval', array_keys($names)) as $key) {
+			if (in_array($key, $this->excludedNames, true)) {
+				return [self::EXCLUDED, $names[$key]];
+			}
 		}
 
-		return $this->includedNames !== [] && array_intersect($names, $this->includedNames) === [];
+		return $this->includedNames !== [] && array_intersect(array_map('strval', array_keys($names)), $this->includedNames) === [] ? [self::NOT_INCLUDED, ''] : null;
 	}
 
 	/**

@@ -10,11 +10,13 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Service;
 
 use OCA\PaperlessSync\Model\DocumentFingerprint;
+use OCA\PaperlessSync\Model\OwnDocument;
 use OCA\PaperlessSync\Model\Owners;
 use OCA\PaperlessSync\Model\PerUserScope;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Model\SyncReport;
 use OCA\PaperlessSync\Notification\NotificationPublisher;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
@@ -40,8 +42,11 @@ use Psr\Log\LogLevel;
  *   next round.
  * - A file that changes while the round reads it, or that its storage gives only in part, follows
  *   after such a wait as well, and the other files go on.
- * - A task that Paperless has not finished a day after the upload ends the import, as Paperless
- *   may still create the document; the file is not uploaded again.
+ * - A file with the content of one that Paperless still imports waits for the end of that import.
+ * - A task that Paperless has not finished a day after the upload, or that it doesn't show the
+ *   account of the app, ends the import: as imported, when Paperless has a document with the content
+ *   of the upload, and else as one that failed or that nobody can follow, as Paperless may still
+ *   create the document; the file is not uploaded again. While Paperless can't answer, it waits.
  * - After a question for a task that Paperless leaves without an answer, the rest waits for the
  *   next round, as each file would hold the job for up to a minute.
  * - In per-user ownership, a document whose owner Paperless refuses to change waits for it while
@@ -79,6 +84,8 @@ final class SendService {
 	 * @var array<string, array{user: string, files: list<string>, tags: array<string, string>}>
 	 */
 	private array $leftOut = [];
+	/** @var array<string, array<string, true>> the SHA-256 of the content of each file that is on its way into Paperless, by the user whose files count in per-user ownership, or by '' for everyone, once a file of the round goes up */
+	private array $onTheirWay = [];
 	/** What takes the owner from the documents of this round, or null to leave it as Paperless or the sender's user of Paperless has it. */
 	private ?OwnerlessUploads $ownerless = null;
 
@@ -119,6 +126,7 @@ final class SendService {
 		$uploadTags = new UploadTags($paperless, $this->configService->uploadTags(), $this->configService->knownTags());
 		$tags = new InboxTags($paperless, $config, new SyncReport(false), $uploadTags);
 		$this->leftOut = [];
+		$this->onTheirWay = [];
 		$now = $this->timeFactory->getTime();
 		$uploads = 0;
 		$paperlessFailed = false;
@@ -130,7 +138,7 @@ final class SendService {
 			$status = (string)($send['status'] ?? '');
 			if ($status === self::PENDING) {
 				$asked = $this->timeFactory->getTime();
-				if (!$this->followTask($paperless, $config, $send, $now, $owners) && $this->timeFactory->getTime() - $asked >= self::PATIENCE) {
+				if (!$this->followTask($paperless, $config, $send, $now, $owners, $waiting) && $this->timeFactory->getTime() - $asked >= self::PATIENCE) {
 					break;
 				}
 				continue;
@@ -208,25 +216,15 @@ final class SendService {
 			$knownContent = new KnownContent($paperless, $this->state);
 			$known = $knownContent->own($content, $scope);
 			if ($known !== null) {
-				if ($known->lostUpload) {
-					// The sender's own upload whose answer never came: it gets its owner, as the
-					// document of the task of an upload does, and ends as that one when Paperless
-					// refuses the owner for good.
-					$reason = '';
-					try {
-						if ($own !== null) {
-							$paperless->setOwner($known->id, $own);
-						}
-					} catch (PaperlessOwnerException $refusal) {
-						if (!$refusal->permanent()) {
-							throw $refusal;
-						}
-						$reason = $this->keepsItsOwner($send, $known->id, $refusal);
-					}
-					$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $known->id, $reason);
-					return true;
-				}
-				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_KNOWN, $known->id);
+				$known->lostUpload
+					? $this->endImported($paperless, $config, $send, $path, $known, $own)
+					: $this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_KNOWN, $known->id);
+				return true;
+			}
+			$sender = $config->perUser() ? $userId : '';
+			$this->onTheirWay[$sender] ??= array_fill_keys($this->state->contentsOnTheirWay($now - ImportPlanner::TASK_TIMEOUT, $config->perUser() ? $userId : null), true);
+			if (isset($this->onTheirWay[$sender][$content->sha256])) {
+				$this->waitForHold($send, $path, 'Paperless still imports another file with the same content.', $now);
 				return true;
 			}
 			$stream = null;
@@ -259,7 +257,10 @@ final class SendService {
 				'status' => self::PENDING,
 				'submitted_at' => $now,
 				'last_error' => null,
+				'sha256' => $content->sha256,
+				'md5' => $content->md5,
 			]);
+			$this->onTheirWay[$sender][$content->sha256] = true;
 			if ($own !== null) {
 				// The upload holds the documents of the account for the other files of the round.
 				$waiting[$own] = true;
@@ -314,6 +315,64 @@ final class SendService {
 		$waiting ??= WaitingUploads::owners($this->state, $config, $owners, $this->timeFactory->getTime(), false);
 
 		return new PerUserScope($owners, $userId, WaitingUploads::held($waiting, $paperless, $owners->paperlessUserOf($userId)));
+	}
+
+	/**
+	 * The import of a sent file ended with a document that KnownContent found by its content: the
+	 * sender's own upload whose answer never came gets its owner, as the document of the task of an
+	 * upload does, and keeps the one that it has when Paperless refuses the owner for good.
+	 *
+	 * @param array<string, int|string|null> $send
+	 * @throws PaperlessOwnerException for a refusal that may pass, so that the file waits
+	 */
+	private function endImported(PaperlessClientInterface $paperless, SyncConfig $config, array $send, string $path, OwnDocument $known, ?int $own): void {
+		$reason = '';
+		try {
+			if ($known->lostUpload && $own !== null) {
+				$paperless->setOwner($known->id, $own);
+			}
+		} catch (PaperlessOwnerException $refusal) {
+			if (!$refusal->permanent()) {
+				throw $refusal;
+			}
+			$reason = $this->keepsItsOwner($send, $known->id, $refusal);
+		}
+		$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $known->id, $reason);
+	}
+
+	/**
+	 * Ends the import of a sent file by its content, a day after its upload, when its task tells
+	 * nothing: as imported, when Paperless has a document with the content that the file had. The
+	 * answer is whether it ended so, or null while Paperless can't say, so that the import waits. An
+	 * upload that an earlier version started has no checksums.
+	 *
+	 * @param array<string, int|string|null> $send
+	 * @param array<int, true>|null $waiting
+	 */
+	private function endByContent(PaperlessClientInterface $paperless, SyncConfig $config, array $send, ?Owners &$owners, ?array &$waiting): ?bool {
+		$content = new DocumentFingerprint((string)($send['sha256'] ?? ''), (string)($send['md5'] ?? ''));
+		if ($content->sha256 === '') {
+			return false;
+		}
+		try {
+			$userId = (string)$send['user_id'];
+			$scope = $config->perUser() ? $this->scope($paperless, $config, $userId, $owners, $waiting) : null;
+			$known = (new KnownContent($paperless, $this->state))->own($content, $scope);
+			if ($known === null) {
+				return false;
+			}
+			$this->endImported($paperless, $config, $send, (string)$send['path'], $known, $scope?->owners->paperlessUserOf($userId));
+
+			return true;
+		} catch (\Throwable $exception) {
+			$this->logger->info('Paperless Sync could not look for {path}, which {user} sent to Paperless, by its content: {error}', [
+				'path' => (string)$send['path'],
+				'user' => (string)$send['user_id'],
+				'error' => $exception->getMessage(),
+			]);
+
+			return null;
+		}
 	}
 
 	/** The checksums of the content of a file, by which Paperless finds a document that has it. */
@@ -388,14 +447,18 @@ final class SendService {
 
 	/**
 	 * Asks Paperless for the task of an upload, and ends the import once the task did, or a day
-	 * after the upload. While Paperless can't answer, the task waits, and the log says so once.
+	 * after the upload, when the content of the file tells how it ended. While Paperless can't
+	 * answer, the task waits, and the log says so once. A Paperless that refuses the account its
+	 * tasks, with 403, never answers, so the import ends a day after the upload all the same.
 	 *
 	 * @param array<string, int|string|null> $send
+	 * @param array<int, true>|null $waiting
 	 * @return bool whether Paperless answered the question for the task
 	 */
-	private function followTask(PaperlessClientInterface $paperless, SyncConfig $config, array $send, int $now, ?Owners &$owners): bool {
+	private function followTask(PaperlessClientInterface $paperless, SyncConfig $config, array $send, int $now, ?Owners &$owners, ?array &$waiting): bool {
 		$path = (string)$send['path'];
 		$taskId = (string)$send['task_id'];
+		$late = $now - (int)($send['submitted_at'] ?? 0) >= ImportPlanner::TASK_TIMEOUT;
 		try {
 			$task = $paperless->taskStatus($taskId);
 		} catch (\Throwable $exception) {
@@ -407,6 +470,9 @@ final class SendService {
 					'error' => $error,
 				]);
 				$this->state->saveSend((string)$send['user_id'], (int)$send['file_id'], ['last_error' => mb_substr($error, 0, 4000)]);
+			}
+			if ($late && $this->endByContent($paperless, $config, $send, $owners, $waiting) === false && $exception->getCode() === Http::STATUS_FORBIDDEN) {
+				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_UNFOLLOWED);
 			}
 			return false;
 		}
@@ -431,7 +497,7 @@ final class SendService {
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_IMPORTED, $task['documentId'], $reason);
 		} elseif (in_array($task['status'], ImportPlanner::TASK_FAILED, true)) {
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_FAILED, null, ImportPlanner::failureReason($task, $config->perUser()));
-		} elseif ($now - (int)($send['submitted_at'] ?? 0) >= ImportPlanner::TASK_TIMEOUT) {
+		} elseif ($late && $this->endByContent($paperless, $config, $send, $owners, $waiting) === false) {
 			$state = $task['status'] . ($task['message'] !== '' ? ": {$task['message']}" : '');
 			$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_FAILED, null, "Paperless has not finished the import a day after the upload ({$state}), so it may still create the document.");
 		}

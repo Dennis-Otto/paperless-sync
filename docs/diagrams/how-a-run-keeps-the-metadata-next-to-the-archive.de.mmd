@@ -3,7 +3,7 @@ flowchart TB
     accDescr: Für jede Kopie, die ein Lauf exportiert, verschiebt oder unverändert vorfindet, baut er die Begleitdatei aus dem, was Paperless über das Dokument weiß, und vergleicht ihre SHA-256 mit der in index.csv. Nur eine Begleitdatei, deren Inhalt sich geändert hat, wird nach .paperless/P123.json geschrieben. Am Ende des Laufs geht die Begleitdatei eines Dokuments, dessen Kopie der Lauf nach den Regeln der Löschsicherheit gelöscht hat, mit ihrer Zeile; die Zeilen der anderen Kopien folgen ihren Pfaden und Zuständen, etwa in den Gelöscht-Ordner, und index.csv wird geschrieben, wenn es sich geändert hat.
 
     copy(["Eine Kopie, die der Lauf exportiert,<br>verschiebt oder unverändert vorfindet"])
-    build["Die Begleitdatei aus Paperless: Titel,<br>Korrespondent, Tags, Notizen,<br>benutzerdefinierte Felder, Daten,<br>SHA-256 und Link"]
+    build["Die Begleitdatei aus Paperless: Titel,<br>Korrespondent, Tags, Notizen,<br>Zusatzfelder, Daten,<br>SHA-256 und Link"]
     changed{"Weicht ihre SHA-256<br>von der in index.csv ab?"}
     write["📄 .paperless/P123.json<br>wird geschrieben"]
     keep["Die Begleitdatei<br>bleibt, wie sie ist"]

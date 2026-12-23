@@ -19,7 +19,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * occ paperless_sync:status: the status of the last run, as the settings page shows it, for people
- * and, with --output=json, for scripts and monitoring; --exit-code tells how it ended by the code.
+ * and, with --output=json, for scripts and monitoring; --exit-code tells how it ended by the code,
+ * and --health whether the mirror works, as the setup check and the status API say it: also when
+ * the runs have stopped, after which the last one ended well for good.
  * It also names each share of the target user that shows a user with tags more than their tags,
  * or may, which the settings page removes on request (decision 0038).
  *
@@ -40,6 +42,17 @@ final class Status extends Base {
 		'interrupted' => 'Interrupted',
 	];
 
+	/** What each health of StatusService::health() means. */
+	private const HEALTH = [
+		'ok' => 'the last run succeeded in time',
+		'off' => 'scheduled runs are off',
+		'waiting' => 'no run has succeeded yet',
+		'unconfigured' => 'the app is not connected to Paperless',
+		'errors' => 'the last run completed with errors',
+		'failed' => 'the last run failed',
+		'stale' => 'the runs have stopped, check the background jobs of Nextcloud',
+	];
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private StatusService $statusService,
@@ -53,7 +66,8 @@ final class Status extends Base {
 	protected function configure(): void {
 		$this->setName('paperless_sync:status')
 			->setDescription('Show the status of the last synchronization run')
-			->addOption('exit-code', null, InputOption::VALUE_NONE, 'Exit with 1 when the last run completed with errors and with 2 when it failed or was interrupted');
+			->addOption('exit-code', null, InputOption::VALUE_NONE, 'Exit with 1 when the last run completed with errors and with 2 when it failed or was interrupted')
+			->addOption('health', null, InputOption::VALUE_NONE, 'Exit with 1 when the last run that was no dry-run completed with errors and with 2 when it failed or the runs have stopped');
 		$this->addOutputOption();
 	}
 
@@ -64,6 +78,8 @@ final class Status extends Base {
 		}
 		$config = $this->configService->get();
 		$status = $this->statusService->overview($config);
+		$health = $this->statusService->health($config);
+		$failures = $this->statusService->failures();
 		try {
 			$shares = $this->tagShares->find($config);
 			$sharesError = '';
@@ -75,7 +91,15 @@ final class Status extends Base {
 		// A token that the credentials store can't decrypt, as after a restore with another secret.
 		$tokenUnreadable = $this->configService->tokenUnreadable();
 		if ($format !== 'plain') {
-			$this->writeJson($output, $status + ['tagShares' => $shares, 'tagSharesError' => $sharesError, 'tokenUnreadable' => $tokenUnreadable], $format);
+			$this->writeJson($output, $status + [
+				'healthy' => StatusService::healthy($health),
+				'health' => $health,
+				'failedRuns' => $failures['runs'],
+				'failingSince' => $failures['since'],
+				'tagShares' => $shares,
+				'tagSharesError' => $sharesError,
+				'tokenUnreadable' => $tokenUnreadable,
+			], $format);
 		} else {
 			if ($tokenUnreadable) {
 				$this->line($output, 'The stored API token of Paperless can not be read, as after a restore or a move of Nextcloud with another secret: enter it again in the settings.');
@@ -84,6 +108,7 @@ final class Status extends Base {
 			if ($status['state'] === 'stalled') {
 				$this->line($output, 'The run of "Synchronize now" has waited for the background jobs of Nextcloud since ' . self::time($status['lastQueued']) . '. Check that they run: ' . ($status['lastBackgroundJobs'] > 0 ? 'Nextcloud last ran them at ' . self::time($status['lastBackgroundJobs']) : 'Nextcloud has never run them') . '. Or start the run with occ paperless_sync:run.');
 			}
+			$this->field($output, 'Health', $health . ', ' . self::HEALTH[$health] . ($failures['runs'] > 1 ? ", {$failures['runs']} in a row since " . self::time($failures['since']) : ''));
 			$this->field($output, 'Last started', self::time($status['lastStarted']));
 			$this->field($output, 'Last finished', self::time($status['lastEnded']));
 			$this->field($output, 'Last successful run', self::time($status['lastSuccess']));
@@ -105,15 +130,19 @@ final class Status extends Base {
 			$this->writeShares($output, array_filter($shares, static fn (array $share): bool => $share['known']), 'These shares of ' . $config->targetUser . ' show a user with tags every document in them; remove them under "Tags that a user may see" of the settings, or in Files:');
 			$this->writeShares($output, array_filter($shares, static fn (array $share): bool => !$share['known']), 'These shares of ' . $config->targetUser . ' may show a user with tags every document in them, as Nextcloud does not name who is in them; check who is, and remove those that reach a user with tags under "Tags that a user may see" of the settings, or in Files:');
 		}
-		if ($input->getOption('exit-code') !== true) {
-			return self::OK;
+		$codes = [self::OK];
+		if ($input->getOption('exit-code') === true) {
+			$codes[] = match ($status['state']) {
+				'completed-with-errors' => self::ERRORS,
+				'failed', 'interrupted' => self::FAILED,
+				default => self::OK,
+			};
+		}
+		if ($input->getOption('health') === true && !StatusService::healthy($health)) {
+			$codes[] = $health === 'errors' ? self::ERRORS : self::FAILED;
 		}
 
-		return match ($status['state']) {
-			'completed-with-errors' => self::ERRORS,
-			'failed', 'interrupted' => self::FAILED,
-			default => self::OK,
-		};
+		return max($codes);
 	}
 
 	/**

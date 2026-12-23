@@ -796,6 +796,15 @@ for prop in tree.parse(sys.stdin).getroot().iterfind("d:response/d:propstat/d:pr
 print("\n".join(sorted(tags)))' < "${answer}"
 }
 
+# occ paperless_sync:explain says this about the document P123.
+assert_explained() {
+	occ paperless_sync:explain P123 > "${TMP_DIR}/explained.txt" || [[ $? == 1 ]]
+	if ! grep --quiet --fixed-strings -- "$1" "${TMP_DIR}/explained.txt"; then
+		echo "occ paperless_sync:explain P123 does not say \"$1\", but: $(cat "${TMP_DIR}/explained.txt")" >&2
+		exit 1
+	fi
+}
+
 # The ID of the tag of Nextcloud with a name, or nothing without one.
 tag_id() {
 	occ tag:list --output=json > "${TMP_DIR}/tags-of-nextcloud.json"
@@ -1190,7 +1199,7 @@ worker_finished() {
 	fi
 }
 
-# A worker of Nextcloud that keeps running, as the README recommends one for "Synchronize now",
+# A worker of Nextcloud that keeps running, as the guide recommends one for "Synchronize now",
 # runs each job with the settings saved since its last one (#323): Nextcloud keeps the settings
 # that a process loaded, and its worker doesn't forget them between two jobs, so each job of the
 # app loads them anew. Here, the settings page turns the archive export off between two jobs of
@@ -1486,7 +1495,9 @@ print(quote(shares[0]["file_target"].lstrip("/")))' < "${TMP_DIR}/versions-share
 scenario_excluded_tags() {
 	control /control/scenario/excluded >/dev/null
 	trash_names sync-target > "${TMP_DIR}/trash-before-excluded.txt"
+	assert_explained 'The next run removes the copy of sync-target: Documents/Paperless/Archive/'
 	sync_run false "${TMP_DIR}/excluded.json"
+	assert_explained 'It has the inbox tag Inbox in Paperless, and "Skip Paperless inbox documents" keeps such a document out'
 	assert_json excluded "${TMP_DIR}/excluded.json"
 	assert_dav_missing sync-target "${RENAMED_PATH}"
 	if [[ "$(dav_status sync-target PROPFIND 'Documents/Paperless/Archive/Example%20GmbH')" != "404" ]]; then
@@ -2036,7 +2047,7 @@ account_setup() {
 # token and answers the checklist, in which nothing fails. A second setup changes the user
 # only with update. The token of the superuser reaches no answer, which assert_json.py
 # checks, not the configuration of the app, and no line of the log, which assert_log.py
-# checks below. Then the runs go on with the token of the account of the README.
+# checks below. Then the runs go on with the token of the account of the guide.
 scenario_account() {
 	# The setup completes the connection of the getting-started checklist, as a save does: here
 	# after a checklist that failed, as the mark of the app says.

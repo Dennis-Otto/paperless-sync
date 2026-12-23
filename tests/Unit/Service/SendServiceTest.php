@@ -1181,6 +1181,109 @@ final class SendServiceTest extends TestCase {
 		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_FAILED, $id, 'Scans/receipt.pdf', null, 'Paperless has not finished the import a day after the upload (STARTED: Consuming), so it may still create the document.');
 	}
 
+	/**
+	 * A day after the upload, a document of Paperless with the content of the file ends the import as
+	 * imported, whatever its task says: that it is still running, or nothing, as Paperless doesn't
+	 * list it, doesn't show it to the account of the app, or fails to answer for it.
+	 *
+	 * @return array<string, array{array{status: string, message: string, listed?: bool}|\Throwable}>
+	 */
+	public static function tasksThatTellNothing(): array {
+		return [
+			'unfinished' => [['status' => 'STARTED', 'message' => 'Consuming']],
+			'not listed' => [['status' => 'PENDING', 'message' => '', 'listed' => false]],
+			'not shown' => [new PaperlessRequestException('HTTP 403', status: 403)],
+			'not answered' => [new PaperlessRequestException('HTTP 500', status: 500)],
+		];
+	}
+
+	/** @param array{status: string, message: string, listed?: bool}|\Throwable $task */
+	#[DataProvider('tasksThatTellNothing')]
+	public function testAnImportWhoseTaskTellsNothingEndsWithTheDocumentOfItsContent(array|\Throwable $task): void {
+		$id = $this->sent('Scans/receipt.pdf', $task);
+		$this->paperless->originals = [hash('sha256', 'Synthetic content of Scans/receipt.pdf') => 77];
+		$this->clock->advance(86399);
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'Its task has a day.');
+		$this->clock->advance(1);
+
+		$this->service->process();
+
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_IMPORTED, $id, 'Scans/receipt.pdf', 77);
+		self::assertCount(1, $this->paperless->uploads);
+	}
+
+	/** Without such a document, an import that Paperless doesn't let the account of the app follow ends too, and its sender hears what to do; one that Paperless fails to answer for waits on. */
+	public function testAnImportThatNobodyCanFollowEndsADayAfterTheUpload(): void {
+		$id = $this->sent('Scans/receipt.pdf', new PaperlessRequestException('HTTP 500', status: 500));
+		$this->clock->advance(86400);
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'A Paperless that is down for a weekend ends no import.');
+		$this->paperless->taskException = new PaperlessRequestException('HTTP 403', status: 403);
+		$this->paperless->findException = new RuntimeException('Paperless could not search its documents.');
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'Only once Paperless answered the search.');
+		$this->paperless->findException = null;
+
+		$this->service->process();
+
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_UNFOLLOWED, $id, 'Scans/receipt.pdf');
+	}
+
+	/** In per-user ownership, the document that the content finds is the sender's own upload, which gets its owner; it waits while Paperless refuses that for a while. */
+	public function testTheDocumentOfTheContentGetsItsOwner(): void {
+		$this->perUser();
+		$id = $this->sent('Scans/receipt.pdf', new PaperlessRequestException('HTTP 403', status: 403));
+		$this->paperless->originals = [hash('sha256', 'Synthetic content of Scans/receipt.pdf') => 77];
+		$this->paperless->documents = [['id' => 77, 'owner' => 9]];
+		$this->paperless->ownerException = new PaperlessOwnerException('HTTP 503', 503);
+		$this->clock->advance(86400);
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status']);
+		$this->paperless->ownerException = null;
+
+		$this->service->process();
+
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_IMPORTED, $id, 'Scans/receipt.pdf', 77);
+		self::assertSame([77, 5], $this->paperless->ownerChanges[1]);
+	}
+
+	/**
+	 * A second file with the content of one that Paperless still imports waits, whoever sent the
+	 * first, from Files or through the inbox, and ends with its document; so no content goes up twice.
+	 */
+	public function testAFileWithAContentOnItsWayWaitsForTheFirst(): void {
+		$content = 'Synthetic content of Scans/receipt.pdf';
+		$this->state->saveImport(TestStateRepository::OWNER, 'Inbox/receipt.pdf', ['status' => 'pending', 'submitted_at' => TestClock::START, 'task_id' => 'task-9', 'sha256' => hash('sha256', $content)]);
+		$id = $this->queue('Scans/receipt.pdf');
+		$first = $this->queue('Scans/letter.pdf');
+		$this->storage->filesOfOthers[self::SENDER]['Scans/copy.pdf'] = 'Synthetic content of Scans/letter.pdf';
+		$copy = $this->storage->fileId('Scans/copy.pdf', self::SENDER);
+		$this->state->saveSend(self::SENDER, $copy, ['path' => 'Scans/copy.pdf', 'status' => SendService::QUEUED]);
+
+		$this->service->process();
+
+		self::assertSame(['letter.pdf'], array_keys($this->paperless->uploads));
+		self::assertSame([SendService::RETRY, SendService::PENDING, SendService::RETRY], [$this->send($id)['status'], $this->send($first)['status'], $this->send($copy)['status']]);
+		self::assertSame('Paperless still imports another file with the same content.', $this->send($id)['last_error']);
+		$this->clock->advance(ImportExecutor::RETRY_DELAY);
+		$this->paperless->originals = [hash('sha256', $content) => 77];
+		$this->service->process();
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_KNOWN, $id, 'Scans/receipt.pdf', 77);
+		self::assertCount(1, $this->paperless->uploads);
+	}
+
+	/** In per-user ownership, the same content of another user is a document of its own, so it doesn't wait for theirs. */
+	public function testAContentOfAnotherUserHoldsNoFileUpInPerUserOwnership(): void {
+		$this->perUser();
+		$this->state->saveSend('bob', 99, ['path' => 'receipt.pdf', 'status' => SendService::PENDING, 'task_id' => 'task-9', 'submitted_at' => TestClock::START, 'sha256' => hash('sha256', 'Synthetic content of Scans/receipt.pdf')]);
+		$id = $this->queue('Scans/receipt.pdf');
+
+		$this->service->process();
+
+		self::assertSame(SendService::PENDING, $this->send($id)['status']);
+	}
+
 	public function testATaskWithoutAMessageNamesItsStatus(): void {
 		$id = $this->pending('Scans/receipt.pdf');
 		$this->clock->advance(86400);
@@ -1267,6 +1370,23 @@ final class SendServiceTest extends TestCase {
 	private function queueByRule(string $path, string $tags): int {
 		$id = $this->queue($path);
 		$this->state->saveSend(self::SENDER, $id, ['tags' => $tags, 'rule_id' => 7]);
+
+		return $id;
+	}
+
+	/**
+	 * A file that a round sent to Paperless, whose task then tells $task.
+	 *
+	 * @param array{status: string, message: string, listed?: bool}|\Throwable $task
+	 */
+	private function sent(string $path, array|\Throwable $task): int {
+		$id = $this->queue($path);
+		$this->service->process();
+		if ($task instanceof \Throwable) {
+			$this->paperless->taskException = $task;
+		} else {
+			$this->paperless->tasks['task-1'] = $task;
+		}
 
 		return $id;
 	}

@@ -48,6 +48,7 @@ const SETTINGS = '/apps/paperless_sync/settings'
 const RUN = '/apps/paperless_sync/sync/run'
 const STATUS = '/apps/paperless_sync/sync/status'
 const FORGET = '/apps/paperless_sync/sync/forget'
+const LOOKUP = '/apps/paperless_sync/settings/document'
 // What Nextcloud answers to a route with #[PasswordConfirmationRequired] before the
 // password is confirmed.
 const NOT_CONFIRMED = { message: 'Password confirmation is required' }
@@ -175,8 +176,8 @@ try {
 	expect((await interval.getAttribute('min')) === '5', 'The interval must be at least the 5 minutes between two background jobs.')
 	const helpLinks = await page.locator('.paperless-sync-help').evaluateAll((links) => links.map((link) => [link.href, link.getAttribute('aria-label')]))
 	expect(
-		helpLinks.length === 22 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
-		`Getting started, the delegation of the page, every section, the setup of the account, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the owner of imported documents, the metadata next to the archive, the tags in Nextcloud, sending from Files and the health check for a monitor must link to their parts of the guide: ${JSON.stringify(helpLinks)}`,
+		helpLinks.length === 23 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
+		`Getting started, the lookup of a document, the delegation of the page, every section, the setup of the account, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the owner of imported documents, the metadata next to the archive, the tags in Nextcloud, sending from Files and the health check for a monitor must link to their parts of the guide: ${JSON.stringify(helpLinks)}`,
 	)
 	console.log('Settings: Disconnect sits at the end of the bar, checkboxes align with their labels, and every section links to the guide.')
 	// Who gets the documents: both options of each user show the table and the group, which the target user alone doesn't need.
@@ -270,7 +271,13 @@ try {
 	expect((await targetUserField.inputValue()) === 'sync-target', `Enter must pick the user: ${await targetUserField.inputValue()}`)
 	expect((await targetUserField.getAttribute('aria-expanded')) === 'false' && (await message.textContent()) === '', 'Picking a user closes the list and doesn\'t submit the form.')
 	await targetUserField.fill('nobody-here')
+	await page.locator('#paperless-sync-target-user-hint:not(:empty)').waitFor()
+	expect(
+		(await userHint.textContent()) === 'No user of Nextcloud has "nobody-here" in their ID, name or e-mail address.' && (await targetUserField.getAttribute('aria-invalid')) === null,
+		`A search that finds nobody must say so, before the field is left: ${await userHint.textContent()}`,
+	)
 	await targetUserField.press('Tab')
+	await page.locator('#paperless-sync-target-user[aria-invalid="true"]').waitFor()
 	await page.locator('#paperless-sync-target-user-hint:not(:empty)').waitFor()
 	expect(
 		(await userHint.textContent()) === 'Nextcloud has no user with the ID nobody-here. Pick one from the list.' && (await targetUserField.getAttribute('aria-invalid')) === 'true',
@@ -812,7 +819,12 @@ try {
 	const savedSendGroup = await sendGroup.inputValue()
 	await sendGroup.fill(savedSendGroup === '' ? 'admin' : '')
 	expect(await checklist.isHidden(), 'A change of the group that may send files makes the checklist outdated.')
+	const sendGroupHint = page.locator('#paperless-sync-send-group-problem')
+	await sendGroup.fill('no-such-group')
+	await page.locator('#paperless-sync-send-group-problem:not(:empty)').waitFor()
+	expect((await sendGroupHint.textContent()) === 'No group of Nextcloud has "no-such-group" in its ID or name.', `A search that finds no group must say so: ${await sendGroupHint.textContent()}`)
 	await sendGroup.fill(savedSendGroup)
+	await page.locator('#paperless-sync-send-group-problem:empty').waitFor({ state: 'attached' })
 	await sendGroup.press('Escape')
 	await token.fill('')
 	expect(await unsaved.isHidden() && await checklist.isHidden(), 'Without the token, nothing is unsaved, and the checklist of the other token is gone.')
@@ -831,14 +843,14 @@ try {
 	expect((await message.getAttribute('role')) === 'alert', 'An error must be an alert.')
 	expect(await focused(url), 'The focus must move to the setting that the error names.')
 	await url.fill(savedUrl)
-	// An error that names no setting takes the focus itself.
+	// So must the refusal of a folder, which names the field of the folder.
 	const archiveFolder = page.locator('[data-setting="archive_folder"]')
 	const savedArchiveFolder = await archiveFolder.inputValue()
 	await archiveFolder.fill('Archiv/2026')
 	await save.click()
 	await settle()
 	expect((await message.textContent()) === 'Folder names must contain exactly one path component.', `A nested folder name must be refused: ${await message.textContent()}`)
-	expect(await focused(message), 'An error that names no setting must take the focus.')
+	expect(await focused(archiveFolder), 'The refusal of a folder must lead to its field.')
 	await archiveFolder.fill(savedArchiveFolder)
 	await token.fill('')
 	expect(await unsaved.isHidden(), 'Undoing the changes leaves nothing unsaved.')
@@ -1025,6 +1037,45 @@ try {
 	expect(await rewrite.isEnabled(), '"Write all copies again" is possible again.')
 	await page.unroute(`**${FORGET}`)
 	console.log('Settings: "Write all copies again" asks first, says how many copies the next runs write, and refuses while a run is active.')
+
+	// "Look up a document" answers from Paperless itself for an ID that it doesn't have, refuses
+	// what is no ID, and shows every kind of line, here of a mocked answer, with a link to the
+	// document. Enter in its field starts it, not a save of the settings.
+	const lookup = page.locator('#paperless-sync-lookup')
+	const lookupId = page.locator('#paperless-sync-lookup-id')
+	const lookupResult = page.locator('#paperless-sync-lookup-result')
+	const lookedUp = async (id) => {
+		await lookupId.fill(id)
+		await lookupId.press('Enter')
+		await page.locator('#paperless-sync-lookup-start:not([disabled])').waitFor()
+		return lookupResult.locator('li').allTextContents()
+	}
+	await lookup.locator('summary').click()
+	const unknownDocument = await lookedUp('P999999')
+	expect(
+		unknownDocument.length === 1 && unknownDocument[0].includes('Failed Paperless shows the account of the app no document P999999: it was deleted for good, or the account may not view it.'),
+		`A document that Paperless doesn't have must be named as one: ${JSON.stringify(unknownDocument)}`,
+	)
+	const noDocument = await lookedUp('Letter')
+	expect(noDocument.length === 1 && noDocument[0].includes('Name the documents by their IDs in Paperless, such as 123 or P123.'), `A text without an ID must be refused: ${JSON.stringify(noDocument)}`)
+	await page.route(`**${LOOKUP}?*`, (route) => route.fulfill({ json: {
+		document: 123,
+		url: 'https://paperless.example.com/documents/123/details',
+		lines: [
+			{ status: 'passed', message: 'Copy of alice: Letter <1> [P123].pdf', setting: '' },
+			{ status: 'warning', message: 'The next run removes the copy of bob.', setting: '' },
+		],
+	} }))
+	const lookupLines = await lookedUp('https://paperless.example.com/documents/123/details')
+	expect(
+		JSON.stringify(lookupLines) === JSON.stringify(['✓Copy of alice: Letter <1> [P123].pdf', '!Note The next run removes the copy of bob.']),
+		`The lines must say what becomes of the document: ${JSON.stringify(lookupLines)}`,
+	)
+	expect((await lookupResult.locator('a').getAttribute('href')) === 'https://paperless.example.com/documents/123/details', 'The result leads to the document in Paperless.')
+	expect(await unsaved.isHidden(), 'A lookup is no change of the settings.')
+	await page.unroute(`**${LOOKUP}?*`)
+	await lookup.locator('summary').click()
+	console.log('Settings: "Look up a document" says where its copies are and why there is none, and refuses what is no ID.')
 
 	// The report: a heading of its own, only the counts that aren't 0 and a sentence for the
 	// rest, the errors first with their badges, a filter for each kind, and a link to the
@@ -1214,6 +1265,22 @@ try {
 	}
 	await refreshed('A report with every kind of entry')
 	const entryTexts = await page.locator('#paperless-sync-report-entries').evaluate((list) => Array.from(list.querySelectorAll('.paperless-sync-entry-text'), (text) => text.textContent))
+	// The ID of a document in the report looks it up: the field takes it, and the result is below it.
+	const lookedUpIds = []
+	await page.route(`**${LOOKUP}?*`, (route) => {
+		lookedUpIds.push(new URL(route.request().url()).searchParams.get('id'))
+		return route.fulfill({ json: { document: 11, url: 'https://paperless.example.com/documents/11/details', lines: [{ status: 'warning', message: 'It has the tag Private.', setting: 'excluded_tags' }] } })
+	})
+	await page.getByRole('button', { name: 'Look up P11', exact: true }).click()
+	await lookupResult.locator('li').waitFor()
+	expect(
+		JSON.stringify(lookedUpIds) === '["P11"]' && (await lookupId.inputValue()) === 'P11' && await focused(lookupId) && await lookupResult.isVisible(),
+		`The ID of a document in the report must look it up: ${JSON.stringify(lookedUpIds)}`,
+	)
+	await lookupResult.getByRole('button', { name: 'Go to the setting' }).click()
+	expect(await focused(page.locator('#paperless-sync-excluded-tags-input')), 'A line of the lookup must lead to the setting that decides it.')
+	await page.unroute(`**${LOOKUP}?*`)
+	await lookup.locator('summary').click()
 	const expectedTexts = [
 		'Paperless renamed the tag Private to Personal: "Additional excluded Paperless tags" takes the new name, and the tag works as before.',
 		'Paperless renamed the tag Rent to Rent, flat: it works as before, but "Tags that a user may see" cannot name it, as commas separate its tags. Give the tag a name without a comma.',
@@ -1420,11 +1487,11 @@ try {
 	expect((await message.textContent()).startsWith('Paperless refused this token (HTTP 401).') && await focused(accountToken), `A refused token must get the focus: ${await message.textContent()}`)
 	await accountToken.fill('')
 	await page.locator('#paperless-sync-account summary').click()
-	// The checks after this one use the token of the account of the README again.
+	// The checks after this one use the token of the account of the guide again.
 	await token.fill(TOKEN)
 	await save.click()
 	await settle()
-	expect((await message.textContent()) === SAVED, `The token of the README must connect again: ${await message.textContent()}`)
+	expect((await message.textContent()) === SAVED, `The token of the account must connect again: ${await message.textContent()}`)
 	console.log('Settings: the setup of the account creates it, asks before it updates a user, and keeps no token of the superuser.')
 
 	// The questions of the page are in the language of the administrator.

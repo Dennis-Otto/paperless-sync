@@ -297,6 +297,8 @@ final class SyncStateRepositoryTest extends TestCase {
 			'attempts' => 0,
 			'retry_at' => 0,
 			'last_error' => null,
+			'sha256' => '',
+			'md5' => '',
 			'created_at' => TestClock::START,
 			'updated_at' => TestClock::START,
 		], $this->repository->findSend('alice', 42));
@@ -325,6 +327,19 @@ final class SyncStateRepositoryTest extends TestCase {
 	}
 
 	/** Two clicks at the same time both find no row; the second insert then updates the row of the first. */
+	/** The contents on their way into Paperless are those of the uploads whose task may still end, of one user or of everyone, each once; an upload of an earlier version has none. */
+	public function testTheContentsOnTheirWayAreThoseOfTheOpenUploads(): void {
+		$this->repository->saveImport('alice', 'Inbox/a.pdf', ['status' => 'pending', 'submitted_at' => 100, 'sha256' => 'aa']);
+		$this->repository->saveImport('alice', 'Inbox/b.pdf', ['status' => 'success', 'submitted_at' => 100, 'sha256' => 'bb']);
+		$this->repository->saveImport('alice', 'Inbox/c.pdf', ['status' => 'pending', 'submitted_at' => 100]);
+		$this->repository->saveSend('alice', 1, ['status' => 'pending', 'submitted_at' => 100, 'sha256' => 'aa', 'md5' => 'm']);
+		$this->repository->saveSend('bob', 2, ['status' => 'pending', 'submitted_at' => 100, 'sha256' => '1234', 'md5' => 'm']);
+		$this->repository->saveSend('bob', 3, ['status' => 'pending', 'submitted_at' => 50, 'sha256' => 'dd', 'md5' => 'm']);
+
+		self::assertSame(['aa', '1234'], $this->repository->contentsOnTheirWay(50));
+		self::assertSame(['aa'], $this->repository->contentsOnTheirWay(50, 'alice'));
+	}
+
 	public function testASendThatAnotherRequestInsertedMeanwhileIsUpdated(): void {
 		$this->racingRow = ['user_id' => 'alice', 'file_id' => '42', 'path' => 'Scans/old.pdf', 'folder' => '', 'task_id' => '', 'status' => 'queued', 'submitted_at' => '0', 'attempts' => '0', 'retry_at' => '0', 'last_error' => null, 'created_at' => (string)TestClock::START, 'updated_at' => (string)TestClock::START];
 

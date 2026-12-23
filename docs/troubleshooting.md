@@ -7,7 +7,7 @@ When something doesn't work, Paperless Sync says why, and this page leads from w
 - **Saving the settings fails:** the message next to the buttons, in the bar at the bottom of *Administration settings → Paperless Sync*, names the cause.
 - **A run fails or ends with errors:** the status at the top of the settings shows the state of the last run, also of a scheduled one, with a box of its errors, and the [Nextcloud log](#read-the-log) has an entry of the app `paperless_sync` for each of them. On the server, `occ paperless_sync:status` shows the same.
 - **No run starts at all:** the [background jobs](#no-run-starts) of Nextcloud don't run.
-- **A file is missing or in an unexpected place:** the report of the last run, or of a dry-run, has a line for every file that the run writes, moves or deletes.
+- **A file is missing or in an unexpected place:** [Look up a document](guide.md#look-up-a-document) on the settings page says where the copies of a document are and why there is none. For all of them, the report of the last run, or of a dry-run, has a line for every file that the run writes, moves or deletes.
 
 ## The way of a request to Paperless
 

@@ -46,7 +46,9 @@ final class NotificationPublisher {
 	public const SUBJECT_SEND_FAILED = 'send_failed';
 	public const SUBJECT_SEND_REFUSED = 'send_refused';
 	public const SUBJECT_SEND_GONE = 'send_gone';
-	public const SEND_SUBJECTS = [self::SUBJECT_SEND_IMPORTED, self::SUBJECT_SEND_KNOWN, self::SUBJECT_SEND_FAILED, self::SUBJECT_SEND_REFUSED, self::SUBJECT_SEND_GONE];
+	/** The end of the import of a sent file that nobody can follow: Paperless doesn't show the account of the app its task, and has no document with the content of the file a day later. */
+	public const SUBJECT_SEND_UNFOLLOWED = 'send_unfollowed';
+	public const SEND_SUBJECTS = [self::SUBJECT_SEND_IMPORTED, self::SUBJECT_SEND_KNOWN, self::SUBJECT_SEND_FAILED, self::SUBJECT_SEND_REFUSED, self::SUBJECT_SEND_GONE, self::SUBJECT_SEND_UNFOLLOWED];
 	/** Sent files went to Paperless without tags that Paperless lacks, which the notification names with the files. */
 	public const SUBJECT_SENT_WITHOUT_TAGS = 'sent_without_tags';
 	/** Nextcloud deleted the target user, whose ID the notification names. */

@@ -695,12 +695,14 @@ final class ConfigService {
 		} elseif ($values['target_user'] !== $savedTargetUser) {
 			throw new InvalidSettingException('Nextcloud user %s does not exist.', [$values['target_user']], 'target_user');
 		}
-		$values['base_path'] = $this->pathTemplate->normalizeRelativePath((string)$values['base_path']);
+		$values['base_path'] = $this->pathTemplate->normalizeRelativePath((string)$values['base_path'], false, 'base_path');
 		foreach (['archive_folder', 'inbox_folder', 'error_folder', 'deleted_folder'] as $key) {
-			$values[$key] = $this->pathTemplate->normalizeFolderName((string)($values[$key] ?? ''));
+			$values[$key] = $this->pathTemplate->normalizeFolderName((string)($values[$key] ?? ''), $key);
 		}
 		if (count(array_unique([$values['archive_folder'], $values['inbox_folder'], $values['error_folder']])) !== 3) {
-			throw new InvalidSettingException('Archive, inbox, and error folders must have different names.');
+			// The later one of the two in the order of the page.
+			$same = $values['inbox_folder'] === $values['archive_folder'] ? 'inbox_folder' : 'error_folder';
+			throw new InvalidSettingException('Archive, inbox, and error folders must have different names.', [], $same);
 		}
 		$values['path_template'] = $this->pathTemplate->validateTemplate((string)$values['path_template']);
 		// Each tag once, whatever its case: ExportFilter compares the names without it.

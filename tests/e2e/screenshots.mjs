@@ -970,6 +970,12 @@ try {
 		if (theme === 'light') {
 			saveScreenshot('03-dry-run-report', report)
 		}
+		// The document that got the excluded tag, looked up from its line of the report.
+		await page.locator('[data-filter="remove-excluded"] .paperless-sync-entry-document').click()
+		await page.locator('#paperless-sync-lookup-result li').first().waitFor()
+		await page.locator('#paperless-sync-lookup-id').blur()
+		await settle(page)
+		save(`${IMAGES}/lookup-${theme}.png`, await shot(page, page.locator('#paperless-sync-lookup')))
 		await context.close()
 	}
 

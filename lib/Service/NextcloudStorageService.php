@@ -387,18 +387,7 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 	}
 
 	public function listFiles(string $userId, string $path, bool $recursive): array {
-		$path = $this->normalize($path);
-		$userFolder = $this->rootFolder->getUserFolder($userId);
-		if (!$userFolder->nodeExists($path)) {
-			return [];
-		}
-		$root = $userFolder->get($path);
-		if (!$root instanceof Folder) {
-			throw new RuntimeException("Nextcloud inbox {$path} is not a folder.");
-		}
-
-		$files = [];
-		$this->collectFiles($root, $path, $recursive, $files);
+		$files = iterator_to_array($this->walkFiles($userId, $path, $recursive), false);
 		usort(
 			$files,
 			/**
@@ -409,6 +398,20 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		);
 
 		return $files;
+	}
+
+	public function walkFiles(string $userId, string $path, bool $recursive): \Generator {
+		$path = $this->normalize($path);
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+		if (!$userFolder->nodeExists($path)) {
+			return;
+		}
+		$root = $userFolder->get($path);
+		if (!$root instanceof Folder) {
+			throw new RuntimeException("Nextcloud inbox {$path} is not a folder.");
+		}
+
+		yield from $this->filesBelow($root, $path, $recursive);
 	}
 
 	public function nodeById(string $userId, int $fileId): ?array {
@@ -642,17 +645,17 @@ final class NextcloudStorageService implements NextcloudStorageInterface {
 		return is_array($stat) ? $stat['size'] : 0;
 	}
 
-	/** @param list<array{path: string, name: string, etag: string, id: int}> $files */
-	private function collectFiles(Folder $folder, string $path, bool $recursive, array &$files): void {
+	/** @return \Generator<int, array{path: string, name: string, etag: string, id: int}, mixed, void> */
+	private function filesBelow(Folder $folder, string $path, bool $recursive): \Generator {
 		foreach ($folder->getDirectoryListing() as $node) {
 			if (str_starts_with($node->getName(), '.')) {
 				continue;
 			}
 			$childPath = $this->join($path, $node->getName());
 			if ($node instanceof File) {
-				$files[] = ['path' => $childPath, 'name' => $node->getName(), 'etag' => $node->getEtag(), 'id' => $node->getId()];
+				yield ['path' => $childPath, 'name' => $node->getName(), 'etag' => $node->getEtag(), 'id' => $node->getId()];
 			} elseif ($recursive && $node instanceof Folder) {
-				$this->collectFiles($node, $childPath, true, $files);
+				yield from $this->filesBelow($node, $childPath, true);
 			}
 		}
 	}

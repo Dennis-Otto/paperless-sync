@@ -139,7 +139,7 @@ final class ManualSyncJobTest extends TestCase {
 	}
 
 	/**
-	 * A worker that keeps running, as the README recommends one, ran each job with the settings of
+	 * A worker that keeps running, as the guide recommends one, ran each job with the settings of
 	 * its start: one started before the app was configured failed every run by hand until it was
 	 * restarted (#323). Each job reads the settings saved since the last one.
 	 */

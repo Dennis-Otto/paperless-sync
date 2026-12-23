@@ -196,12 +196,12 @@ final class SyncControllerTest extends TestCase {
 		self::assertSame(['message' => 'Den Nextcloud-Benutzer paperless gibt es nicht.'], $response->getData());
 	}
 
-	/** A dry-run of settings with an invalid folder says why, also without a setting to move the focus to. */
+	/** A dry-run of settings with an invalid folder says why, and which field holds it. */
 	public function testADryRunOfAnInvalidFolderSaysWhy(): void {
 		$response = $this->controller->run(true, ['base_path' => '../Paperless']);
 
 		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
-		self::assertSame(['message' => 'Ordnerpfade müssen relativ sein und dürfen keine leeren Teile, . oder .. enthalten.'], $response->getData());
+		self::assertSame(['message' => 'Ordnerpfade müssen relativ sein und dürfen keine leeren Teile, . oder .. enthalten.', 'setting' => 'base_path'], $response->getData());
 	}
 
 	/** A run that Nextcloud doesn't let reach Paperless in the local network says what to do. */

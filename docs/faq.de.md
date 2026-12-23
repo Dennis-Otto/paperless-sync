@@ -150,7 +150,7 @@ Ja, mit einem Arbeitsablauf von Paperless, der bei *Dokument hinzugefügt* und *
 
 ### Gibt es eine Kommandozeile?
 
-Ja: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:forget` und `paperless_sync:create-account`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
+Ja: `occ paperless_sync:run`, `paperless_sync:status`, `paperless_sync:explain`, `paperless_sync:forget` und `paperless_sync:create-account`, mit JSON-Ausgabe und Exit-Codes für Skripte und Überwachung. Die [Kommandozeile](guide.de.md#kommandozeile) beschreibt sie.
 
 ### Kann ich mehrere Paperless-Instanzen verbinden?
 
@@ -172,7 +172,7 @@ Ja, mit der Einstellung **Paperless läuft in meinem lokalen Netzwerk**, die die
 
 ### Überlebt mein Archiv Paperless?
 
-Ja, mit den [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv). Die Kopien sind gewöhnliche Dateien, die jedes Programm öffnet, und der Ordner `.paperless` des Archivs fügt hinzu, was Paperless über jedes Dokument weiß: eine JSON-Datei mit seinem Titel, Korrespondenten, Dokumenttyp, seinen Tags, Notizen, benutzerdefinierten Feldern und Daten, und ein Verzeichnis des ganzen Archivs als CSV, das eine Tabellenkalkulation öffnet und ein Skript liest. So behält eine Sicherung von Nextcloud allein die Dokumente mit ihren Metadaten, und ein Wechsel zu einem anderen System beginnt bei ihnen, ohne einen Export aus Paperless.
+Ja, mit den [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv). Die Kopien sind gewöhnliche Dateien, die jedes Programm öffnet, und der Ordner `.paperless` des Archivs fügt hinzu, was Paperless über jedes Dokument weiß: eine JSON-Datei mit seinem Titel, Korrespondenten, Dokumenttyp, seinen Tags, Notizen, Zusatzfeldern und Daten, und ein Verzeichnis des ganzen Archivs als CSV, das eine Tabellenkalkulation öffnet und ein Skript liest. So behält eine Sicherung von Nextcloud allein die Dokumente mit ihren Metadaten, und ein Wechsel zu einem anderen System beginnt bei ihnen, ohne einen Export aus Paperless.
 
 ### Wie deinstalliere ich Paperless Sync?
 
