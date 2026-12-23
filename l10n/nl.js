@@ -950,7 +950,30 @@ OC.L10N.register(
 			"%n bestand tot nu toe",
 			"%n bestanden tot nu toe"
 		],
-		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless heeft het aangepaste veld {from} hernoemd naar {to}: het archiefpadsjabloon krijgt de nieuwe naam, en de bestanden blijven waar ze zijn."
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless heeft het aangepaste veld {from} hernoemd naar {to}: het archiefpadsjabloon krijgt de nieuwe naam, en de bestanden blijven waar ze zijn.",
+		"You have no copy of this document here. Paperless may have no document with this number, the document may still be on its way, or the settings of Paperless Sync do not give it to you. An administrator can look it up.": "Je hebt hier geen kopie van dit document. Misschien heeft Paperless geen document met dit nummer, is het document nog onderweg, of geven de instellingen van Paperless Sync het je niet. Een beheerder kan het opzoeken.",
+		"Here is the copy of the document:": "Hier is de kopie van het document:",
+		"Paperless does not answer at the moment, so it can not say anything about a document. Try again later.": "Paperless antwoordt op dit moment niet en kan dus niets over een document zeggen. Probeer het later opnieuw.",
+		"Paperless has the document, but the runs that bring it here are off. An administrator can turn them on.": "Paperless heeft het document, maar de runs die het hierheen brengen staan uit. Een beheerder kan ze aanzetten.",
+		"The document is still in the inbox of Paperless, with the tag %s. Once someone files it there and takes the tag away, the next run brings it here.": "Het document staat nog in de inbox van Paperless, met het label %s. Zodra iemand het daar opbergt en het label weghaalt, brengt de volgende run het hierheen.",
+		"The document has the tag %s in Paperless, which keeps it out of Nextcloud.": "Het document heeft in Paperless het label %s, dat het buiten Nextcloud houdt.",
+		"The document has none of the tags that bring a document from Paperless to Nextcloud. An administrator knows them.": "Het document heeft geen van de labels die een document van Paperless naar Nextcloud brengen. Een beheerder kent ze.",
+		"Paperless has the document, and one of the next runs brings it here.": "Paperless heeft het document, en een van de volgende runs brengt het hierheen.",
+		"Paperless has the document, but the last run could not bring it here. An administrator sees the reason in the settings of Paperless Sync.": "Paperless heeft het document, maar de laatste run kon het niet hierheen brengen. Een beheerder ziet de reden in de instellingen van Paperless Sync.",
+		"Enter the number of the document in Paperless, such as 123, or its address there.": "Voer het nummer van het document in Paperless in, zoals 123, of het adres ervan daar.",
+		"Once Paperless has a file, it leaves this folder, and its document comes back in another one:": "Zodra Paperless een bestand heeft, verlaat het deze map, en het document ervan komt terug in een andere:",
+		"Is a document missing?": "Ontbreekt er een document?",
+		"New documents and changes come with the next run. Scheduled synchronization is off, so an administrator starts it.": "Nieuwe documenten en wijzigingen komen met de volgende run. De geplande synchronisatie staat uit, dus een beheerder start die.",
+		"The last update was {time}, and something stops the next one. An administrator sees the reason in the settings of Paperless Sync.": "De laatste update was {time}, en iets houdt de volgende tegen. Een beheerder ziet de reden in de instellingen van Paperless Sync.",
+		"Something stops the updates. An administrator sees the reason in the settings of Paperless Sync.": "Iets houdt de updates tegen. Een beheerder ziet de reden in de instellingen van Paperless Sync.",
+		"New documents and changes come with the next run, with the next background job.": "Nieuwe documenten en wijzigingen komen met de volgende run, met de volgende achtergrondtaak.",
+		"New documents and changes come with the next run, in about {time}.": "Nieuwe documenten en wijzigingen komen met de volgende run, over ongeveer {time}.",
+		"A document comes once someone has filed it in Paperless, out of the inbox there.": "Een document komt zodra iemand het in Paperless heeft opgeborgen, uit de inbox daar.",
+		"A new title, type or correspondent in Paperless moves the copy to another folder: search for a word of its title.": "Een nieuwe titel, type of correspondent in Paperless verplaatst de kopie naar een andere map: zoek op een woord van de titel.",
+		"Not every document of Paperless comes here: the settings of Paperless Sync decide it.": "Niet elk document van Paperless komt hier: dat bepalen de instellingen van Paperless Sync.",
+		"Number of the document in Paperless": "Nummer van het document in Paperless",
+		"You looked up many documents in a short time. Wait a minute and try again.": "Je hebt in korte tijd veel documenten opgezocht. Wacht een minuut en probeer het opnieuw.",
+		"The document could not be looked up. Reload the page and try again.": "Het document kon niet worden opgezocht. Laad de pagina opnieuw en probeer het nog eens."
 	},
 	"nplurals=2; plural=(n != 1);"
 )

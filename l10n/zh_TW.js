@@ -904,7 +904,30 @@ OC.L10N.register(
 		"_%n file so far_::_%n files so far_": [
 			"目前為止 %n 個檔案"
 		],
-		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless 已將自訂欄位 {from} 重新命名為 {to}：封存路徑範本採用新名稱，檔案保留在原處。"
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless 已將自訂欄位 {from} 重新命名為 {to}：封存路徑範本採用新名稱，檔案保留在原處。",
+		"You have no copy of this document here. Paperless may have no document with this number, the document may still be on its way, or the settings of Paperless Sync do not give it to you. An administrator can look it up.": "您在此處沒有該文件的副本。可能 Paperless 中沒有此編號的文件，可能該文件仍在途中，也可能 Paperless Sync 的設定未將其提供給您。管理員可以查詢該文件。",
+		"Here is the copy of the document:": "該文件的副本在此處：",
+		"Paperless does not answer at the moment, so it can not say anything about a document. Try again later.": "Paperless 目前沒有回應，因此無法提供任何文件的資訊。請稍後重試。",
+		"Paperless has the document, but the runs that bring it here are off. An administrator can turn them on.": "Paperless 中有該文件，但將其帶到此處的執行已關閉。管理員可以開啟這些執行。",
+		"The document is still in the inbox of Paperless, with the tag %s. Once someone files it there and takes the tag away, the next run brings it here.": "該文件仍在 Paperless 的收件匣中，帶有標籤 %s。有人在那裡將其歸檔並移除該標籤後，下次執行會將其帶到此處。",
+		"The document has the tag %s in Paperless, which keeps it out of Nextcloud.": "該文件在 Paperless 中帶有標籤 %s，因此不會進入 Nextcloud。",
+		"The document has none of the tags that bring a document from Paperless to Nextcloud. An administrator knows them.": "該文件沒有任何可將文件從 Paperless 帶到 Nextcloud 的標籤。管理員知道這些標籤。",
+		"Paperless has the document, and one of the next runs brings it here.": "Paperless 中有該文件，後續的某次執行會將其帶到此處。",
+		"Paperless has the document, but the last run could not bring it here. An administrator sees the reason in the settings of Paperless Sync.": "Paperless 中有該文件，但上次執行未能將其帶到此處。管理員可以在 Paperless Sync 的設定中看到原因。",
+		"Enter the number of the document in Paperless, such as 123, or its address there.": "請輸入該文件在 Paperless 中的編號（例如 123）或其在那裡的網址。",
+		"Once Paperless has a file, it leaves this folder, and its document comes back in another one:": "Paperless 收到檔案後，該檔案會離開此資料夾，其文件會出現在另一個資料夾中：",
+		"Is a document missing?": "缺少某個文件？",
+		"New documents and changes come with the next run. Scheduled synchronization is off, so an administrator starts it.": "新文件和變更會在下次執行時到達。排程同步已關閉，因此由管理員啟動。",
+		"The last update was {time}, and something stops the next one. An administrator sees the reason in the settings of Paperless Sync.": "上次更新於 {time}，有問題阻止了下一次更新。管理員可以在 Paperless Sync 的設定中看到原因。",
+		"Something stops the updates. An administrator sees the reason in the settings of Paperless Sync.": "有問題阻止了更新。管理員可以在 Paperless Sync 的設定中看到原因。",
+		"New documents and changes come with the next run, with the next background job.": "新文件和變更會在下次執行時到達，即隨下一個背景作業。",
+		"New documents and changes come with the next run, in about {time}.": "新文件和變更會在下次執行時到達，約 {time}後。",
+		"A document comes once someone has filed it in Paperless, out of the inbox there.": "文件需要有人在 Paperless 中將其從收件匣歸檔後才會到達。",
+		"A new title, type or correspondent in Paperless moves the copy to another folder: search for a word of its title.": "在 Paperless 中變更標題、類型或往來方會將副本移到另一個資料夾：請搜尋標題中的某個詞。",
+		"Not every document of Paperless comes here: the settings of Paperless Sync decide it.": "並非 Paperless 的所有文件都會到這裡：由 Paperless Sync 的設定決定。",
+		"Number of the document in Paperless": "文件在 Paperless 中的編號",
+		"You looked up many documents in a short time. Wait a minute and try again.": "您在短時間內查詢了許多文件。請等待一分鐘後重試。",
+		"The document could not be looked up. Reload the page and try again.": "無法查詢該文件。請重新載入頁面後重試。"
 	},
 	"nplurals=1; plural=0;"
 )

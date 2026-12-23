@@ -41,6 +41,18 @@ With the default path template, a copy is at a path such as `Archive/Example Gmb
 - **By its tags:** when your administrator turned on the [tags in Nextcloud](guide.md#tags-in-nextcloud), each copy carries the tags of its document, such as *Tax 2026*. The view *Tags* of Files lists every file with a tag, and the search of Nextcloud finds them.
 - **As a favorite:** the star of a copy marks it as a favorite, and *Favorites* in Files lists it. The favorite stays when the copy moves after a change in Paperless.
 
+### Is a document missing?
+
+The note above the archive in Files asks it for you: **Is a document missing?** says what every document waits for, such as the next run and when it comes, or somebody who files the document in Paperless first. When the updates have stopped, it says since when, so that you can tell your administrator.
+
+Do you know the number of the document in Paperless, such as 123? Enter it there:
+
+- **You see a copy, in another folder:** a link leads to it. A new title, type or correspondent in Paperless moves the copy, so it may not be where it was.
+- **The document is yours in Paperless,** or shared with you, and you have an [archive of your own](guide.md#per-user-ownership): the answer names the reason, such as a tag that keeps it out of Nextcloud.
+- **Anything else** has one and the same answer, that you have no copy of it here. So nobody learns from it that there is a document which is not meant for them. Your administrator can [look it up](guide.md#look-up-a-document).
+
+A file of yours is gone from the inbox? Paperless has it: once it is filed there, its document comes back in the archive, and the note above the inbox links to it.
+
 ### Open a document in Paperless
 
 *Open in Paperless* in the menu of a copy opens its document in Paperless, at the address that your administrator set: there you see its notes, its history and its fields, and change it, when your account of Paperless may. Paperless asks for its own login and shows the document only to whom it allows; a copy needs no account of Paperless.
@@ -171,7 +183,7 @@ Files says so too: a note above the list in the archive and below it, also in an
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/folder-note-dark.png">
-  <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
+  <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, Is a document missing? says why one isn't there, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
 </picture>
 
 When a document gets a new type and a new title in Paperless, for example, the next run moves its copy and renames it:

@@ -177,7 +177,7 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/folder-note-dark.png">
-      <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
+      <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, Is a document missing? says why one isn't there, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
     </picture>
 
     A note above the list says that the archive is a mirror, when the inbox sends its files and where the reasons of failed imports are, also for people who reach the folder through a share.

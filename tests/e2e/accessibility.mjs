@@ -286,6 +286,21 @@ const PAGES = [
 				prepare: (page) => showFolderNote(page, kind),
 			})),
 			{
+				name: 'Answer to a missing document',
+				scope: '.paperless-sync-folder-note[data-kind="archive"]',
+				reflow: true,
+				async prepare(page) {
+					await page.route('**/apps/paperless_sync/api/v1/missing-document?*', (route) => route.fulfill({
+						json: { message: 'Here is the copy of the document:', file: { id: 1, path: 'Documents/Paperless/Archive/Letter [P123].pdf' } },
+					}))
+					await showFolderNote(page, 'archive')
+					await page.getByRole('button', { name: 'Is a document missing?' }).click()
+					await page.locator('#paperless-sync-missing-id').fill('123')
+					await page.locator('#paperless-sync-missing-id').press('Enter')
+					await page.locator('.paperless-sync-folder-note__answer a').waitFor()
+				},
+			},
+			{
 				name: 'Question of a hidden note',
 				scope: '.paperless-sync-folder-question',
 				reflow: true,

@@ -69,6 +69,7 @@ final class ControllerRoutesTest extends TestCase {
 			'health check token revoked' => [HealthController::class, 'remove', 'DELETE', '/settings/health-token'],
 			'send to Paperless from Files' => [FileActionController::class, 'send', 'POST', '/api/v1/send'],
 			'the note in Files' => [FolderInfoController::class, 'show', 'GET', '/api/v1/folder-info'],
+			'a missing document in Files' => [FolderInfoController::class, 'missing', 'GET', '/api/v1/missing-document'],
 			'hide the note in Files' => [FolderInfoController::class, 'dismiss', 'POST', '/api/v1/folder-info/dismissed'],
 		];
 	}
@@ -132,6 +133,7 @@ final class ControllerRoutesTest extends TestCase {
 		self::assertSame([
 			FileActionController::class . '::send' => [NoAdminRequired::class],
 			FolderInfoController::class . '::show' => [NoAdminRequired::class],
+			FolderInfoController::class . '::missing' => [NoAdminRequired::class],
 			FolderInfoController::class . '::dismiss' => [NoAdminRequired::class],
 			HealthController::class . '::check' => [PublicPage::class, NoCSRFRequired::class],
 			WebhookController::class . '::receive' => [PublicPage::class, NoCSRFRequired::class],

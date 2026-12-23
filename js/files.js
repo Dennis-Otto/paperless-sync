@@ -202,8 +202,9 @@
 	// How often the note asks the app again: a page of Files stays open for hours, and the times of
 	// the runs and the folders of the user change meanwhile.
 	const FOLDER_INFO_MAX_AGE = 5 * 60 * 1000
-	// What the app answers: the folders of the app that the user sees, the times of the runs and the
-	// kinds of the note that the user hid. Null until it has answered.
+	// What the app answers: the folders of the app that the user sees, the times of the runs, what a
+	// document or a file waits for and the kinds of the note that the user hid. Null until it has
+	// answered.
 	let folderInfo = null
 	let folderInfoTime = 0
 	// The element of Files that holds the note, and the folder that Files shows.
@@ -280,9 +281,13 @@
 			}
 		}
 		if (kind === 'inbox') {
-			const errors = folderInfo.folders.find(function(folder) {
-				return folder.kind === 'errors'
-			})
+			const folderOf = function(kind) {
+				return folderInfo.folders.find(function(folder) {
+					return folder.kind === kind
+				})
+			}
+			const errors = folderOf('errors')
+			const archive = folderOf('archive')
 			let lead = translate('Files here go to Paperless at the next run. Scheduled synchronization is off, so an administrator starts it.')
 			if (folderInfo.nextRun !== null) {
 				lead = secondsSince(folderInfo.nextRun) >= 0
@@ -291,6 +296,10 @@
 			}
 			return {
 				lead,
+				// Where a file went that is gone from here: people looked for it in vain.
+				gone: folderInfo.leaves && archive
+					? { text: translate('Once Paperless has a file, it leaves this folder, and its document comes back in another one:'), link: { text: archive.path.split('/').pop(), address: folderAddress(archive), external: false } }
+					: null,
 				text: translate('Videos, programs and archives stay here.'),
 				// The name that the folder has for this user, which the settings choose.
 				link: errors ? { text: errors.path.split('/').pop(), address: folderAddress(errors), external: false } : null,
@@ -300,6 +309,123 @@
 			lead: translate('These files did not reach Paperless.'),
 			text: translate('The reason of each failure is in the .error.txt next to the file.'),
 		}
+	}
+
+	function linkElement({ text, address, external }) {
+		const link = element('a', '', text)
+		link.href = address
+		if (external) {
+			link.target = '_blank'
+			link.rel = 'noopener noreferrer'
+		}
+		return link
+	}
+
+	// Whether the answer to "Is a document missing?" is open, which it stays from folder to folder.
+	let missingOpen = false
+
+	// The question with its field and its answer, one for the page: Files draws the note anew with
+	// each folder, and also when the folder itself changes, and what someone typed or asked stays.
+	let missingBox = null
+
+	// Why a document isn't in the archive, for those who look for it: what every document waits for,
+	// in words that are the same for everyone, and a field for the number of one, whose answer says
+	// only what the user may know (lib/Service/MissingDocument.php).
+	function missingElement() {
+		missingBox = missingBox || newMissingElement()
+		missingBox.querySelector('ul').replaceChildren(...missingReasons())
+		return missingBox
+	}
+
+	function newMissingElement() {
+		const box = document.createElement('div')
+		const toggle = element('button', 'paperless-sync-folder-note__missing', translate('Is a document missing?'))
+		toggle.type = 'button'
+		const panel = element('div', 'paperless-sync-folder-note__panel')
+		panel.id = 'paperless-sync-missing'
+		toggle.setAttribute('aria-controls', panel.id)
+		const form = document.createElement('form')
+		const label = element('label', '', translate('Number of the document in Paperless'))
+		const input = document.createElement('input')
+		input.type = 'text'
+		input.id = 'paperless-sync-missing-id'
+		input.placeholder = '123'
+		input.autocomplete = 'off'
+		input.required = true
+		label.htmlFor = input.id
+		const start = element('button', '', translate('Look up'))
+		start.type = 'submit'
+		const answer = element('p', 'paperless-sync-folder-note__answer')
+		answer.setAttribute('role', 'status')
+		form.append(label, input, start)
+		form.addEventListener('submit', async function(event) {
+			event.preventDefault()
+			start.disabled = true
+			answer.replaceChildren(translate('Reading Paperless …'))
+			answer.replaceChildren(...await lookUp(input.value.trim()))
+			start.disabled = false
+			input.focus()
+		})
+		panel.append(document.createElement('ul'), form, answer)
+		const show = function() {
+			panel.hidden = !missingOpen
+			toggle.setAttribute('aria-expanded', String(missingOpen))
+		}
+		toggle.addEventListener('click', function() {
+			missingOpen = !missingOpen
+			show()
+		})
+		show()
+		box.append(toggle, panel)
+		return box
+	}
+
+	// What every document waits for, as of the last answer of the app.
+	function missingReasons() {
+		let coming = translate('New documents and changes come with the next run. Scheduled synchronization is off, so an administrator starts it.')
+		if (folderInfo.stopped) {
+			coming = folderInfo.lastSuccess > 0
+				? translate('The last update was {time}, and something stops the next one. An administrator sees the reason in the settings of Paperless Sync.', { time: timeAgo(folderInfo.lastSuccess) })
+				: translate('Something stops the updates. An administrator sees the reason in the settings of Paperless Sync.')
+		} else if (folderInfo.nextRun !== null) {
+			coming = secondsSince(folderInfo.nextRun) >= 0
+				? translate('New documents and changes come with the next run, with the next background job.')
+				: translate('New documents and changes come with the next run, in about {time}.', { time: timeUntil(folderInfo.nextRun) })
+		}
+		return [
+			coming,
+			folderInfo.waits ? translate('A document comes once someone has filed it in Paperless, out of the inbox there.') : '',
+			translate('A new title, type or correspondent in Paperless moves the copy to another folder: search for a word of its title.'),
+			translate('Not every document of Paperless comes here: the settings of Paperless Sync decide it.'),
+		].filter(Boolean).map(function(text) {
+			return element('li', '', text)
+		})
+	}
+
+	// What the app says of a document, with a link to its copy when the user sees one.
+	async function lookUp(id) {
+		let response
+		try {
+			response = await window.fetch(window.OC.generateUrl('/apps/paperless_sync/api/v1/missing-document') + '?' + new URLSearchParams({ id }), {
+				credentials: 'same-origin',
+				headers: {
+					Accept: 'application/json',
+					requesttoken: window.OC.requestToken,
+				},
+			})
+		} catch {
+			return [translate('Nextcloud could not be reached. Check the connection and try again.')]
+		}
+		if (response.status === 429) {
+			return [translate('You looked up many documents in a short time. Wait a minute and try again.')]
+		}
+		const data = await response.json().catch(function() {
+			return null
+		})
+		if (data === null || typeof data.message !== 'string') {
+			return [translate('The document could not be looked up. Reload the page and try again.')]
+		}
+		return data.file ? [data.message + ' ', linkElement({ text: data.file.path, address: window.OC.generateUrl('/f/{id}', { id: data.file.id }), external: false })] : [data.message]
 	}
 
 	function noteElement(kind) {
@@ -318,15 +444,18 @@
 		}
 		const second = element('p', '', content.text)
 		if (content.link) {
-			const link = element('a', '', content.link.text)
-			link.href = content.link.address
-			if (content.link.external) {
-				link.target = '_blank'
-				link.rel = 'noopener noreferrer'
-			}
-			second.append(' ', link)
+			second.append(' ', linkElement(content.link))
 		}
-		text.append(first, second)
+		text.append(first)
+		if (content.gone) {
+			const gone = element('p', '', content.gone.text)
+			gone.append(' ', linkElement(content.gone.link))
+			text.append(gone)
+		}
+		text.append(second)
+		if (kind === 'archive') {
+			text.append(missingElement())
+		}
 		const dismiss = element('button', 'paperless-sync-folder-note__dismiss')
 		dismiss.type = 'button'
 		dismiss.title = translate('Hide this note')
@@ -371,10 +500,15 @@
 
 	function drawNote() {
 		const folder = folderOfTheApp(noteFolder)
+		const focused = document.activeElement
 		if (folder === null) {
 			noteMount.replaceChildren()
 		} else {
 			noteMount.replaceChildren(folderInfo.dismissed.includes(folder.kind) ? questionElement(folder.kind) : noteElement(folder.kind))
+		}
+		// The question moves into the new note, which takes the focus away from it.
+		if (noteMount.contains(focused)) {
+			focused.focus({ preventScroll: true })
 		}
 	}
 

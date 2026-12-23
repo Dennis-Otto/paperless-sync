@@ -143,6 +143,7 @@
           - js/files.js
           - css/files.css
           - lib/Service/FolderInfo.php
+          - lib/Service/MissingDocument.php
           - lib/Controller/FolderInfoController.php
           - js/flow.js
           - img/flow.svg
@@ -154,6 +155,7 @@
           - tests/Unit/Service/SendServiceTest.php
           - tests/Unit/Controller/FileActionControllerTest.php
           - tests/Unit/Service/FolderInfoTest.php
+          - tests/Unit/Service/MissingDocumentTest.php
           - tests/Unit/Controller/FolderInfoControllerTest.php
           - tests/Unit/Listener/**
           - tests/Unit/Migration/Version000140*

@@ -995,7 +995,30 @@
 			"%n fichiers jusqu’ici",
 			"%n fichiers jusqu’ici"
 		],
-		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless a renommé le champ personnalisé {from} en {to} : le modèle de chemin de l’archive prend le nouveau nom, et les fichiers restent où ils sont."
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless a renommé le champ personnalisé {from} en {to} : le modèle de chemin de l’archive prend le nouveau nom, et les fichiers restent où ils sont.",
+		"You have no copy of this document here. Paperless may have no document with this number, the document may still be on its way, or the settings of Paperless Sync do not give it to you. An administrator can look it up.": "Vous n’avez pas de copie de ce document ici. Paperless n’a peut-être aucun document avec ce numéro, le document est peut-être encore en route, ou les paramètres de Paperless Sync ne vous le donnent pas. Un administrateur peut le rechercher.",
+		"Here is the copy of the document:": "Voici la copie du document :",
+		"Paperless does not answer at the moment, so it can not say anything about a document. Try again later.": "Paperless ne répond pas pour le moment et ne peut donc rien dire d’un document. Réessayez plus tard.",
+		"Paperless has the document, but the runs that bring it here are off. An administrator can turn them on.": "Paperless a le document, mais les exécutions qui l’apportent ici sont désactivées. Un administrateur peut les activer.",
+		"The document is still in the inbox of Paperless, with the tag %s. Once someone files it there and takes the tag away, the next run brings it here.": "Le document est encore dans la boîte de réception de Paperless, avec l’étiquette %s. Dès que quelqu’un l’y classe et retire l’étiquette, la prochaine exécution l’apporte ici.",
+		"The document has the tag %s in Paperless, which keeps it out of Nextcloud.": "Le document porte dans Paperless l’étiquette %s, qui l’écarte de Nextcloud.",
+		"The document has none of the tags that bring a document from Paperless to Nextcloud. An administrator knows them.": "Le document ne porte aucune des étiquettes qui font passer un document de Paperless à Nextcloud. Un administrateur les connaît.",
+		"Paperless has the document, and one of the next runs brings it here.": "Paperless a le document, et l’une des prochaines exécutions l’apporte ici.",
+		"Paperless has the document, but the last run could not bring it here. An administrator sees the reason in the settings of Paperless Sync.": "Paperless a le document, mais la dernière exécution n’a pas pu l’apporter ici. Un administrateur en voit la raison dans les paramètres de Paperless Sync.",
+		"Enter the number of the document in Paperless, such as 123, or its address there.": "Saisissez le numéro du document dans Paperless, par exemple 123, ou son adresse là-bas.",
+		"Once Paperless has a file, it leaves this folder, and its document comes back in another one:": "Dès que Paperless a un fichier, celui-ci quitte ce dossier, et son document revient dans un autre :",
+		"Is a document missing?": "Il manque un document ?",
+		"New documents and changes come with the next run. Scheduled synchronization is off, so an administrator starts it.": "Les nouveaux documents et les changements arrivent avec la prochaine exécution. La synchronisation planifiée est désactivée, un administrateur la lance donc.",
+		"The last update was {time}, and something stops the next one. An administrator sees the reason in the settings of Paperless Sync.": "La dernière mise à jour a eu lieu {time}, et quelque chose bloque la suivante. Un administrateur en voit la raison dans les paramètres de Paperless Sync.",
+		"Something stops the updates. An administrator sees the reason in the settings of Paperless Sync.": "Quelque chose bloque les mises à jour. Un administrateur en voit la raison dans les paramètres de Paperless Sync.",
+		"New documents and changes come with the next run, with the next background job.": "Les nouveaux documents et les changements arrivent avec la prochaine exécution, avec la prochaine tâche d’arrière-plan.",
+		"New documents and changes come with the next run, in about {time}.": "Les nouveaux documents et les changements arrivent avec la prochaine exécution, dans environ {time}.",
+		"A document comes once someone has filed it in Paperless, out of the inbox there.": "Un document arrive dès que quelqu’un l’a classé dans Paperless, hors de la boîte de réception.",
+		"A new title, type or correspondent in Paperless moves the copy to another folder: search for a word of its title.": "Un nouveau titre, type ou correspondant dans Paperless déplace la copie dans un autre dossier : recherchez un mot de son titre.",
+		"Not every document of Paperless comes here: the settings of Paperless Sync decide it.": "Tous les documents de Paperless n’arrivent pas ici : les paramètres de Paperless Sync en décident.",
+		"Number of the document in Paperless": "Numéro du document dans Paperless",
+		"You looked up many documents in a short time. Wait a minute and try again.": "Vous avez recherché beaucoup de documents en peu de temps. Attendez une minute et réessayez.",
+		"The document could not be looked up. Reload the page and try again.": "Le document n’a pas pu être recherché. Rechargez la page et réessayez."
 	},
 	"pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

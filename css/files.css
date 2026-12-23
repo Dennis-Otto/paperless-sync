@@ -103,3 +103,54 @@
 .paperless-sync-folder-question .paperless-sync-folder-question__button:not(:disabled):hover {
 	background-color: var(--color-background-hover);
 }
+
+/* "Is a document missing?" below the note of the archive: a button like a link, and its answer, with
+   a field for the number of a document. */
+.paperless-sync-folder-note .paperless-sync-folder-note__missing {
+	width: auto;
+	min-height: 24px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--border-radius);
+	background: transparent;
+	color: inherit;
+	font-weight: bold;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.paperless-sync-folder-note .paperless-sync-folder-note__missing:focus-visible {
+	outline: 2px solid var(--color-main-text);
+	outline-offset: 2px;
+}
+
+.paperless-sync-folder-note__panel[hidden] {
+	display: none;
+}
+
+.paperless-sync-folder-note__panel ul {
+	margin: var(--default-grid-baseline) 0 calc(2 * var(--default-grid-baseline));
+	padding-inline-start: 20px;
+	list-style: disc;
+}
+
+.paperless-sync-folder-note__panel form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
+	align-items: center;
+}
+
+.paperless-sync-folder-note__panel input {
+	width: 9em;
+	margin: 0;
+}
+
+.paperless-sync-folder-note__panel form button {
+	margin: 0;
+}
+
+.paperless-sync-folder-note__answer:not(:empty) {
+	margin-block-start: calc(2 * var(--default-grid-baseline));
+}

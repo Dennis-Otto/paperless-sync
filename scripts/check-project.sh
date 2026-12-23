@@ -1351,8 +1351,8 @@ if [[ -n "$python" ]]; then
   }
   grep -v -- '- templates/settings\.php$' .github/labeler.yml |
     broken 'templates/settings.php belongs to no area'
-  { cat .github/labeler.yml && echo '          - lib/Service/Missing*.php'; } |
-    broken 'the glob lib/Service/Missing*.php matches no file'
+  { cat .github/labeler.yml && echo '          - lib/Service/NoSuchFile*.php'; } |
+    broken 'the glob lib/Service/NoSuchFile*.php matches no file'
   { cat .github/labeler.yml && echo '          - lib/Service/Paperless**.php'; } |
     broken 'the glob lib/Service/Paperless**.php has ** inside a name'
   sed 's/^"area: inbox":/"area: other":/' .github/labeler.yml |
