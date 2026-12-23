@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.15.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.14.0...v1.15.0) (2026-12-23)
+
+
+### Features
+
+* give one user the documents of a saved view of Paperless ([1d9c6c6](https://github.com/Dennis-Otto/paperless-sync/commit/1d9c6c6afe7d850750ea5df8fe7c63ede0ed9612))
+* **inbox:** let a folder set a custom field ([1d9c6c6](https://github.com/Dennis-Otto/paperless-sync/commit/1d9c6c6afe7d850750ea5df8fe7c63ede0ed9612))
+* say in a dry-run how many copies go in all ([1d9c6c6](https://github.com/Dennis-Otto/paperless-sync/commit/1d9c6c6afe7d850750ea5df8fe7c63ede0ed9612))
+
+
+### Bug fixes
+
+* end every sent file, and name the shares in the language of the reader ([1d9c6c6](https://github.com/Dennis-Otto/paperless-sync/commit/1d9c6c6afe7d850750ea5df8fe7c63ede0ed9612))
+
 ## [1.14.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.13.0...v1.14.0) (2026-12-23)
 
 ### Features
