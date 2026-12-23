@@ -49,6 +49,7 @@ final class ControllerRoutesTest extends TestCase {
 			'settings test' => [SettingsController::class, 'test', 'POST', '/settings/test'],
 			'settings preview' => [SettingsController::class, 'preview', 'POST', '/settings/preview'],
 			'settings tags of Paperless' => [SettingsController::class, 'tags', 'GET', '/settings/paperless/tags'],
+			'saved views of Paperless' => [SettingsController::class, 'views', 'GET', '/settings/paperless/views'],
 			'settings account' => [SettingsController::class, 'account', 'POST', '/settings/account'],
 			'users to pick' => [DirectoryController::class, 'users', 'GET', '/settings/users'],
 			'user of the field' => [DirectoryController::class, 'user', 'GET', '/settings/users/{id}'],
@@ -166,7 +167,7 @@ final class ControllerRoutesTest extends TestCase {
 	}
 
 	public function testTheRoutesOfTheSettingsPageAreAllFound(): void {
-		self::assertCount(21, self::routesOfTheSettingsPage());
+		self::assertCount(22, self::routesOfTheSettingsPage());
 	}
 
 	/**

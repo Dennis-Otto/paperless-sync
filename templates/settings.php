@@ -139,6 +139,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 	data-preview-url="<?php p($_['previewUrl']); ?>"
 	data-files-url="<?php p($_['filesUrl']); ?>"
 	data-tags-url="<?php p($_['tagsUrl']); ?>"
+	data-views-url="<?php p($_['viewsUrl']); ?>"
 	data-users-url="<?php p($_['usersUrl']); ?>"
 	data-groups-url="<?php p($_['groupsUrl']); ?>"
 	data-tag-shares-url="<?php p($_['tagSharesUrl']); ?>"
@@ -289,7 +290,8 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 				<div class="paperless-sync-grid">
 					<label class="paperless-sync-field paperless-sync-field--wide">
 						<span><?php p($l->t('Paperless URL')); ?></span>
-						<input id="paperless-sync-paperless-url" data-setting="paperless_url" type="url" value="<?php p($config->paperlessUrl); ?>" placeholder="https://paperless.example.com" required>
+						<input id="paperless-sync-paperless-url" data-setting="paperless_url" type="url" value="<?php p($config->paperlessUrl); ?>" placeholder="https://paperless.example.com" aria-describedby="paperless-sync-paperless-url-note" required>
+						<span id="paperless-sync-paperless-url-note" class="paperless-sync-field-hint" aria-live="polite"></span>
 					</label>
 				</div>
 				<div class="paperless-sync-switches">
@@ -332,7 +334,8 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 					<div class="paperless-sync-grid">
 						<label class="paperless-sync-field paperless-sync-field--wide">
 							<span><?php p($l->t('Address of Paperless in the browser')); ?></span>
-							<input id="paperless-sync-paperless-public-url" data-setting="paperless_public_url" type="url" value="<?php p($config->paperlessPublicUrl); ?>" placeholder="<?php p($l->t('The Paperless URL')); ?>" aria-describedby="paperless-sync-public-url-hint" autocapitalize="none" spellcheck="false">
+							<input id="paperless-sync-paperless-public-url" data-setting="paperless_public_url" type="url" value="<?php p($config->paperlessPublicUrl); ?>" placeholder="<?php p($l->t('The Paperless URL')); ?>" aria-describedby="paperless-sync-paperless-public-url-note paperless-sync-public-url-hint" autocapitalize="none" spellcheck="false">
+							<span id="paperless-sync-paperless-public-url-note" class="paperless-sync-field-hint" aria-live="polite"></span>
 						</label>
 					</div>
 					<p id="paperless-sync-public-url-hint" class="settings-hint"><?php p($l->t('Enter it when browsers reach Paperless at another address than Nextcloud does, such as https://paperless.example.com instead of http://paperless:8000. The links to Paperless then lead there.')); ?> <?php $help('the-address-of-paperless-in-the-browser', $l->t('Address of Paperless in the browser')); ?></p>
@@ -543,6 +546,23 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 					$l->t('Without tags, the archive mirrors every document. With tags, it mirrors only those with at least one of them, and a run removes the copies of the others.'),
 					static fn () => $help('which-documents-the-archive-mirrors', $l->t('Only mirror documents with these tags')),
 				); ?>
+				<!-- The saved view of Paperless whose documents the archive mirrors. The page asks Paperless for its views once the fold is open; until then, it offers the one that is chosen. -->
+				<details id="paperless-sync-saved-view" class="paperless-sync-more" <?php if ($config->savedView !== 0) {
+					print_unescaped('open');
+				} ?>>
+					<summary><?php p($l->t('Only the documents of a saved view')); ?></summary>
+					<div class="paperless-sync-grid">
+						<label class="paperless-sync-field paperless-sync-field--wide">
+							<span><?php p($l->t('Saved view of Paperless')); ?></span>
+							<select id="paperless-sync-view" data-setting="saved_view" aria-describedby="paperless-sync-view-status paperless-sync-view-hint">
+								<option value="0"><?php p($l->t('Every document')); ?></option>
+								<?php if ($config->savedView !== 0) { ?><option value="<?php p((string)$config->savedView); ?>" selected><?php p($_['viewName'] !== '' ? $_['viewName'] : $l->t('Saved view %s', [(string)$config->savedView])); ?></option><?php } ?>
+							</select>
+							<span id="paperless-sync-view-status" class="paperless-sync-field-hint" aria-live="polite"></span>
+						</label>
+					</div>
+					<p id="paperless-sync-view-hint" class="settings-hint"><?php p($l->t('The archive holds the documents that Paperless shows in this view and follows every change of it: a run removes the copies of the others. The inbox, excluded tags and tags to mirror still leave documents out.')); ?> <?php $help('mirror-a-saved-view', $l->t('Only the documents of a saved view')); ?></p>
+				</details>
 				<details id="paperless-sync-copies" class="paperless-sync-more">
 					<summary><?php p($l->t('What comes with each document')); ?></summary>
 					<div class="paperless-sync-switches">
@@ -651,7 +671,7 @@ $active = $state === 'queued' || str_ends_with($state, 'running');
 						print_unescaped('checked');
 					} ?>> <span><?php p($l->t('Subfolders become tags')); ?></span></label>
 				</div>
-				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
+				<p id="paperless-sync-folder-tags-hint" class="settings-hint"><?php p($l->t('With "Subfolders become tags", a file in the subfolder Taxes/2026 of the inbox gets the tags Taxes and 2026, found by their names whatever their case.')); ?> <?php p($l->t('A subfolder named Type=Invoice or Correspondent=Example GmbH sets the document type or the correspondent instead of a tag.')); ?> <?php p($l->t('The folders stay when their files are imported.')); ?> <?php $help('tags-of-the-inbox', $l->t('Tags of the inbox')); ?></p>
 				<h4><?php p($l->t('From the menu of Files')); ?></h4>
 				<div class="paperless-sync-grid">
 					<div class="paperless-sync-field">

@@ -53,3 +53,4 @@ Copy [the template](0000-template.md) to a file named after the number of your p
 | [0714](0714-a-tag-of-the-settings-is-followed-by-its-id.md) | A tag of the settings is followed by its ID, and a deleted one holds back what depended on it | accepted |
 | [0727](0727-every-name-of-paperless-follows-a-rename.md) | Every name of Paperless that the app goes by follows a rename | accepted |
 | [0736](0736-the-answer-to-a-missing-document-reveals-none-that-is-hidden.md) | The answer to a missing document reveals none that is hidden | accepted |
+| [0743](0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md) | The archive follows a saved view, but never an answer that looks empty | accepted |

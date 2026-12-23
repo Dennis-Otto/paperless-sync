@@ -113,7 +113,7 @@ path_affects_upgrade() {
 # unit tests read, and the contract tests themselves and their workflow.
 path_affects_contract() {
 	case "$1" in
-		lib/Service/Paperless* | lib/Model/DocumentFingerprint.php | lib/Model/PaperlessConnection.php) return 0 ;;
+		lib/Service/Paperless* | lib/Service/SavedViewQuery.php | lib/Model/DocumentFingerprint.php | lib/Model/PaperlessConnection.php) return 0 ;;
 		tests/fixtures/paperless-ngx-*) return 0 ;;
 		tests/e2e/contract.py | tests/e2e/run-contract.sh | tests/e2e/compose.yaml | tests/e2e/compose.paperless.yaml) return 0 ;;
 		tests/e2e/assert_log.py | tests/e2e/mock_server.py | .github/workflows/e2e.yml) return 0 ;;

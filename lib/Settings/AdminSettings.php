@@ -91,6 +91,9 @@ final class AdminSettings implements IDelegatedSettings {
 			'healthToken' => $healthToken,
 			'health' => $this->health(),
 			'tagsUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.tags'),
+			'viewsUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.views'),
+			// The name of the saved view that the archive mirrors, as a run or a save saw it last.
+			'viewName' => $this->viewName($config->savedView),
 			// The users and groups of Nextcloud, which the page offers for the target user and its
 			// groups, from routes of the app: those of Nextcloud answer only its administrators.
 			'usersUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.directory.users'),
@@ -98,6 +101,12 @@ final class AdminSettings implements IDelegatedSettings {
 			// The shares that show a user with tags more than their tags, and their removal.
 			'tagSharesUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.tagshares.shares'),
 		]);
+	}
+
+	private function viewName(int $id): string {
+		$known = $this->configService->knownView();
+
+		return $known !== null && $known['id'] === $id ? $known['name'] : '';
 	}
 
 	/**

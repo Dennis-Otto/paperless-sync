@@ -121,6 +121,11 @@ final class SyncConfig implements \JsonSerializable {
 		 * inbox, Send to Paperless and the rules of Flow alike. See withoutOwner().
 		 */
 		public readonly string $uploadOwner = self::UPLOAD_OWNER_ACCOUNT,
+		/**
+		 * The ID of the saved view of Paperless whose documents the archive mirrors, or 0 for every
+		 * document. The other settings still leave documents out of it; see MirroredView.
+		 */
+		public readonly int $savedView = 0,
 	) {
 	}
 

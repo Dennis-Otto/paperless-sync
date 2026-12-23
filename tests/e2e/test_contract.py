@@ -340,6 +340,16 @@ def test_a_page_without_the_commands_fails() -> None:
             raise AssertionError(f"A page passes that should fail with: {reason}.")
 
 
+def test_the_filters_of_the_saved_views_are_those_of_the_app() -> None:
+    """The contract asks Paperless for the filter of every rule that SavedViewQuery knows, and no other."""
+    source = (ROOT / "lib" / "Service" / "SavedViewQuery.php").read_text(encoding="utf-8")
+    for constant, asked in (("FILTERS", contract.VIEW_FILTERS), ("FILTERS_OF_3", contract.VIEW_FILTERS_OF_3)):
+        table = re.search(rf"private const {constant} = \[\n(.*?)\n\t\];", source, re.DOTALL)
+        assert table is not None, constant
+        filters = {int(rule): name for rule, name in re.findall(r"(\d+) => \['(\w+)'", table[1])}
+        assert filters == {rule: name for rule, (name, _, _) in asked.items()}, constant
+
+
 def main() -> int:
     """Run every test of this file, as pytest would, and count the failures."""
     tests: list[tuple[str, Callable[[], None]]] = [

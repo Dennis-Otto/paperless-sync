@@ -55,6 +55,14 @@ TAGS = [
     {"id": 8, "name": "Paid", "is_inbox_tag": False},
 ]
 
+# The saved views of the household, each with its ID, its name and its rules, by the numbers of
+# Paperless: 28 is one of several document types, 26 one of several correspondents.
+VIEWS = [
+    (1, "Bills to keep", [{"rule_type": 28, "value": "1"}]),
+    (2, "Contracts and insurance", [{"rule_type": 28, "value": "2"}]),
+    (3, "Tax return", [{"rule_type": 26, "value": "5"}]),
+]
+
 # The ID, the title, the correspondent, the document type and the date of every
 # document. The content of a file keeps its first title, as a scan does when its
 # metadata changes, so that a new title moves the file instead of writing it again.

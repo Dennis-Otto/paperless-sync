@@ -111,9 +111,9 @@ final class SyncService {
 				$this->syncUsers($paperless, $config, $report, $author);
 			} else {
 				if ($config->inboxEnabled) {
-					$tags = $this->uploadTags($paperless);
-					$this->syncInbox($paperless, $config, $report, $tags);
-					$this->keepUploadTags($tags, $config, $report);
+					$lists = $this->uploadLists($paperless);
+					$this->syncInbox($paperless, $config, $report, $lists);
+					$this->keepUploadLists($lists, $config, $report);
 				}
 				if ($config->exportEnabled) {
 					$this->syncExports($paperless, $config, $report);
@@ -340,7 +340,8 @@ final class SyncService {
 	 * documents, the trash unless it is the run of one document, whether both lists are complete,
 	 * the path of each document, which documents the settings leave out, the names of the tags,
 	 * and the metadata next to the archive, if the run writes it. A tag to mirror that Paperless
-	 * doesn't have fails the run here, before a copy moves.
+	 * doesn't have fails the run here, before a copy moves, and so does a saved view that the run
+	 * can't follow.
 	 *
 	 * @param array<string, mixed>|null $document
 	 * @param array<string, string>|null $users the users of Paperless, when the run has them already
@@ -362,10 +363,16 @@ final class SyncService {
 		$config = $config->withPathTemplate($followedFields->template);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
 		$followed = FollowedTags::of($config, $this->configService->knownTags(), $tags['names']);
-		$filter = self::filter($followed, $tags['inbox']);
+		$view = MirroredView::read($config, $paperless, $this->configService->knownView(), [
+			'tags' => $tags['names'],
+			'correspondents' => $correspondents,
+			'document types' => $documentTypes,
+			'storage paths' => $storagePathList['names'],
+		], $single ? array_map(self::idOf(...), $documentScan->documents) : null);
+		$filter = self::filter($followed, $tags['inbox'], $view);
 		$held = [];
 		if ($followed->gone[FollowedTags::EXCLUDED] !== []) {
-			$withoutCopy = $this->withoutCopy($config, $documentScan->documents);
+			$withoutCopy = array_diff_key(self::byId($documentScan->documents), $this->copied($config));
 			$held = array_filter($withoutCopy, /** @param array<string, mixed> $document */ static fn (array $document): bool => !$filter->excludes($document));
 			// When every document has a copy, the tag kept none out, so nothing has to wait.
 			if ($withoutCopy === [] && !$single && $documentsComplete) {
@@ -374,6 +381,9 @@ final class SyncService {
 		}
 		$this->followRenamedFields($followedFields, $report);
 		$this->followTags($followed, $report, $single, count($held));
+		if ($view !== null) {
+			$held += $this->followView($view, $config, $filter, $documentScan->documents, $report);
+		}
 		$userTags = UserTags::of($followed->config);
 		$report->activeDocuments = count($documentScan->documents);
 		$report->trashedDocuments = count($trashScan->documents);
@@ -528,16 +538,16 @@ final class SyncService {
 				// The uploads that wait hold the documents of the account for the files of every other
 				// user, also those that an inbox of this run sent before.
 				$waiting = $config->perUser() ? WaitingUploads::owners($this->state, $config, $owners, $this->now(), false) : [];
-				$tags = $this->uploadTags($paperless);
+				$lists = $this->uploadLists($paperless);
 				foreach (array_intersect_key($archives, array_flip($getting)) as $user => $archive) {
 					$own = $owners->paperlessUserOf((string)$user);
 					$scope = $config->perUser() ? new PerUserScope($owners, (string)$user, WaitingUploads::held($waiting, $paperless, $own)) : null;
-					$this->syncInbox($paperless, $archive, $reports[$user], $tags, $scope);
+					$this->syncInbox($paperless, $archive, $reports[$user], $lists, $scope);
 					if ($own !== null && $reports[$user]->importsSubmitted > 0) {
 						$waiting[$own] = true;
 					}
 				}
-				$this->keepUploadTags($tags, $config, $report);
+				$this->keepUploadLists($lists, $config, $report);
 			}
 			// The scheduled runs settle the records of the uploads before they route the documents,
 			// so that a document that an upload created reaches its user in the same run; the run of
@@ -917,7 +927,7 @@ final class SyncService {
 	 * The paths that the newest documents of Paperless would have in the archive with $config, such
 	 * as the settings of the page before they are saved, relative to the archive folder, for the
 	 * preview of the path template; skipped is whether a run leaves the document out, as one of
-	 * the inbox, with an excluded tag or without a tag to mirror. The storage paths of the other
+	 * the inbox, with an excluded tag, without a tag to mirror or outside the saved view. The storage paths of the other
 	 * documents whose templates the archive can't follow come with them, as a run names them. It
 	 * reads Paperless, through the connection of $config, and nothing else, and changes nothing.
 	 *
@@ -934,7 +944,12 @@ final class SyncService {
 		[$users, $customFields, , $followedFields] = $this->templateLists($paperless, $config, null, null, $storagePathList['templates']);
 		$config = $config->withPathTemplate($followedFields->template);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
-		$filter = self::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox']);
+		$filter = self::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox'], MirroredView::read($config, $paperless, $this->configService->knownView(), [
+			'tags' => $tags['names'],
+			'correspondents' => $correspondents,
+			'document types' => $documentTypes,
+			'storage paths' => $storagePathList['names'],
+		], array_map(self::idOf(...), $documents)));
 		// The path of a document that has versions takes the extension of the newest one, as in a run.
 		$versions = new FileVersions($paperless);
 		$paths = [];
@@ -1023,26 +1038,64 @@ final class SyncService {
 	 * can't see the tag, stays out as well.
 	 *
 	 * @param list<string> $inbox the IDs of the inbox tags of Paperless
+	 * @param MirroredView|null $view the saved view that the archive mirrors
 	 * @throws InvalidSettingException when Paperless lacks a tag to mirror, or one is gone from it
 	 */
-	public static function filter(FollowedTags $followed, array $inbox): ExportFilter {
+	public static function filter(FollowedTags $followed, array $inbox, ?MirroredView $view = null): ExportFilter {
 		$gone = $followed->gone[FollowedTags::INCLUDED];
 		if ($gone !== []) {
 			throw new InvalidSettingException('Paperless no longer shows the tag %s, which "Only mirror documents with these tags" names; a run would remove the copies of the documents that had it. If the tag was deleted, remove it from the list and save; a new tag of the same name can be added after that.', [self::quoted($gone)], FollowedTags::INCLUDED);
 		}
 
-		return new ExportFilter($followed->config, ['names' => $followed->names + $followed->hidden, 'inbox' => $inbox]);
+		return new ExportFilter($followed->config, ['names' => $followed->names + $followed->hidden, 'inbox' => $inbox], $view);
 	}
 
 	/**
-	 * The documents that no archive has a copy of, by their IDs. While an excluded tag is gone, the
-	 * run can't tell which of them it kept out, so they wait; a document with a copy wasn't kept
-	 * out and goes on as in every run.
+	 * Keeps the saved view as Paperless has it now, says its new name, and gives the documents that
+	 * the view doesn't show but whose copies stay all the same, by their IDs: Paperless may have left
+	 * them out of its answer, which MirroredView::staying() tells, and a notice says so, as one does
+	 * for more copies that go than one run removes.
 	 *
 	 * @param list<array<string, mixed>> $documents
 	 * @return array<int, array<string, mixed>>
 	 */
-	private function withoutCopy(SyncConfig $config, array $documents): array {
+	private function followView(MirroredView $view, SyncConfig $config, ExportFilter $filter, array $documents, SyncReport $report): array {
+		$name = $view->view->name;
+		$known = $this->configService->knownView();
+		if ($known !== null && $known['id'] === $view->view->id && !in_array($known['name'], ['', $name], true)) {
+			$report->notice(SyncReport::TYPE_VIEW_RENAMED, "SAVED VIEW RENAMED: Paperless renamed the saved view {$known['name']} to {$name}, whose documents the archive mirrors as before.", ['from' => $known['name'], 'to' => $name]);
+		}
+		if (!$report->dryRun) {
+			$this->configService->keepView($view->view);
+		}
+		$leftOut = array_filter(array_intersect_key(self::byId($documents), $this->copied($config)), /** @param array<string, mixed> $document */ static fn (array $document): bool => ($filter->reason($document)[0] ?? '') === ExportFilter::NOT_IN_VIEW);
+		$staying = $view->staying(array_keys($leftOut));
+		$count = count($staying['ids']);
+		if ($count > 0) {
+			$report->skipped += $count;
+			$report->notice(SyncReport::TYPE_VIEW_COPIES_STAY, "COPIES STAY ({$count}): " . match ($staying['reason']) {
+				MirroredView::EMPTY => "the saved view {$name} shows no document at all, and an empty view never empties the archive.",
+				MirroredView::SEARCH => "the saved view {$name} doesn't show their documents, but the search of Paperless doesn't find them at all, as while Paperless builds its search index anew. If this lasts, run document_index reindex in Paperless.",
+				default => "the list of the saved view {$name} came back incomplete or changed while the run read it.",
+			}, ['name' => $name, 'count' => $count, 'reason' => $staying['reason']]);
+		}
+		$leaving = count($leftOut) - $count;
+		if ($leaving > $config->batchSize) {
+			// The lines of the report end with the batch, so that a new view, or a dry-run of one, wouldn't say how much goes.
+			$report->notice(SyncReport::TYPE_VIEW_COPIES_GO, "COPIES GO: the archive has copies of {$leaving} documents that the saved view {$name} doesn't show. They go to the trash bin of their user in Nextcloud, at most {$config->batchSize} in each run.", ['name' => $name, 'count' => $leaving, 'limit' => $config->batchSize]);
+		}
+
+		return array_intersect_key($leftOut, $staying['ids']);
+	}
+
+	/**
+	 * The documents that an archive has a copy of. While an excluded tag is gone, the run can't tell
+	 * which of the others it kept out, so they wait; a document with a copy wasn't kept out and
+	 * goes on as in every run.
+	 *
+	 * @return array<int, true>
+	 */
+	private function copied(SyncConfig $config): array {
 		$copied = [];
 		foreach ($this->separateArchives($config) ? $this->state->exportOwners() : [$config->targetUser] as $user) {
 			foreach ($this->state->allExports($user) as $entry) {
@@ -1051,16 +1104,26 @@ final class SyncService {
 				}
 			}
 		}
-		$waiting = [];
+
+		return $copied;
+	}
+
+	/**
+	 * The documents by their IDs; one without a valid ID, which fails the export in every run, stays out.
+	 *
+	 * @param list<array<string, mixed>> $documents
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function byId(array $documents): array {
+		$byId = [];
 		foreach ($documents as $document) {
 			$documentId = self::idOf($document);
-			// A document without a valid ID fails the export, as in every run.
-			if ($documentId > 0 && !isset($copied[$documentId])) {
-				$waiting[$documentId] = $document;
+			if ($documentId > 0) {
+				$byId[$documentId] = $document;
 			}
 		}
 
-		return $waiting;
+		return $byId;
 	}
 
 	/**
@@ -1112,21 +1175,22 @@ final class SyncService {
 		}
 	}
 
-	/** The tags of Paperless for the uploads of a run, with those that an earlier upload and the settings know by their IDs. */
-	private function uploadTags(PaperlessClientInterface $paperless): UploadTags {
-		return new UploadTags($paperless, $this->configService->uploadTags(), $this->configService->knownTags());
+	/** The lists of Paperless for the uploads of a run, with what an earlier upload and the settings know by its ID. */
+	private function uploadLists(PaperlessClientInterface $paperless): UploadLists {
+		return new UploadLists($paperless, $this->configService->uploadNames(), $this->configService->knownTags());
 	}
 
 	/**
-	 * Keeps the tags that the uploads of the run found. The export follows the tags of the settings
+	 * Keeps what the uploads of the run found. The export follows the tags of the settings
 	 * through a rename, so with the export off, the inbox does it, once an upload read the tags.
 	 */
-	private function keepUploadTags(UploadTags $tags, SyncConfig $config, SyncReport $report): void {
+	private function keepUploadLists(UploadLists $lists, SyncConfig $config, SyncReport $report): void {
 		if (!$report->dryRun) {
-			$this->configService->keepUploadTags($tags);
+			$this->configService->keepUploadNames($lists);
 		}
-		if (!$config->exportEnabled && $tags->listed !== null) {
-			$this->followRenamedTags(FollowedTags::of($config, $this->configService->knownTags(), $tags->listed), $report);
+		$listed = $lists->names[UploadLists::TAGS]->listed;
+		if (!$config->exportEnabled && $listed !== null) {
+			$this->followRenamedTags(FollowedTags::of($config, $this->configService->knownTags(), $listed), $report);
 		}
 	}
 
@@ -1174,7 +1238,7 @@ final class SyncService {
 	 * An inbox that Nextcloud can't read, such as one with an external storage in it that is off, is
 	 * an error of the run, which goes on with the other inboxes and the archives.
 	 */
-	private function syncInbox(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, UploadTags $tags, ?PerUserScope $scope = null): void {
+	private function syncInbox(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, UploadLists $lists, ?PerUserScope $scope = null): void {
 		$inboxRoot = Paths::join($config->basePath, $config->inboxFolder);
 		$batch = new SyncBatch($config->batchSize);
 		$planner = new ImportPlanner(
@@ -1189,7 +1253,7 @@ final class SyncService {
 			$this->status->heartbeat(...),
 			$scope,
 		);
-		$executor = new ImportExecutor($config, $report, $this->state, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $inboxRoot, $scope, $tags);
+		$executor = new ImportExecutor($config, $report, $this->state, $batch, $this->storage, $paperless, $this->logger, $this->timeFactory, $inboxRoot, $scope, $lists);
 		try {
 			foreach ($planner->plan() as $action) {
 				$executor->apply($action);

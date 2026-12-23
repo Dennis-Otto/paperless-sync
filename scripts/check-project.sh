@@ -194,7 +194,7 @@ for path in lib/Service/PaperlessApiService.php lib/Service/PaperlessClientInter
   tests/e2e/run-contract.sh tests/e2e/compose.paperless.yaml tests/e2e/compose.yaml tests/e2e/mock_server.py tests/e2e/assert_log.py \
   .github/workflows/e2e.yml lib/Model/DocumentPermissions.php lib/Service/FileVersions.php \
   lib/Service/UserTags.php lib/Service/ImportExecutor.php lib/Service/ExportFilter.php \
-  lib/Service/SyncService.php lib/Service/RemovedSinceTheRelease.php; do
+  lib/Service/SyncService.php lib/Service/SavedViewQuery.php lib/Service/RemovedSinceTheRelease.php; do
   expect_contract run "$path"
 done
 for path in lib/Service/Paths.php lib/Service/StatusService.php lib/Cron/SavedSettings.php templates/settings.php \

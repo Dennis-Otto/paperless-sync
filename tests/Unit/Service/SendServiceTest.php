@@ -139,6 +139,19 @@ final class SendServiceTest extends TestCase {
 		self::assertSame([3, 7], $this->paperless->uploadTags['receipt.pdf']);
 	}
 
+	/** A subfolder of a sent folder names the document type of its files as one of the inbox does, and the sender hears of a name that Paperless doesn't have. */
+	public function testASubfolderSetsTheDocumentType(): void {
+		$this->configService->save(['inbox_folder_tags' => true, 'send_group' => 'scanners'] + self::validSettings());
+		$this->paperless->documentTypes = ['7' => 'Invoice'];
+		$this->queue('Scans/Type=Invoice/a.pdf', 'Type=Invoice');
+		$this->queue('Scans/Correspondent=Nobody/b.pdf', 'Correspondent=Nobody');
+
+		$this->service->process();
+
+		self::assertSame(['a.pdf' => ['correspondent' => null, 'documentType' => 7], 'b.pdf' => ['correspondent' => null, 'documentType' => null]], $this->paperless->uploadFields);
+		self::assertSame([['tags' => 'Correspondent=Nobody', 'files' => 'b.pdf']], array_map(static fn (TestNotification $notification): array => $notification->getSubjectParameters(), $this->notifications));
+	}
+
 	/** A rule of Flow and a folder keep the name of a tag that someone renamed in Paperless, and go on giving it, which the log says once. */
 	public function testARenamedTagGoesOnReachingTheFilesOfARuleAndOfAFolder(): void {
 		$this->configService->save(['inbox_folder_tags' => true, 'send_group' => 'scanners'] + self::validSettings());

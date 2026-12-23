@@ -59,6 +59,8 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_TRASH_EMPTY = 'trash-empty';
 	/** A notice: Paperless lacks tags of the inbox, so its files went to Paperless without them. */
 	public const TYPE_TAGS_UNKNOWN = 'tags-unknown';
+	/** A notice: folders of the inbox name a document type or a correspondent that Paperless lacks, so their files went to Paperless without it. */
+	public const TYPE_FIELDS_UNKNOWN = 'fields-unknown';
 	/** A notice: Nextcloud has tags with the names of tags of Paperless that the app did not make, so the copies don't get them. */
 	public const TYPE_TAGS_TAKEN = 'tags-taken';
 	/** A notice: Nextcloud let the run create no tag, so the copies get these tags with a later run. */
@@ -75,6 +77,12 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_FIELD_RENAMED = 'field-renamed';
 	/** A notice: Paperless renamed a user, who keeps the archive that they had, as the table of the users names them by the new name. */
 	public const TYPE_USER_RENAMED = 'user-renamed';
+	/** A notice: Paperless renamed the saved view that the archive mirrors, as before. */
+	public const TYPE_VIEW_RENAMED = 'view-renamed';
+	/** A notice: copies stay although the saved view doesn't show their documents, as its answer may not be complete. */
+	public const TYPE_VIEW_COPIES_STAY = 'view-copies-stay';
+	/** A notice: the saved view doesn't show more documents with a copy than one run removes, so the next runs go on. */
+	public const TYPE_VIEW_COPIES_GO = 'view-copies-go';
 	/** A notice: Paperless has no tag of the names of excluded tags, which keep no document out. */
 	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
@@ -208,18 +216,24 @@ final class SyncReport implements \JsonSerializable {
 	}
 
 	/**
-	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there, and
-	 * whether its document is to have no owner.
+	 * A file of the inbox that goes to Paperless, with the names of the tags that it gets there,
+	 * whether its document is to have no owner, and its correspondent and its document type, if a
+	 * folder names them.
 	 *
 	 * @param list<string> $tags
 	 */
-	public function upload(string $path, array $tags = [], bool $withoutOwner = false): void {
+	public function upload(string $path, array $tags = [], bool $withoutOwner = false, string $correspondent = '', string $documentType = ''): void {
 		$entry = ['type' => self::TYPE_UPLOAD, 'path' => $path];
-		$values = ($tags !== [] ? ['tags' => implode(', ', $tags)] : []) + ($withoutOwner ? ['owner' => 'none'] : []);
+		$given = array_filter(['tags' => implode(', ', $tags), 'documentType' => $documentType, 'correspondent' => $correspondent], static fn (string $value): bool => $value !== '');
+		$values = $given + ($withoutOwner ? ['owner' => 'none'] : []);
 		if ($values !== []) {
 			$entry['values'] = $values;
 		}
-		$this->action("IMPORT: {$path}" . ($tags !== [] ? ' (tags: ' . implode(', ', $tags) . ')' : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
+		$texts = [];
+		foreach ($given as $key => $value) {
+			$texts[] = ($key === 'documentType' ? 'document type' : $key) . ": {$value}";
+		}
+		$this->action("IMPORT: {$path}" . ($texts !== [] ? ' (' . implode('; ', $texts) . ')' : '') . ($withoutOwner ? ', without an owner' : ''), $entry);
 	}
 
 	/** A tag that the run creates in Paperless, for the folder of a file of the inbox. */
@@ -295,7 +309,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_FIELDS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING|self::TYPE_VIEW_RENAMED|self::TYPE_VIEW_COPIES_STAY|self::TYPE_VIEW_COPIES_GO $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {

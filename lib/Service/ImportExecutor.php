@@ -78,11 +78,11 @@ final class ImportExecutor {
 		private string $inboxRoot,
 		/** Whose inbox it is in per-user ownership, or null in single ownership, in which every document is the account's. */
 		private ?PerUserScope $scope = null,
-		/** The tags of Paperless for the uploads of the run, which the inboxes of its users share. */
-		?UploadTags $uploadTags = null,
+		/** The lists of Paperless for the uploads of the run, which the inboxes of its users share. */
+		?UploadLists $uploadLists = null,
 	) {
 		$this->dryRun = $report->dryRun;
-		$this->tags = new InboxTags($paperless, $config, $report, $uploadTags);
+		$this->tags = new InboxTags($paperless, $config, $report, $uploadLists);
 		$this->knownContent = new KnownContent($paperless, $state);
 		$this->owner = $scope !== null ? $scope->owners->paperlessUserOf($scope->user) : null;
 		$this->ownerless = OwnerlessUploads::of($config, $paperless, $state, $logger, $report->dryRun);
@@ -123,6 +123,7 @@ final class ImportExecutor {
 	public function finish(): void {
 		$this->noticeOfFilesSetAside();
 		$this->noticeOfUnknownTags();
+		$this->noticeOfUnknownFields();
 		foreach ($this->tags->renamed() as $tag) {
 			$this->report->tagRenamed('inbox_folder_tags', $tag['from'], $tag['to'], "which the folders named {$tag['from']} go on giving their files.");
 		}
@@ -177,6 +178,22 @@ final class ImportExecutor {
 		}
 	}
 
+	/** The folders that name a correspondent or a document type that Paperless doesn't have, once for the run: their files went without it. */
+	private function noticeOfUnknownFields(): void {
+		$folders = $this->tags->unknownFields();
+		if ($folders === []) {
+			return;
+		}
+		$list = implode(', ', $folders);
+		$this->report->notice(SyncReport::TYPE_FIELDS_UNKNOWN, "FOLDERS UNKNOWN: Paperless shows the account no document type or correspondent for {$list}, so the files of the inbox go to Paperless without it. Create it in Paperless, or share it with the account.", [
+			'names' => $list,
+			'count' => count($folders),
+		]);
+		if (!$this->dryRun) {
+			$this->logger->warning('Paperless shows the account of Paperless Sync no document type or correspondent for the folders {names} of the inbox, so their files went to Paperless without it. Create it in Paperless, or share it with the account.', ['names' => $list]);
+		}
+	}
+
 	/**
 	 * Uploads a file of the inbox, unless Paperless has its content already: a file whose upload
 	 * Paperless received although its answer never came, or one that came back to the inbox, or
@@ -213,7 +230,7 @@ final class ImportExecutor {
 			++$this->report->skipped;
 			return;
 		}
-		$tags = ['ids' => [], 'names' => [], 'missing' => []];
+		$tags = ['ids' => [], 'names' => [], 'missing' => [], 'correspondent' => null, 'documentType' => null];
 		if ($this->tags->enabled()) {
 			try {
 				$tags = $this->tags->forFolder($action->folder);
@@ -225,7 +242,7 @@ final class ImportExecutor {
 		}
 		if ($this->dryRun) {
 			$this->onTheirWay[$content->sha256] = true;
-			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
+			$this->report->upload($path, $tags['names'], $this->ownerless !== null, $tags['correspondent']['name'] ?? '', $tags['documentType']['name'] ?? '');
 			++$this->report->importsSubmitted;
 			return;
 		}
@@ -243,7 +260,7 @@ final class ImportExecutor {
 			}
 			// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 			UploadNotes::begin($this->state, $this->config->targetUser, $action->name, $this->now());
-			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids'], $content);
+			$taskId = $this->paperless->uploadDocument($stream, $action->name, $tags['ids'], $content, $tags['correspondent']['id'] ?? null, $tags['documentType']['id'] ?? null);
 			$this->onTheirWay[$content->sha256] = true;
 			UploadNotes::started($this->state, $this->config->targetUser, $action->name, $taskId);
 			if ($recorded && !$lost) {
@@ -260,7 +277,7 @@ final class ImportExecutor {
 				'last_error' => null,
 				'sha256' => $content->sha256,
 			]);
-			$this->report->upload($path, $tags['names'], $this->ownerless !== null);
+			$this->report->upload($path, $tags['names'], $this->ownerless !== null, $tags['correspondent']['name'] ?? '', $tags['documentType']['name'] ?? '');
 			++$this->report->importsSubmitted;
 		} catch (PaperlessUploadException|ChangedFileException $exception) {
 			if ($exception instanceof ChangedFileException || $exception->createdNothing()) {

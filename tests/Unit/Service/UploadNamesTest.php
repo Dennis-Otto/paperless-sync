@@ -10,13 +10,14 @@ declare(strict_types=1);
 namespace OCA\PaperlessSync\Tests\Unit\Service;
 
 use OCA\PaperlessSync\Service\FollowedTags;
-use OCA\PaperlessSync\Service\UploadTags;
+use OCA\PaperlessSync\Service\UploadLists;
+use OCA\PaperlessSync\Service\UploadNames;
 use OCA\PaperlessSync\Tests\Doubles\InMemoryConfiguration;
 use OCA\PaperlessSync\Tests\Doubles\TestPaperlessClient;
 use PHPUnit\Framework\TestCase;
 
 /** The tags that uploads find by the names of folders and rules, through a rename in Paperless; SyncServiceTest and SendServiceTest have what the runs do with them. */
-final class UploadTagsTest extends TestCase {
+final class UploadNamesTest extends TestCase {
 	use InMemoryConfiguration;
 
 	/** A name finds the tag that has it, whatever its case, and once that tag has another name, still that tag; the first run that finds it so says it. */
@@ -49,7 +50,7 @@ final class UploadTagsTest extends TestCase {
 	public function testATagThatASettingNamesCountsToo(): void {
 		$known = [FollowedTags::EXCLUDED => ['-3' => ['Private'], '8' => ['Personal', 'Private'], '6' => ['Hidden', 'Private']], FollowedTags::INBOX => []];
 
-		$tags = new UploadTags(self::paperless(['3' => 'Invoice', '6' => 'Hidden', '8' => 'Personal']), [], $known);
+		$tags = new UploadNames(static fn (): array => ['3' => 'Invoice', '6' => 'Hidden', '8' => 'Personal'], [], $known);
 
 		self::assertSame(['id' => 6, 'name' => 'Hidden', 'renamed' => true], $tags->find('private'), 'The ID 3 is of another connection.');
 	}
@@ -66,28 +67,36 @@ final class UploadTagsTest extends TestCase {
 		self::assertSame([100 => ['Taxes']], $tags->kept());
 	}
 
-	/** The config of the app keeps the tags; a value that is no such list counts as none, and another token forgets them, as it may reach another Paperless. */
-	public function testTheConfigOfTheAppKeepsTheTags(): void {
+	/** The config of the app keeps what uploads found, each list under its own key; a value that is no such list counts as none, and another token forgets them, as it may reach another Paperless. */
+	public function testTheConfigOfTheAppKeepsWhatUploadsFound(): void {
 		$config = $this->configService();
 		$config->save(self::validSettings(), 'token');
-		$tags = self::tags(['5' => 'Taxes']);
-		$config->keepUploadTags($tags);
-		self::assertArrayNotHasKey('upload_tags', $this->settings, 'Nothing to keep.');
-		$tags->find('Taxes');
+		$paperless = new TestPaperlessClient();
+		$paperless->tagInfo = ['names' => ['5' => 'Taxes'], 'inbox' => []];
+		$paperless->correspondents = ['4' => 'Example GmbH'];
+		$paperless->documentTypes = ['7' => 'Invoice'];
+		$lists = new UploadLists($paperless);
+		$config->keepUploadNames($lists);
+		self::assertSame([], array_filter(array_keys($this->settings), static fn (string $key): bool => str_starts_with($key, 'upload_') && $key !== 'upload_owner'), 'Nothing to keep.');
+		foreach ([UploadLists::TAGS => 'Taxes', UploadLists::CORRESPONDENTS => 'example gmbh', UploadLists::DOCUMENT_TYPES => 'Invoice'] as $list => $name) {
+			self::assertNotNull($lists->names[$list]->find($name));
+		}
 
-		$config->keepUploadTags($tags);
+		$config->keepUploadNames($lists);
 
 		self::assertSame('{"5":{"0":"Taxes"}}', $this->settings['upload_tags']);
-		self::assertSame([5 => ['Taxes']], $config->uploadTags());
+		self::assertSame(['upload_tags' => [5 => ['Taxes']], 'upload_correspondents' => [4 => ['Example GmbH']], 'upload_document_types' => [7 => ['Invoice']]], $config->uploadNames());
+		$paperless->documentTypes = ['7' => 'Bill'];
+		self::assertSame(['id' => 7, 'name' => 'Bill', 'renamed' => true], (new UploadLists($paperless, $config->uploadNames()))->names[UploadLists::DOCUMENT_TYPES]->find('Invoice'), 'A folder goes on giving its type after a rename.');
 		$config->save([], 'other-token');
-		self::assertSame([], $config->uploadTags());
+		self::assertSame(['upload_tags' => [], 'upload_correspondents' => [], 'upload_document_types' => []], $config->uploadNames());
 		foreach (['', '5', '{"5": 7}', '{"5": [7]}'] as $value) {
 			$this->settings['upload_tags'] = $value;
-			self::assertSame([], $config->uploadTags(), $value);
+			self::assertSame([], $config->uploadNames()['upload_tags'], $value);
 		}
 	}
 
-	private static function idOf(UploadTags $tags, string $name): ?int {
+	private static function idOf(UploadNames $tags, string $name): ?int {
 		return $tags->find($name)['id'] ?? null;
 	}
 
@@ -95,15 +104,7 @@ final class UploadTagsTest extends TestCase {
 	 * @param array<string, string> $names
 	 * @param array<int, list<string>> $kept
 	 */
-	private static function tags(array $names, array $kept = []): UploadTags {
-		return new UploadTags(self::paperless($names), $kept);
-	}
-
-	/** @param array<string, string> $names */
-	private static function paperless(array $names): TestPaperlessClient {
-		$paperless = new TestPaperlessClient();
-		$paperless->tagInfo = ['names' => $names, 'inbox' => []];
-
-		return $paperless;
+	private static function tags(array $names, array $kept = []): UploadNames {
+		return new UploadNames(static fn (): array => $names, $kept);
 	}
 }

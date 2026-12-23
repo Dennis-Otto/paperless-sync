@@ -123,8 +123,8 @@ final class SendService {
 		$this->ownerless = OwnerlessUploads::of($config, $paperless, $this->state, $this->logger);
 		// Here as well, as this job runs while scheduled synchronization is off, whose runs report what fails.
 		$this->ownerless?->settle(new SyncReport(false), $this->timeFactory->getTime());
-		$uploadTags = new UploadTags($paperless, $this->configService->uploadTags(), $this->configService->knownTags());
-		$tags = new InboxTags($paperless, $config, new SyncReport(false), $uploadTags);
+		$uploadLists = new UploadLists($paperless, $this->configService->uploadNames(), $this->configService->knownTags());
+		$tags = new InboxTags($paperless, $config, new SyncReport(false), $uploadLists);
 		$this->leftOut = [];
 		$this->onTheirWay = [];
 		$now = $this->timeFactory->getTime();
@@ -150,7 +150,7 @@ final class SendService {
 			$paperlessFailed = !$this->upload($paperless, $tags, $config, $send, $now, $owners, $waiting);
 		}
 		$this->noticeOfUnknownTags();
-		$this->configService->keepUploadTags($uploadTags);
+		$this->configService->keepUploadNames($uploadLists);
 		foreach ($tags->renamed() as $tag) {
 			$this->logger->warning('Paperless renamed the tag {from} to {to}. The folder or the rule of Flow that names it {from} goes on giving it to the files that go to Paperless.', $tag);
 		}
@@ -158,7 +158,8 @@ final class SendService {
 
 	/**
 	 * The tags that files of this round went to Paperless without, as "Create missing tags" is off
-	 * and Paperless has no tag of their names, or none that the account sees: the log names them
+	 * and Paperless has no tag of their names, or none that the account sees, and the folders whose
+	 * document type or correspondent it doesn't have: the log names them
 	 * once, and each sender hears of the files, also the owner of the files of a rule of Flow, so
 	 * that no name is lost without a word, as for the inbox.
 	 */
@@ -170,7 +171,7 @@ final class SendService {
 		foreach ($this->leftOut as $sent) {
 			$names += $sent['tags'];
 		}
-		$this->logger->warning('Paperless shows the account of Paperless Sync no tags named {names}, so files sent to Paperless went without them. Create the tags in Paperless or share them with the account, or turn on "Create missing tags" in the settings of Paperless Sync.', [
+		$this->logger->warning('Paperless shows the account of Paperless Sync nothing named {names}, so files sent to Paperless went without them. Create the tags, or the document type or correspondent that a folder names, in Paperless or share them with the account, or turn on "Create missing tags" in the settings of Paperless Sync.', [
 			'names' => implode(', ', $names),
 		]);
 		foreach ($this->leftOut as $sent) {
@@ -240,7 +241,7 @@ final class SendService {
 				// The note comes first as well, so that it catches a document of the account of this upload's name, whatever comes of the upload.
 				UploadNotes::begin($this->state, $userId, $node['name'], $now);
 				$noted = $node['name'];
-				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids'], $content);
+				$taskId = $paperless->uploadDocument($stream, $node['name'], $tagsOfFile['ids'], $content, $tagsOfFile['correspondent']['id'] ?? null, $tagsOfFile['documentType']['id'] ?? null);
 				UploadNotes::started($this->state, $userId, $node['name'], $taskId);
 				if ($recorded && !$lost) {
 					UploadRecords::started($this->state, $userId, $content, $taskId);

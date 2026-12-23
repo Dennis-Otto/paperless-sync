@@ -93,6 +93,7 @@
           - lib/Service/PaperlessOwnerException.php
           - lib/Service/InboxFileTypes.php
           - lib/Service/InboxTags.php
+          - lib/Service/InboxFolderField.php
           - lib/Service/ImportPlanner.php
           - lib/Service/ImportExecutor.php
           - lib/Service/KnownContent.php
@@ -193,10 +194,14 @@
           - lib/Service/ExportPlanner.php
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
+          - lib/Service/MirroredView.php
+          - lib/Service/SavedViewQuery.php
+          - lib/Model/SavedView.php
           - lib/Service/FollowedFields.php
           - lib/Service/FollowedTags.php
           - lib/Service/FollowedUsers.php
-          - lib/Service/UploadTags.php
+          - lib/Service/UploadNames.php
+          - lib/Service/UploadLists.php
           - lib/Service/SyncBatch.php
           - lib/Service/SyncErrors.php
           - lib/Service/RunException.php
@@ -222,8 +227,10 @@
           - tests/Unit/SetupChecks/**
           - tests/Unit/Service/SyncServiceTest.php
           - tests/Unit/Service/FollowedFieldsTest.php
+          - tests/Unit/Service/MirroredViewTest.php
+          - tests/Unit/Service/SavedViewQueryTest.php
           - tests/Unit/Service/FollowedTagsTest.php
-          - tests/Unit/Service/UploadTagsTest.php
+          - tests/Unit/Service/UploadNamesTest.php
           - tests/Unit/Service/PerUserOwnershipTest.php
           - tests/Unit/Service/PaperlessApiServiceTest.php
           - tests/Unit/Service/StatusServiceTest.php

@@ -883,6 +883,7 @@ SCENARIOS=(
 	'status: file-versions quota deletion inbox'
 	'restore: deletion'
 	'conflicts: moves'
+	'saved-view: conflicts'
 	'left-out: conflicts'
 	'vanished: conflicts'
 	'names: connection'
@@ -1690,6 +1691,20 @@ scenario_inbox() {
 		exit 1
 	fi
 	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Insurance' >/dev/null
+
+	# A folder may name the document type and the correspondent of its files instead of a tag.
+	for folder in 'Documents/Paperless/Inbox/Type%3DInvoice' 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH'; do
+		dav_status sync-target MKCOL "${folder}" >/dev/null
+	done
+	dav_upload sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf' '%PDF-1.4 Synthetic inbox PDF bill.'
+	sync_run false "${TMP_DIR}/import-fields.json"
+	assert_json import-fields "${TMP_DIR}/import-fields.json"
+	mock_state > "${TMP_DIR}/mock-fields.json"
+	assert_json mock-fields "${TMP_DIR}/mock-fields.json"
+	control /control/tasks/success >/dev/null
+	sync_run false "${TMP_DIR}/import-fields-success.json"
+	assert_dav_missing sync-target 'Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH/bill.pdf'
+	dav_status sync-target DELETE 'Documents/Paperless/Inbox/Type%3DInvoice' >/dev/null
 	save_settings "${TMP_DIR}/inbox-tags-off-settings.json" inbox_folder_tags=0 inbox_create_tags=0 'inbox_tags='
 
 	dav_upload sync-target 'Documents/Paperless/Inbox/broken.pdf' '%PDF-1.4 Synthetic inbox PDF broken.'
@@ -1806,6 +1821,56 @@ scenario_conflicts() {
 	sync_run false "${TMP_DIR}/conflict-replaced.json"
 	assert_json conflict-replaced "${TMP_DIR}/conflict-replaced.json"
 	assert_dav_file sync-target "${STATEMENT_PATH}" 'Synthetic Paperless archive document P124.'
+}
+
+# The archive of a saved view of Paperless, which shows both documents at first. Then it changes as
+# it does in Paperless: a new name changes nothing; while it shows no document, or its search asks
+# an index that Paperless builds anew, both copies stay, in a dry-run and a run, and the report says
+# why; and once it shows P124 alone, the copy of P123 goes, and comes back with it. The setting
+# works from the command line as well. unknown-tag has a view that is gone, which stops the run.
+scenario_saved_view() {
+	local state dry_run
+	curl --fail-with-body --silent --show-error \
+		--user "e2e-admin:${PASSWORD}" \
+		--header 'Accept: application/json' \
+		--header 'OCS-APIRequest: true' \
+		--output "${TMP_DIR}/views.json" \
+		"${BASE_URL}/apps/paperless_sync/settings/paperless/views"
+	assert_json views "${TMP_DIR}/views.json"
+	occ config:app:set paperless_sync saved_view --value=3 --type=integer --lazy >/dev/null
+	sync_run false "${TMP_DIR}/view.json"
+	assert_json view "${TMP_DIR}/view.json"
+	control /control/view/renamed
+	sync_run false "${TMP_DIR}/view-renamed.json"
+	assert_json view-renamed "${TMP_DIR}/view-renamed.json"
+
+	# The dry-runs of the page run in the web server, which keeps the config of the apps for up to 3
+	# seconds (AppConfig::LOCAL_CACHE_TTL), here from before the command: a save of the page ends that.
+	save_settings "${TMP_DIR}/view-saved.json" saved_view=3
+	assert_json view-saved "${TMP_DIR}/view-saved.json"
+	control /control/search-index/empty
+	for state in empty search; do
+		control "/control/view/${state}"
+		for dry_run in true false; do
+			sync_run "${dry_run}" "${TMP_DIR}/view-${state}.json"
+			assert_json view-copies-stay "${TMP_DIR}/view-${state}.json"
+		done
+		assert_dav_file sync-target "${RENAMED_PATH}" 'Synthetic Paperless archive document P123.'
+		assert_dav_file sync-target "${STATEMENT_PATH}" 'Synthetic Paperless archive document P124.'
+	done
+
+	control /control/search-index/built
+	assert_explained 'does not show it, so it stays out.'
+	sync_run false "${TMP_DIR}/view-followed.json"
+	assert_json view-followed "${TMP_DIR}/view-followed.json"
+	assert_dav_missing sync-target "${RENAMED_PATH}"
+	assert_dav_file sync-target "${STATEMENT_PATH}" 'Synthetic Paperless archive document P124.'
+
+	control /control/view/invoices
+	sync_run false "${TMP_DIR}/view-back.json"
+	assert_dav_file sync-target "${RENAMED_PATH}" 'Synthetic Paperless archive document P123.'
+	save_settings "${TMP_DIR}/view-off.json" saved_view=0
+	assert_json view-off "${TMP_DIR}/view-off.json"
 }
 
 # Pages that shift while a run reads them, one document deleted and another one added, keep
@@ -2124,6 +2189,18 @@ scenario_unknown_tag() {
 	save_settings "${TMP_DIR}/included.json" included_tags=
 	if [[ "${INCLUDED_CODE}" != "2" ]] || ! grep --fixed-strings 'Paperless has no tag named "Nextclod"' "${TMP_DIR}/included-missing.txt" >/dev/null; then
 		echo "A tag to mirror that Paperless doesn't have must stop the run, but it ended with exit code ${INCLUDED_CODE}: $(cat "${TMP_DIR}/included-missing.txt")" >&2
+		exit 1
+	fi
+
+	# So does a saved view that Paperless no longer shows.
+	control /control/view/deleted
+	save_settings "${TMP_DIR}/view-deleted.json" saved_view=3
+	INCLUDED_CODE=0
+	occ paperless_sync:run --dry-run > "${TMP_DIR}/view-deleted.txt" 2>&1 || INCLUDED_CODE=$?
+	save_settings "${TMP_DIR}/view-deleted.json" saved_view=0
+	control /control/view/invoices
+	if [[ "${INCLUDED_CODE}" != "2" ]] || ! grep --fixed-strings 'Paperless does not show the account of the app the saved view 3' "${TMP_DIR}/view-deleted.txt" >/dev/null; then
+		echo "A saved view that is gone must stop the run, but it ended with exit code ${INCLUDED_CODE}: $(cat "${TMP_DIR}/view-deleted.txt")" >&2
 		exit 1
 	fi
 }

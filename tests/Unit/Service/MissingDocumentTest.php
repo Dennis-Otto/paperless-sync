@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessSync\Tests\Unit\Service;
 
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\MissingDocument;
 use OCA\PaperlessSync\Tests\Doubles\LookedUpDocuments;
@@ -38,11 +39,12 @@ final class MissingDocumentTest extends TestCase {
 		$this->connect($settings);
 		$this->document(123, $hidden);
 		$missing = $this->missingDocument();
-		$requests = fn (): array => [$this->paperless->listsRead, count($this->paperless->documentReads)];
+		$this->paperless->savedViews = [3 => new SavedView(3, 'Taxes')];
+		$requests = fn (): array => [$this->paperless->listsRead, count($this->paperless->documentReads), count($this->paperless->viewsAsked)];
 
 		$none = $missing->of($user, 999);
 		$before = $requests();
-		$this->paperless->listsRead = $this->paperless->documentReads = [];
+		$this->paperless->listsRead = $this->paperless->documentReads = $this->paperless->viewsAsked = [];
 
 		self::assertSame([self::UNKNOWN, null], [$none['answer']->message(), $none['file']]);
 		self::assertEquals($none, $missing->of($user, 123));
@@ -60,6 +62,9 @@ final class MissingDocumentTest extends TestCase {
 		yield 'the document of another user, shared with a third one' => [self::SHARED, 'alice', ['owner' => 2, 'permissions' => ['view' => ['users' => [9], 'groups' => []]]]];
 		yield 'a document that Paperless shares while the settings give everyone only their own' => [self::PER_USER, 'alice', ['owner' => 2, 'permissions' => ['view' => ['users' => [1], 'groups' => []]]]];
 		yield 'a document without the tags that the user may see, also their own' => [self::PER_USER + ['user_tags' => 'alice = Household'], 'alice', ['owner' => 1, 'tags' => [5]]];
+		yield 'a document outside the saved view, for the target user' => [self::PER_USER + ['saved_view' => 3], 'paperless', []];
+		yield 'the document of another user outside the saved view' => [self::PER_USER + ['saved_view' => 3], 'alice', ['owner' => 2]];
+		yield 'the document of another user while the view stops every run' => [self::PER_USER + ['saved_view' => 4], 'alice', ['owner' => 2]];
 		yield 'a user outside the group that gets documents' => [self::PER_USER + ['user_group' => 'scanners'], 'alice', ['owner' => 1]];
 	}
 
@@ -104,6 +109,20 @@ final class MissingDocumentTest extends TestCase {
 		yield 'the schedule is off' => [self::PER_USER + ['enabled' => false], ['owner' => 1], $off];
 		yield 'the export is off' => [self::PER_USER + ['export_enabled' => false], ['owner' => 1], $off];
 		yield 'shared with the user' => [self::SHARED, ['owner' => 2, 'permissions' => ['view' => ['users' => [1], 'groups' => []]]], $next];
+	}
+
+	/** The view that an archive mirrors is a setting, so the answer names it to nobody, and one that stops every run is for the administrators. */
+	public function testTheOwnerHearsThatTheSavedViewLeavesTheDocumentOut(): void {
+		$this->connect(self::PER_USER + ['saved_view' => 3]);
+		$this->document(123, ['owner' => 1]);
+		$this->paperless->savedViews = [3 => new SavedView(3, 'Taxes')];
+		self::assertSame('Only the documents of one saved view of Paperless come to Nextcloud, and this one is not among them. An administrator knows the view.', $this->answer('alice', 123));
+
+		$this->paperless->viewed = [3 => [123]];
+		self::assertSame('Paperless has the document, and one of the next runs brings it here.', $this->answer('alice', 123));
+
+		$this->paperless->savedViews = [];
+		self::assertSame('Paperless has the document, but the last run could not bring it here. An administrator sees the reason in the settings of Paperless Sync.', $this->answer('alice', 123));
 	}
 
 	/** An error of the last run is for the administrators, as it may name files and other documents. */
