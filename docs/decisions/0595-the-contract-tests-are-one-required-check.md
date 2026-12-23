@@ -22,7 +22,7 @@ In the 30 days before, the contract tests failed in no run because of the image 
 
 Option 3. The job `contract` of `.github/workflows/e2e.yml`, named `contract tests`, is in `required_checks` of `[branch]` in `.github/repository.project.toml`, and the workflow Settings applies it to the rules of `main` when the change merges.
 
-- Its `if` has `always()`. With the default `success()`, a line that failed would skip the gate, and GitHub counts a required check that was skipped as passed.
+- Its `if` has `!cancelled()`, since 2026-12-23, and had `always()` before. With the default `success()`, a line that failed would skip the gate, and GitHub counts a required check that was skipped as passed. Under `always()`, the gate of a run that a newer push cancelled waited for a runner only to fail, and the run of the new commit, in the same group of the workflow, couldn't start before. GitHub lists the gate of such a run as cancelled, which is no pass (decision 1466 of the blueprint).
 - There is no `paths` filter on the workflow and no condition that skips the gate in a pull request: the check would never report, and the pull request would wait forever. No `continue-on-error` either: a Paperless image that can't be pulled doesn't pass.
 - Its step prints no error of its own, so that the flaky-test bot of *After the checks* gives the line that failed the row, not the gate as well; the gate runs again with the lines that the bot runs again.
 - A push to `main` still doesn't run the contract tests: `main` takes only a pull request that is up to date with it, so the pull request tested the same tree, and both images are pinned by their digests. The run of Monday stays, with its issue.
