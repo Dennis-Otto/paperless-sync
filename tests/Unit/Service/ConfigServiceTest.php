@@ -836,7 +836,9 @@ final class ConfigServiceTest extends TestCase {
 
 		return [
 			'empty URL' => [['paperless_url' => ' '], 'Enter a valid Paperless URL.', 'paperless_url', 'Gib eine gültige Paperless-Adresse ein.'],
-			'URL without scheme' => [['paperless_url' => 'paperless.example.test'], 'Enter a valid Paperless URL.', 'paperless_url', 'Gib eine gültige Paperless-Adresse ein.'],
+			'URL without scheme' => [['paperless_url' => 'paperless.example.test'], 'The Paperless URL starts with http:// or https://, such as https://paperless.example.com.', 'paperless_url', 'Die Paperless-Adresse beginnt mit http:// oder https://, etwa https://paperless.example.com.'],
+			'host and port without scheme' => [['paperless_url' => 'paperless:8000'], 'The Paperless URL starts with http:// or https://, such as https://paperless.example.com.', 'paperless_url', 'Die Paperless-Adresse beginnt mit http:// oder https://, etwa https://paperless.example.com.'],
+			'URL with a space' => [['paperless_url' => 'https://my paperless'], 'Enter a valid Paperless URL.', 'paperless_url', 'Gib eine gültige Paperless-Adresse ein.'],
 			'FTP URL' => [['paperless_url' => 'ftp://paperless.example.test'], 'The Paperless URL must use HTTP or HTTPS.', 'paperless_url', 'Die Paperless-Adresse muss HTTP oder HTTPS verwenden.'],
 			'URL with credentials' => [['paperless_url' => 'https://user:secret@paperless.example.test'], 'The Paperless URL must not contain credentials, a query, or a fragment.', 'paperless_url', $url],
 			'URL with a query' => [['paperless_url' => 'https://paperless.example.test/?page=1'], 'The Paperless URL must not contain credentials, a query, or a fragment.', 'paperless_url', $url],

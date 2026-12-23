@@ -79,7 +79,7 @@ final class ImportPlannerTest extends TestCase {
 			],
 			'the batch leaves the other files for a later run' => [
 				['files' => ['a.pdf', 'b.pdf'], 'settings' => ['batchSize' => 1]],
-				['upload a.pdf', 'skipped'],
+				['upload a.pdf', 'postponed'],
 			],
 			'a file that Paperless imported stays' => [
 				['files' => ['a.pdf'], 'imports' => ['a.pdf' => ['status' => 'success']]],
@@ -115,7 +115,7 @@ final class ImportPlannerTest extends TestCase {
 			],
 			'a file set aside takes no place in the batch, and a full batch still names it' => [
 				['files' => ['a.pdf', 'b.mp4', 'c.pdf', 'd.mp4'], 'settings' => ['batchSize' => 1]],
-				['upload a.pdf', 'set aside b.mp4 as video', 'skipped', 'set aside d.mp4 as video'],
+				['upload a.pdf', 'set aside b.mp4 as video', 'postponed', 'set aside d.mp4 as video'],
 			],
 			'an upload of such a type that Paperless has already still ends' => [
 				['files' => ['a.zip'], 'imports' => ['a.zip' => ['status' => 'pending']], 'tasks' => ['task-1' => ['status' => 'SUCCESS', 'message' => '', 'documentId' => 7]]],
@@ -710,7 +710,7 @@ final class ImportPlannerTest extends TestCase {
 				. ($action->attempts > 0 ? " after {$action->attempts} attempts" : '')
 				. ($action->folder !== '' ? " in {$action->folder}" : ''),
 			$action instanceof Unchanged => 'unchanged',
-			$action instanceof Skipped => 'skipped',
+			$action instanceof Skipped => $action->postponed ? 'postponed' : 'skipped',
 			$action instanceof SetAside => 'set aside ' . self::below($action->path) . " as {$action->kind}",
 			$action instanceof ForgetImport => 'forget ' . self::below($action->path),
 			$action instanceof MoveImport => 'move ' . self::below($action->from) . ' -> ' . self::below($action->to),

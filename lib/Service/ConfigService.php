@@ -405,6 +405,10 @@ final class ConfigService {
 
 	public function normalizeUrl(string $url): string {
 		$normalized = rtrim(trim($url), '/');
+		if ($normalized !== '' && !str_contains($normalized, '://')) {
+			// paperless:8000 or paperless.example.com, as people type an address into a browser.
+			throw new InvalidSettingException('The Paperless URL starts with http:// or https://, such as https://paperless.example.com.', [], 'paperless_url');
+		}
 		if ($normalized === '' || filter_var($normalized, FILTER_VALIDATE_URL) === false) {
 			throw new InvalidSettingException('Enter a valid Paperless URL.', [], 'paperless_url');
 		}

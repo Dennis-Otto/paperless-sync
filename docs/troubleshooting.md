@@ -91,7 +91,7 @@ A request to Paperless that fails during a run says in the status, the report an
 
 ### A Paperless in your network
 
-Nextcloud refuses connections to addresses of the local network, such as `http://paperless:8000` in Docker or `http://192.168.1.20:8000`, to protect against server-side request forgery. Turn on **Paperless runs in my local network** in the section *Connection and ownership* and save: Nextcloud then allows such an address for the requests of Paperless Sync to the saved Paperless URL, and only for them. Don't turn on the system switch `allow_local_remote_servers` for this app, which lifts the protection for every app; if you did, turn the setting on, save, and turn the switch off again with `occ config:system:delete allow_local_remote_servers`. The [guide](guide.md#paperless-in-your-local-network) explains the setting.
+Nextcloud refuses connections to addresses of the local network, such as `http://paperless:8000` in Docker or `http://192.168.1.20:8000`, to protect against server-side request forgery. Turn on **Paperless runs in my local network** in *Connection to Paperless* and save: Nextcloud then allows such an address for the requests of Paperless Sync to the saved Paperless URL, and only for them. Don't turn on the system switch `allow_local_remote_servers` for this app, which lifts the protection for every app; if you did, turn the setting on, save, and turn the switch off again with `occ config:system:delete allow_local_remote_servers`. The [guide](guide.md#paperless-in-your-local-network) explains the setting.
 
 ### Paperless in Docker
 
@@ -120,7 +120,7 @@ Enter the URL as you open Paperless in the browser, with its sub-path if it has 
 
 After a restore of Nextcloud from a backup, or a move to another server, with a `config.php` whose `secret` differs from the one before, Nextcloud can't decrypt what its credentials store holds: the API token of Paperless, and the secret of the webhook. A damaged row of its table `oc_storage_credentials` does the same. Paperless Sync then counts the token as none and goes on as an app that isn't connected: Files works for every user, the runs wait, and the settings open with a warning on top, which *Administration → Overview* shows as well. `occ paperless_sync:status` says so in its first line, and with `--output json` in `tokenUnreadable`; the [log](#read-the-log) has a warning with the message of Nextcloud, such as `HMAC does not match.`.
 
-**Fix:** enter the API token again in the section *Connection and ownership* and save: the store encrypts it with the secret of this Nextcloud. If the webhook had a secret, create a new one in *Changes within seconds* and enter it in the workflow of Paperless, as [A change in Paperless doesn't arrive within seconds](#a-change-in-paperless-doesnt-arrive-within-seconds) shows. When the restore took a `config.php` other than its own, the one with the `secret` of before makes everything readable again, also what other apps keep encrypted.
+**Fix:** enter the API token again in *Connection to Paperless* and save: the store encrypts it with the secret of this Nextcloud. If the webhook had a secret, create a new one in *Changes within seconds* and enter it in the workflow of Paperless, as [A change in Paperless doesn't arrive within seconds](#a-change-in-paperless-doesnt-arrive-within-seconds) shows. When the restore took a `config.php` other than its own, the one with the `secret` of before makes everything readable again, also what other apps keep encrypted.
 
 ## Runs
 
@@ -162,7 +162,7 @@ The entries go to the target user alone, so another account, such as the adminis
 
 The link of an imported file in the Activity app, the notification of a file sent from Files, *Open in Paperless* in Files and the `url` of the metadata next to the archive start with the setting **Address of Paperless in the browser**, or, while it is empty, with the Paperless URL, the address under which the Nextcloud server reaches Paperless.
 
-A name or an address that only the server knows, such as `http://paperless:8000` in a Docker network, leads the browser nowhere: enter the address that browsers open, such as the public address of Paperless behind its reverse proxy, in **Address of Paperless in the browser** in *1 · Connection and ownership*, and save, as [the guide](guide.md#the-address-of-paperless-in-the-browser) describes. The requests of Nextcloud keep the Paperless URL. A notification that was sent before keeps its old link; open its document in Paperless by its number, such as *P123*.
+A name or an address that only the server knows, such as `http://paperless:8000` in a Docker network, leads the browser nowhere: enter the address that browsers open, such as the public address of Paperless behind its reverse proxy, in **Address of Paperless in the browser** in *Connection to Paperless*, and save, as [the guide](guide.md#the-address-of-paperless-in-the-browser) describes. The requests of Nextcloud keep the Paperless URL. A notification that was sent before keeps its old link; open its document in Paperless by its number, such as *P123*.
 
 ### Documents of the trash come late
 
@@ -172,7 +172,7 @@ The Paperless trash shows an account only the documents that it owns and those w
 
 ### A change in Paperless doesn't arrive within seconds
 
-Section 6 of the settings, *Changes within seconds*, shows the last call of the webhook and what came of it. Without a last call, Paperless didn't reach the app; the log of Paperless has a line `Failed attempt sending webhook to …` with the reason:
+*Changes within seconds* in the settings, under *When it synchronizes*, shows the last call of the webhook and what came of it. Without a last call, Paperless didn't reach the app; the log of Paperless has a line `Failed attempt sending webhook to …` with the reason:
 
 | What you see | Cause and fix |
 | --- | --- |
@@ -206,7 +206,7 @@ A copy that a run deletes, and a file in the way of a copy that moves, go to the
 
 ### Send to Paperless is missing from the menu of a file
 
-Files offers *Send to Paperless* to the members of the group in *Group that may send files*, in *4 · Nextcloud inbox*, the administrators by default. Reload Files after a change. The action is missing
+Files offers *Send to Paperless* to the members of the group in *Group that may send files*, in *Send files to Paperless*, the administrators by default. Reload Files after a change. The action is missing
 
 - while the app has no API token, as after *Disconnect*, or while the field of the group is empty,
 - for a user who isn't a member of that group,

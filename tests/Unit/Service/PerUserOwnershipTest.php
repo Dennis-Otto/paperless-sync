@@ -146,6 +146,18 @@ final class PerUserOwnershipTest extends TestCase {
 		self::assertSame(['users'], array_values(array_unique($this->paperless->listsRead)), 'The run reads the users of Paperless once.');
 	}
 
+	/** The signs of life of a run count the files of every archive, whose reports the run takes over at its end only. */
+	public function testTheProgressOfARunCountsEveryArchive(): void {
+		$this->sync([$this->document(1, self::ALICE), $this->document(2, self::BOB), $this->document(4, null)]);
+		$this->clock->advance(StatusService::HEARTBEAT_INTERVAL);
+		$signOfLife = $this->paperless->signOfLife;
+		self::assertNotNull($signOfLife);
+
+		$signOfLife();
+
+		self::assertSame(3, $this->settings['status_progress']);
+	}
+
 	/** The batch size is that of each archive, so that the backlog of one user never holds up another. */
 	public function testEachArchiveHasABatchOfItsOwn(): void {
 		$this->configService->save(['batch_size' => 1] + self::validSettings() + ['ownership' => SyncConfig::PER_USER]);

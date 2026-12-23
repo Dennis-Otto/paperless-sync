@@ -45,6 +45,7 @@ abstract class Base extends Command {
 		'tagged' => 'Tags changed',
 		'unchanged' => 'Unchanged',
 		'skipped' => 'Skipped',
+		'postponed' => 'Of these for a later run',
 		'errors' => 'Errors',
 	];
 

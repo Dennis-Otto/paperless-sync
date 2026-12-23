@@ -209,7 +209,7 @@ final class ExportPlanner {
 					// A document with a new path changes, whatever its content, so it waits for a
 					// later run when the batch is full, and so does the question for its checksum.
 					if ($batchFull && $oldPath !== $target) {
-						return [new Skipped()];
+						return [new Skipped(postponed: true)];
 					}
 					// Paperless reads the checksum from the files of the document, so the state keeps it
 					// with its revision, for a document that waits for a later run or whose change fails.
@@ -240,7 +240,7 @@ final class ExportPlanner {
 				], $context, new Copy($document, $target, $fingerprint, $useOriginal))];
 			}
 			if ($batchFull) {
-				return [new Skipped($documentId, $checksum, $context)];
+				return [new Skipped($documentId, $checksum, $context, true)];
 			}
 			// From here, the export has its place in the batch, also when a conflict stops it.
 			$attempt = true;
@@ -336,7 +336,7 @@ final class ExportPlanner {
 			if ($this->config->trashMode === 'move' && $exists && !$this->isDeleted($oldPath)) {
 				return $this->batch->fits(SyncBatch::WRITE)
 					? [new MoveToDeleted($context, $oldPath, $this->deletedPath($oldPath, $deletedAt), SyncReport::TYPE_TRASH, $values)]
-					: [new Skipped()];
+					: [new Skipped(postponed: true)];
 			}
 
 			return [new SaveState($documentId, $values, $context)];
@@ -431,13 +431,13 @@ final class ExportPlanner {
 				return new ForgetState($documentId, $context);
 			}
 
-			return $this->batch->fits(SyncBatch::DELETE) ? new RemoveCopy($context, $path, SyncReport::TYPE_DELETE) : new Skipped();
+			return $this->batch->fits(SyncBatch::DELETE) ? new RemoveCopy($context, $path, SyncReport::TYPE_DELETE) : new Skipped(postponed: true);
 		}
 		$values = ['state' => 'missing', 'missing_runs' => min($missingRuns, $required), 'last_error' => null];
 		if ($state === 'active' && $this->config->trashMode === 'move' && $this->files->exists($path)) {
 			return $this->batch->fits(SyncBatch::WRITE)
 				? new MoveToDeleted($context, $path, $this->deletedPath($path, $this->now()), SyncReport::TYPE_MISSING, $values)
-				: new Skipped();
+				: new Skipped(postponed: true);
 		}
 
 		return new SaveState($documentId, $values, $context);

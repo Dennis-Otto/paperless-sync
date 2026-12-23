@@ -30,7 +30,7 @@
 // settings to uses the page: the pickers answer them, and they test, save and start a dry-run.
 
 import { request } from 'playwright-core'
-import { launch } from './browser.mjs'
+import { launch, showEverySetting } from './browser.mjs'
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://nextcloud'
 const USER = process.env.E2E_USER ?? 'e2e-admin'
@@ -154,15 +154,99 @@ try {
 		return event.defaultPrevented
 	})
 
+	// The settings are in groups by what people want to do, folded once the app is connected, and
+	// each says in a line what it is set to.
+	const group = (name) => page.locator(`#paperless-sync-group-${name}`)
+	const groupLines = () => page.locator('[data-group]').evaluateAll((groups) => Object.fromEntries(groups.map((each) => [each.dataset.group, `${each.open ? 'open' : 'folded'}: ${each.querySelector('[data-summary]').textContent}${each.querySelector('[data-changed]').hidden ? '' : ` (${each.querySelector('[data-changed]').textContent})`}`])))
+	const savedLines = await groupLines()
+	const wantedLines = {
+		connection: `folded: ${await url.inputValue()}`,
+		owner: 'folded: The target user, all of them · sync-target · Documents/Paperless',
+		schedule: 'folded: Off · Changes within seconds',
+		documents: 'folded: Every document · without the inbox of Paperless',
+		folders: 'folded: Archive/{{ correspondent }}/{{ document_type }}/{{ created_year }}/{{ created }} - {{ title }} [P{{ id }}]{{ extension }}',
+		send: `folded: Documents/Paperless/Inbox${await page.locator('#paperless-sync-send-group').inputValue() === '' ? '' : ` · Group ${await page.locator('#paperless-sync-send-group').inputValue()}`}`,
+		deletion: 'folded: Move to deleted folder · Permanent deletion is on',
+		monitoring: `folded: The health check is ${await page.locator('#paperless-sync-health-create').textContent() === 'Create token' ? 'off' : 'on'}`,
+	}
+	expect(JSON.stringify(savedLines) === JSON.stringify(wantedLines), `Each group must be folded and say what it is set to: ${JSON.stringify(savedLines)}`)
+	expect(await url.isHidden() && await reset.isHidden(), 'The fields of a folded group are hidden, and Disconnect, which ends the mirror, with them.')
+	// A link to a setting, such as that of a notification, opens its group and the fold in it.
+	const publicUrl = page.locator('#paperless-sync-paperless-public-url')
+	await page.evaluate(() => {
+		window.location.hash = 'paperless_public_url'
+	})
+	await page.waitForFunction(() => document.activeElement?.id === 'paperless-sync-paperless-public-url')
+	expect(await publicUrl.isVisible() && (await groupLines()).connection.startsWith('open: '), 'A link to a setting must open its group and its fold.')
+	// So does a link to a fold by its ID, and one that names nothing changes nothing.
+	await page.evaluate(() => {
+		window.location.hash = 'paperless-sync-webhook'
+	})
+	await page.waitForFunction(() => document.activeElement?.parentElement?.id === 'paperless-sync-webhook')
+	expect(await page.locator('#paperless-sync-webhook-address').isVisible(), 'A link to a fold must open it.')
+	await page.evaluate(() => {
+		window.location.hash = 'no%such"setting'
+	})
+	await page.goto(`${BASE_URL}${PAGE}#included_tags`)
+	await page.reload()
+	await page.waitForFunction(() => document.activeElement?.id === 'paperless-sync-included-tags-input')
+	expect((await groupLines()).documents.startsWith('open: ') && (await groupLines()).connection.startsWith('folded: '), 'A link to a setting must open its group alone as the page loads.')
+	await page.goto(`${BASE_URL}${PAGE}`)
+	await page.reload()
+	// A field that the browser refuses, such as an empty one that is required, opens its group:
+	// the browser can't name a field that it can't focus, and the save would do nothing without a word.
+	const basePath = page.locator('[data-setting="base_path"]')
+	const savedBasePath = await basePath.inputValue()
+	const setHidden = (input, value) => input.evaluate((field, text) => {
+		field.value = text
+		field.dispatchEvent(new Event('input', { bubbles: true }))
+	}, value)
+	await setHidden(basePath, '')
+	expect((await groupLines()).owner === 'folded: The target user, all of them · sync-target (Not saved)', `A folded group must say that a change in it is not saved: ${(await groupLines()).owner}`)
+	await save.click()
+	await page.waitForFunction(() => document.activeElement?.dataset.setting === 'base_path')
+	expect(await basePath.isVisible(), 'A field that the browser refuses must be in view.')
+	await basePath.fill(savedBasePath)
+	expect((await groupLines()).owner === wantedLines.owner.replace('folded', 'open'), `Without the change, nothing in the group is unsaved: ${(await groupLines()).owner}`)
+	// The error of a run leads to the setting that it names, with the count of the runs that failed.
+	const failedStatus = { state: 'failed', lastStarted: 1, lastCompleted: 1, lastEnded: 1, lastSuccess: 1, summary: {}, error: 'Paperless has no tag named "Contracts".', errorSetting: 'included_tags', failedRuns: 3, report: { dryRun: false, completedAt: 0, errors: 0, actions: [], entries: [] }, nextRun: null }
+	const errorsTitle = page.locator('#paperless-sync-errors-title')
+	const errorsSetting = page.locator('#paperless-sync-errors-setting')
+	await page.route(`**${STATUS}`, (route) => route.fulfill({ json: failedStatus }))
+	await refresh.click()
+	await errorsTitle.filter({ hasText: 'The last 3 runs failed' }).waitFor()
+	expect((await page.locator('#paperless-sync-report-entries').textContent()) === 'The run stopped before it changed a file.', 'The report of a run that stopped at once must say so, not that nothing had to change.')
+	await errorsSetting.click()
+	expect(await focused(page.locator('#paperless-sync-included-tags-input')), 'An error must lead to the setting that it names.')
+	await page.unroute(`**${STATUS}`)
+	await page.route(`**${STATUS}`, (route) => route.fulfill({ json: { ...failedStatus, error: 'Paperless could not be reached.', errorSetting: '', failedRuns: 1 } }))
+	await refresh.click()
+	await errorsTitle.filter({ hasText: /^The last run failed$/ }).waitFor()
+	expect(await errorsSetting.isHidden(), 'An error that names no setting leads nowhere.')
+	await page.unroute(`**${STATUS}`)
+	// A long run says how far it is, as of its last sign of life, and nothing of it once it has ended.
+	const progress = page.locator('#paperless-sync-progress')
+	await page.route(`**${STATUS}`, (route) => route.fulfill({ json: { ...failedStatus, state: 'running', error: '', errorSetting: '', progress: 250 } }))
+	await refresh.click()
+	await progress.filter({ hasText: '250 files so far' }).waitFor()
+	await page.unroute(`**${STATUS}`)
+	await refresh.click()
+	await progress.waitFor({ state: 'hidden' })
+	expect(await progress.textContent() === '' && await page.locator('#paperless-sync-errors').isHidden(), 'A run that has ended has no progress.')
+	// One button opens every group with its folds, and folds them all again.
+	const openAll = page.locator('#paperless-sync-open-all')
+	const openFolds = () => page.locator('#paperless-sync-form details').evaluateAll((folds) => folds.map((fold) => fold.open))
+	await openAll.click()
+	expect((await openFolds()).every(Boolean) && (await openAll.textContent()) === 'Fold the settings', 'Show every setting must open every group and its folds.')
+	await openAll.click()
+	expect(!(await openFolds()).some(Boolean) && (await openAll.textContent()) === 'Show every setting', 'Fold the settings must fold them again.')
+	console.log('Settings: each group is folded and says what it is set to, and a link, a refused field and the error of a run open the one of theirs.')
+	await page.reload()
+	await showEverySetting(page)
+
 	// The CSS of Nextcloud gives every button a margin and every input the height of a
-	// button. Disconnect, which can't be undone, must still keep its distance at the end of
-	// the bar, and a checkbox must sit on the first line of its label, not below it.
-	const bar = await page.locator('.paperless-sync-actions').boundingBox()
-	const disconnect = await reset.boundingBox()
-	expect(
-		bar !== null && disconnect !== null && bar.x + bar.width - (disconnect.x + disconnect.width) <= 20 && disconnect.x - bar.x > bar.width / 2,
-		`Disconnect must sit at the right end of the bar: ${JSON.stringify({ bar, disconnect })}`,
-	)
+	// button. A checkbox must sit on the first line of its label, not below it.
+	expect(await group('connection').locator('#paperless-sync-reset').count() === 1, 'Disconnect, which ends the mirror, belongs to the connection, away from the buttons of every day.')
 	const misaligned = await page.locator('.paperless-sync-switches label').evaluateAll((labels) => labels.flatMap((label) => {
 		const box = label.querySelector('input').getBoundingClientRect()
 		const text = document.createRange()
@@ -176,10 +260,10 @@ try {
 	expect((await interval.getAttribute('min')) === '5', 'The interval must be at least the 5 minutes between two background jobs.')
 	const helpLinks = await page.locator('.paperless-sync-help').evaluateAll((links) => links.map((link) => [link.href, link.getAttribute('aria-label')]))
 	expect(
-		helpLinks.length === 23 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
-		`Getting started, the lookup of a document, the delegation of the page, every section, the setup of the account, the address of Paperless in the browser, per-user ownership, the tags that a user may see, the storage paths of Paperless, the archive versions, the inbox of Paperless, the tags to mirror, the owner of imported documents, the metadata next to the archive, the tags in Nextcloud, sending from Files and the health check for a monitor must link to their parts of the guide: ${JSON.stringify(helpLinks)}`,
+		helpLinks.length === 25 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
+		`Getting started, the lookup of a document, every group and every explanation that the page keeps short must link to their parts of the guide: ${helpLinks.length} ${JSON.stringify(helpLinks)}`,
 	)
-	console.log('Settings: Disconnect sits at the end of the bar, checkboxes align with their labels, and every section links to the guide.')
+	console.log('Settings: checkboxes align with their labels, and every group links to the guide.')
 	// Who gets the documents: both options of each user show the table and the group, which the target user alone doesn't need.
 	const ownership = page.locator('#paperless-sync-ownership')
 	const stored = await ownership.inputValue()
@@ -401,6 +485,11 @@ try {
 	expect(await unsaved.isHidden() && (await userTags()) === `${DELEGATE} = insurance`, 'Without the typed text, the row is as the server stored it.')
 	await rowTags.press('Escape')
 	await sharesPanel.waitFor()
+	// A share that shows someone more than their tags opens its group by itself as the page loads.
+	await page.reload()
+	await sharesPanel.waitFor()
+	expect((await groupLines()).owner.startsWith('open: '), 'A share that shows a user more than their tags must not wait behind a folded group.')
+	await showEverySetting(page)
 	const listedShares = await page.locator('#paperless-sync-user-tags-share-list li').allTextContents()
 	expect(JSON.stringify(listedShares) === JSON.stringify([`/Documents/Paperless, shared with ${DELEGATE}`]), `The page must list the share that shows the user every document: ${JSON.stringify(listedShares)}`)
 	// Removing them asks first, as everyone in a share loses it.
@@ -1265,6 +1354,16 @@ try {
 	}
 	await refreshed('A report with every kind of entry')
 	const entryTexts = await page.locator('#paperless-sync-report-entries').evaluate((list) => Array.from(list.querySelectorAll('.paperless-sync-entry-text'), (text) => text.textContent))
+	// A run whose batch was full says how many documents wait for the next runs, apart from those
+	// that it skips for good.
+	const everyEntry = statusChanges
+	for (const [counts, words] of [[{ skipped: 3915, postponed: 3900 }, '15 skipped, 3900 wait for the next runs'], [{ skipped: 1, postponed: 1 }, '1 waits for the next runs']]) {
+		statusChanges = { report: { ...everyEntry.report, ...counts } }
+		await refreshed(`A report with ${words}`)
+		expect((await page.locator('#paperless-sync-report-rest').textContent()) === words, `The report must say ${words}: ${await page.locator('#paperless-sync-report-rest').textContent()}`)
+	}
+	statusChanges = everyEntry
+	await refreshed('The report with every kind of entry again')
 	// The ID of a document in the report looks it up: the field takes it, and the result is below it.
 	const lookedUpIds = []
 	await page.route(`**${LOOKUP}?*`, (route) => {
@@ -1318,7 +1417,7 @@ try {
 		report.querySelector('#paperless-sync-report-entries').textContent,
 	])
 	expect(
-		JSON.stringify(stopped) === JSON.stringify(['Dry-run — nothing was changed', 'Dry-run, stopped before its end', 'No file changes were required.']),
+		JSON.stringify(stopped) === JSON.stringify(['Dry-run — nothing was changed', 'Dry-run, stopped before its end', 'The run stopped before it changed a file.']),
 		`A dry-run that stopped before its end and changed nothing must say so: ${JSON.stringify(stopped)}`,
 	)
 	statusChanges = {}
@@ -1352,6 +1451,8 @@ try {
 	expect(await required() && (await token.getAttribute('placeholder')) === 'Required', 'Without a stored token, the token is required.')
 	expect(await unsaved.isHidden(), 'The form shows what the server stored.')
 	await page.reload()
+	expect((await groupLines()).connection === `open: ${savedUrl} · Not connected yet`, `Without a token, the group of the connection is open, as the next step: ${(await groupLines()).connection}`)
+	await showEverySetting(page)
 	expect(JSON.stringify(await form()) === JSON.stringify(disconnected), 'After a reload, the form shows the same settings as after Disconnect.')
 	console.log('Settings: Disconnect deletes the token and turns off the schedule, and the form shows the settings that stay.')
 
@@ -1413,6 +1514,7 @@ try {
 	const secret = await webhookSecret.inputValue()
 	expect(/^[A-Za-z0-9]{48}$/.test(secret) && await focused(webhookSecret), 'The new secret shows once, with the focus on it for copying.')
 	await page.reload()
+	await showEverySetting(page)
 	expect(await webhookSecret.isHidden() && !(await page.content()).includes(secret), 'After a reload, the page has the secret no more.')
 	expect((await page.locator('#paperless-sync-webhook-state').textContent()) === 'The webhook accepts calls with its secret.', 'The webhook keeps its new secret.')
 	console.log('Settings: a new secret of the webhook replaces the old one, shows once, and a reload has it no more.')
@@ -1457,7 +1559,9 @@ try {
 	const accountUsername = page.locator('#paperless-sync-account-username')
 	const accountCreate = page.locator('#paperless-sync-account-create')
 	expect((await accountUsername.inputValue()) === 'nextcloud-sync', 'The setup suggests the username nextcloud-sync.')
-	await page.locator('#paperless-sync-account summary').click()
+	await page.locator('#paperless-sync-account').evaluate((details) => {
+		details.open = true
+	})
 	await accountUsername.fill('e2e-browser')
 	await accountToken.fill(SUPERUSER_TOKEN)
 	await accountToken.press('Enter')
@@ -1486,7 +1590,9 @@ try {
 	await settle()
 	expect((await message.textContent()).startsWith('Paperless refused this token (HTTP 401).') && await focused(accountToken), `A refused token must get the focus: ${await message.textContent()}`)
 	await accountToken.fill('')
-	await page.locator('#paperless-sync-account summary').click()
+	await page.locator('#paperless-sync-account').evaluate((details) => {
+		details.open = true
+	})
 	// The checks after this one use the token of the account of the guide again.
 	await token.fill(TOKEN)
 	await save.click()
@@ -1498,6 +1604,7 @@ try {
 	await setLanguage('de')
 	try {
 		await page.reload()
+		await showEverySetting(page)
 		let german = ''
 		page.once('dialog', (dialog) => {
 			german = dialog.message()
@@ -1591,6 +1698,7 @@ try {
 	await delegated.goto(`${BASE_URL}${PAGE}`)
 	const delegatedSave = delegated.locator('#paperless-sync-save')
 	await delegatedSave.waitFor()
+	await showEverySetting(delegated)
 	expect(await delegated.locator('#paperless-sync-delegation-hint').isVisible(), 'The page says what a delegation gives.')
 	const delegatedTarget = delegated.locator('#paperless-sync-target-user')
 	const delegatedTargetUser = await delegatedTarget.inputValue()

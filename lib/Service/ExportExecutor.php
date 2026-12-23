@@ -94,7 +94,7 @@ final class ExportExecutor {
 				$this->tags?->copy($action->document, $action->copy->document, $action->copy->path, $action->copy->path);
 			}
 		} elseif ($action instanceof Skipped) {
-			++$this->report->skipped;
+			$this->report->skipped($action->postponed);
 			$this->save($action->document, $action->values, $action->onFailure);
 		} elseif ($action instanceof SaveState) {
 			$this->save($action->document, $action->values, $action->onFailure);

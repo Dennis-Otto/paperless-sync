@@ -320,6 +320,7 @@
 		const reportFilters = element('report-filters')
 		const reportEntries = element('report-entries')
 		const reportMeta = element('report-meta')
+		const reportBrief = element('report-brief')
 		const reportOmitted = element('report-omitted')
 		const reportUsers = element('report-users')
 		const reportUsersList = element('report-users-list')
@@ -327,6 +328,7 @@
 		const uploadOwner = element('upload-owner')
 		const lastState = element('last-state')
 		const running = element('running')
+		const progress = element('progress')
 		const lastEnded = element('last-ended')
 		const lastSuccess = element('last-success')
 		const runsWarning = root.querySelector('[data-health="runs"]')
@@ -335,6 +337,8 @@
 		const errors = element('errors')
 		const errorsTitle = element('errors-title')
 		const errorsList = element('errors-list')
+		const errorsSetting = element('errors-setting')
+		const openAll = element('open-all')
 		const pathTemplate = element('path-template')
 		const includedTagsInput = element('included-tags-input')
 		const preview = element('path-preview')
@@ -403,6 +407,8 @@
 		// The settings that the server stored, as settings() reads them from the form, to tell
 		// unsaved changes.
 		let savedSettings = ''
+		// The same by the names of the settings, to tell the groups with unsaved changes.
+		let savedValues = {}
 		// Whether the server holds a token, and the URL that it belongs to. The server sends the
 		// stored token only there, so another URL needs the token again.
 		let tokenConfigured = false
@@ -509,12 +515,13 @@
 			if (changed) {
 				const copy = form.cloneNode(true)
 				fill(copy, config)
-				savedSettings = JSON.stringify(settings(copy))
+				savedValues = settings(copy)
 			} else {
 				fill(root, config)
 				showUserTags()
-				savedSettings = JSON.stringify(settings())
+				savedValues = settings()
 			}
+			savedSettings = JSON.stringify(savedValues)
 			if (!tokenChanged) {
 				token.value = ''
 			}
@@ -581,10 +588,69 @@
 			uploadOwner.disabled = perUser
 		}
 
+		// The text of the option that a setting has, without the reasons of its hint.
+		function chosenOption(setting) {
+			return root.querySelector('[data-setting="' + setting + '"]').selectedOptions[0]?.textContent || ''
+		}
+
+		// What the settings of each group say in a line below its title, so that the page tells what
+		// the app does before a group is open; the parts that are empty stay out.
+		const summaries = {
+			connection: function(values) {
+				return [values.paperless_url.trim(), tokenConfigured || token.value !== '' ? '' : translate('Not connected yet')]
+			},
+			owner: function(values) {
+				return [chosenOption('ownership'), values.target_user, values.base_path]
+			},
+			schedule: function(values) {
+				const minutes = values.sync_interval_minutes || 0
+				return [values.enabled ? translatePlural('Every %n minute', 'Every %n minutes', minutes) : translate('Off'), webhookRemove.hidden ? '' : translate('Changes within seconds')]
+			},
+			documents: function(values) {
+				if (!values.export_enabled) {
+					return [translate('Off')]
+				}
+				return [
+					values.included_tags === '' ? translate('Every document') : translate('Only with {tags}', { tags: values.included_tags }),
+					values.skip_inbox ? translate('without the inbox of Paperless') : '',
+					values.excluded_tags === '' ? '' : translate('without {tags}', { tags: values.excluded_tags }),
+				]
+			},
+			folders: function(values) {
+				return [values.archive_folder + '/' + values.path_template]
+			},
+			send: function(values) {
+				const parts = [
+					values.inbox_enabled ? values.base_path + '/' + values.inbox_folder : '',
+					values.send_group === '' ? '' : translate('Group {group}', { group: values.send_group }),
+				]
+				return parts.some(Boolean) ? parts : [translate('Off')]
+			},
+			deletion: function(values) {
+				return [chosenOption('trash_mode'), values.permanent_delete ? translate('Permanent deletion is on') : '']
+			},
+			monitoring: function() {
+				return [healthRemove.hidden ? translate('The health check is off') : translate('The health check is on')]
+			},
+		}
+
+		function showGroups() {
+			const values = settings()
+			form.querySelectorAll('[data-group]').forEach(function(group) {
+				setText(group.querySelector('[data-summary]'), summaries[group.dataset.group](values).filter(Boolean).join(' · '))
+				const mark = group.querySelector('[data-changed]')
+				mark.hidden = !Array.from(group.querySelectorAll('[data-setting]')).some(function(input) {
+					return JSON.stringify(values[input.dataset.setting]) !== JSON.stringify(savedValues[input.dataset.setting])
+				})
+				setText(mark, mark.hidden ? '' : translate('Not saved'))
+			})
+		}
+
 		function updateForm() {
 			showOwnership()
 			updateToken()
 			updateButtons()
+			showGroups()
 			setText(save, willTest() ? translate('Test connection and save') : translate('Save'))
 		}
 
@@ -619,12 +685,17 @@
 			message.textContent = text
 		}
 
+		// The element of a setting of the form by its name, or null.
+		function settingNamed(name) {
+			return name ? root.querySelector('[data-setting="' + window.CSS.escape(name) + '"]') : null
+		}
+
 		// Says why an action failed and moves the focus there, or to the setting that the message
 		// names as the way out, such as "Paperless runs in my local network", so that it is one
 		// key press away; a screen reader reads its hint with it.
 		function showError(error, fallback) {
 			showMessage(error.message || fallback, 'error')
-			const setting = error.setting ? root.querySelector('[data-setting="' + window.CSS.escape(error.setting) + '"]') : null
+			const setting = settingNamed(error.setting)
 			if (setting === null) {
 				message.focus()
 				return
@@ -632,10 +703,18 @@
 			focusSetting(setting)
 		}
 
-		// Moves the focus to a setting or another control, in view. The bar of the buttons sticks to
-		// the bottom of the window and may cover it, where focus() would leave it: it scrolls only to
-		// an element outside the window.
+		// Opens the group and the folds around an element, and the element when it is a fold itself.
+		function reveal(target) {
+			for (let fold = target.closest('details'); fold !== null; fold = fold.parentElement.closest('details')) {
+				fold.open = true
+			}
+		}
+
+		// Moves the focus to a setting or another control, in view and out of its fold. The bar of
+		// the buttons sticks to the bottom of the window and may cover it, where focus() would leave
+		// it: it scrolls only to an element outside the window.
 		function focusSetting(setting) {
+			reveal(setting)
 			const target = control(setting)
 			target.scrollIntoView({ block: 'center' })
 			target.focus({ preventScroll: true })
@@ -644,6 +723,9 @@
 		// The visible control of a setting, which the page moves the focus to: the field of a tag
 		// picker for its hidden setting.
 		function control(setting) {
+			if (setting.matches('details')) {
+				return setting.querySelector('summary')
+			}
 			if (setting === userTagsSetting) {
 				return userTagRows.length > 0 ? refusedRowUser() : addUserTags
 			}
@@ -720,6 +802,7 @@
 		function revealChecks(lines) {
 			const counts = showChecks(lines)
 			if (counts.failed > 0) {
+				reveal(checks)
 				checks.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 			}
 			return counts
@@ -812,7 +895,14 @@
 			if (messages.length === 0) {
 				return
 			}
-			setText(errorsTitle, status.state === 'failed' ? translate('The last run failed') : translate('Errors of the last run'))
+			if (status.state !== 'failed') {
+				setText(errorsTitle, translate('Errors of the last run'))
+			} else {
+				setText(errorsTitle, status.failedRuns > 1 ? translatePlural('The last %n run failed', 'The last %n runs failed', status.failedRuns) : translate('The last run failed'))
+			}
+			// The setting that the error names as the way out, such as the tags to mirror.
+			errorsSetting.dataset.target = status.errorSetting || ''
+			errorsSetting.hidden = settingNamed(errorsSetting.dataset.target) === null
 			const shown = Array.from(errorsList.children, function(item) {
 				return item.textContent
 			})
@@ -912,17 +1002,21 @@
 			const lastReport = status.report && typeof status.report === 'object' ? status.report : {}
 			serverState = state
 			showState(state)
+			// How far a long run is, such as the first one of a large archive, as of its last sign of life.
+			progress.hidden = !(status.progress > 0)
+			setText(progress, progress.hidden ? '' : translatePlural('%n file so far', '%n files so far', status.progress))
 			setText(lastEnded, formatTime(status.lastEnded))
 			setText(lastSuccess, formatTime(status.lastSuccess))
 			setText(nextRun, formatNextRun(status.nextRun))
-			// The warning on top of the page that the runs fail or stopped is from when it loaded: a
-			// run that has succeeded since, which is never a dry-run, ends it.
-			successAtLoad ??= status.lastSuccess
-			if (runsWarning !== null && status.lastSuccess > successAtLoad) {
-				runsWarning.hidden = true
-			}
 			showPaperless(status)
 			showErrors(status, lastReport)
+			// The warning that the runs fail or stopped is from when the page loaded: a run that has
+			// succeeded since, which is never a dry-run, ends it, and the errors of the last run say
+			// the same with their way out.
+			successAtLoad ??= status.lastSuccess
+			if (runsWarning !== null) {
+				runsWarning.hidden = status.lastSuccess > successAtLoad || !errors.hidden
+			}
 			showSetup(status.setup)
 			if (Object.keys(lastReport).length > 0) {
 				showReport(lastReport, false)
@@ -980,7 +1074,7 @@
 				showError(requestError(status.error || translate('Synchronization failed.'), 0), '')
 			} else {
 				showResult(lastReport, false)
-				report.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+				revealReport()
 			}
 		}
 
@@ -1358,12 +1452,18 @@
 			})
 		}
 
-		function showReport(result, reveal) {
+		// Opens the report that an action of the page brought, and scrolls to it.
+		function revealReport() {
+			report.open = true
+			report.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		}
+
+		function showReport(result, isNew) {
 			shownReport = result
 			const drawn = JSON.stringify([savedTargetUser, result])
 			if (drawn === drawnReport && !report.hidden) {
-				if (reveal) {
-					report.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+				if (isNew) {
+					revealReport()
 				}
 				return
 			}
@@ -1383,6 +1483,8 @@
 			}))
 			reportSummary.hidden = reportSummary.children.length === 0
 			setText(reportRest, restOf(result))
+			// What the report says while it is folded: its first counts, or that nothing had to change.
+			setText(reportBrief, [...countsOf(result).slice(0, 3), restOf(result)].filter(Boolean).join(' · '))
 			reportRest.hidden = reportRest.textContent === ''
 			showUsers(result)
 			const ended = result.completedAt ? formatTime(result.completedAt) : ''
@@ -1404,7 +1506,7 @@
 			if (items.length === 0) {
 				const empty = document.createElement('li')
 				empty.className = 'paperless-sync-entry paperless-sync-entry--line'
-				empty.textContent = translate('No file changes were required.')
+				empty.textContent = ended ? translate('No file changes were required.') : translate('The run stopped before it changed a file.')
 				items.push(empty)
 			}
 			showFilters(entries === null || lines.length === 0 ? [] : items)
@@ -1414,9 +1516,18 @@
 			reportOmitted.hidden = omitted === 0
 			setText(reportOmitted, omitted > 0 ? translatePlural('… and %n more change, which the list leaves out', '… and %n more changes, which the list leaves out', omitted) : '')
 			report.hidden = false
-			if (reveal) {
-				report.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+			if (isNew) {
+				revealReport()
 			}
+		}
+
+		// The counts of the changes that are not 0, each with its label.
+		function countsOf(counts) {
+			return reportCounts.filter(function([key]) {
+				return Number(counts[key]) > 0
+			}).map(function([key, label]) {
+				return label + ' ' + Number(counts[key])
+			})
 		}
 
 		// The counts of each user of per-user ownership: a line for each user with the counts of the
@@ -1427,14 +1538,8 @@
 				const item = document.createElement('li')
 				const name = document.createElement('strong')
 				name.textContent = user
-				const changes = reportCounts.filter(function([key]) {
-					return Number(counts[key]) > 0
-				}).map(function([key, label]) {
-					return label + ' ' + Number(counts[key])
-				})
-				const rest = restOf(counts)
 				const text = document.createElement('span')
-				text.textContent = [...changes, ...(rest !== '' ? [rest] : [])].join(' · ') || translate('No file changes were required.')
+				text.textContent = [...countsOf(counts), restOf(counts)].filter(Boolean).join(' · ') || translate('No file changes were required.')
 				item.append(name, text)
 				return item
 			}))
@@ -1442,15 +1547,20 @@
 		}
 
 		// The documents that a run left as they were, and those that it skipped, in a sentence below
-		// the counts of the changes. A skipped one may wait for a later run, as when the batch is
-		// full, or for good, as a document with an excluded tag or without a tag to mirror does.
+		// the counts of the changes: for good, as a document with an excluded tag or without a tag to
+		// mirror, or until the next runs, as when the batch is full.
 		function restOf(result) {
 			const parts = []
 			if (Number(result.unchanged) > 0) {
 				parts.push(translatePlural('%n unchanged', '%n unchanged', Number(result.unchanged)))
 			}
-			if (Number(result.skipped) > 0) {
-				parts.push(translatePlural('%n skipped', '%n skipped', Number(result.skipped)))
+			// Of the skipped ones, those that wait only because the batch was full.
+			const waiting = Number(result.postponed) || 0
+			if (Number(result.skipped) > waiting) {
+				parts.push(translatePlural('%n skipped', '%n skipped', Number(result.skipped) - waiting))
+			}
+			if (waiting > 0) {
+				parts.push(translatePlural('%n waits for the next runs', '%n wait for the next runs', waiting))
 			}
 			return parts.join(', ')
 		}
@@ -1791,6 +1901,7 @@
 			const text = webhook.lastCall ? lastCallText(webhook.lastCall) : ''
 			webhookLastCall.hidden = text === ''
 			setText(webhookLastCall, text)
+			showGroups()
 		}
 
 		async function refreshWebhook() {
@@ -1842,6 +1953,7 @@
 			setText(healthState, state.configured
 				? translate('The health check answers calls with its token.')
 				: translate('The health check is off: it refuses every call until you create its token.'))
+			showGroups()
 		}
 
 		async function refreshHealthToken() {
@@ -1926,6 +2038,7 @@
 					input.removeAttribute('aria-invalid')
 				} else {
 					input.setAttribute('aria-invalid', 'true')
+					reveal(input)
 				}
 			}
 
@@ -2451,6 +2564,10 @@
 		function showShares(shares) {
 			shownShares = shares
 			sharesPanel.hidden = shares.length === 0
+			if (shares.length > 0) {
+				// They show someone more than their tags, which must not wait behind a folded group.
+				reveal(sharesPanel)
+			}
 			sharesList.replaceChildren(...shares.map(function(share) {
 				const item = document.createElement('li')
 				item.textContent = shareText(share)
@@ -2557,8 +2674,8 @@
 					const fixable = result.checks.find(function(line) {
 						return line.status === 'failed' && line.setting
 					})
-					const setting = fixable ? root.querySelector('[data-setting="' + window.CSS.escape(fixable.setting) + '"]') : null
-					if (setting) {
+					const setting = settingNamed(fixable?.setting)
+					if (setting !== null) {
 						focusSetting(setting)
 					}
 				} else if (counts.warning > 0) {
@@ -2676,7 +2793,7 @@
 
 		// Looks up a document that the report names, and moves to the field with its result below it.
 		function lookUp(id) {
-			element('lookup').open = true
+			reveal(lookupId)
 			lookupId.value = id
 			element('lookup-form').requestSubmit()
 			lookupId.focus({ preventScroll: true })
@@ -2695,7 +2812,7 @@
 				list.append(...answer.lines.map(function(line) {
 					const item = checkItem(line, line.status, line.status === 'passed' ? '' : checkStates[line.status].label)
 					// The setting that decides it, such as the excluded tags, is one click away.
-					const setting = line.setting ? root.querySelector('[data-setting="' + window.CSS.escape(line.setting) + '"]') : null
+					const setting = settingNamed(line.setting)
 					if (setting !== null) {
 						const lead = document.createElement('button')
 						lead.type = 'button'
@@ -2780,6 +2897,37 @@
 			})
 		})
 
+		errorsSetting.addEventListener('click', function() {
+			focusSetting(settingNamed(errorsSetting.dataset.target))
+		})
+
+		// Every group and fold at once, for those who read or search them all, and folded again.
+		openAll.addEventListener('click', function() {
+			const open = openAll.dataset.open !== 'true'
+			openAll.dataset.open = String(open)
+			setText(openAll, open ? translate('Fold the settings') : translate('Show every setting'))
+			form.querySelectorAll('details').forEach(function(fold) {
+				fold.open = open
+			})
+		})
+
+		// The browser names a field that is empty or wrong only when it can move the focus there, and
+		// saves nothing otherwise without a word: the fold around it opens first.
+		form.addEventListener('invalid', function(event) {
+			reveal(event.target)
+		}, true)
+
+		// A link to a setting, such as #included_tags of a notification, or to a part of the page by
+		// its ID, such as #paperless-sync-webhook, opens its group and leads there.
+		function followLink() {
+			const name = window.location.hash.slice(1)
+			const target = settingNamed(name) || (name === '' ? null : root.querySelector('#' + window.CSS.escape(name)))
+			if (target !== null) {
+				focusSetting(target)
+			}
+		}
+		window.addEventListener('hashchange', followLink)
+
 		form.addEventListener('input', updateForm)
 		form.addEventListener('change', updateForm)
 		form.addEventListener('input', outdateChecks)
@@ -2801,7 +2949,8 @@
 			savedUrl = normalizeUrl(paperlessUrl.defaultValue)
 			savedTargetUser = root.querySelector('[data-setting="target_user"]').defaultValue
 			showUserTags()
-			savedSettings = JSON.stringify(settings())
+			savedValues = settings()
+			savedSettings = JSON.stringify(savedValues)
 			if (tokenConfigured) {
 				loadTags()
 			}
@@ -2824,5 +2973,6 @@
 			showHealthToken(healthTokenState)
 		}
 		updatePreview()
+		followLink()
 	})
 })()

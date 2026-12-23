@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { NARROW, WCAG_TAGS, WIDE, describeViolations, failing, horizontalOverflow } from './a11y.mjs'
-import { launch } from './browser.mjs'
+import { launch, showEverySetting } from './browser.mjs'
 import { openMenu as openFileMenu } from './file-menu.mjs'
 import { filesAddress, folderAddress } from './files-address.mjs'
 
@@ -54,6 +54,8 @@ const FAILED_STATUS = {
 	state: 'failed',
 	summary: {},
 	error: 'Paperless could not list documents: HTTP 502.',
+	errorSetting: 'paperless_url',
+	failedRuns: 3,
 	report: {
 		dryRun: false,
 		completedAt: 0,
@@ -138,13 +140,21 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
-			// Every fold of the page, such as "Look up a document" with a line of each status and
-			// the way to a setting, which the page gets as the answer to its search.
-			for (const fold of await page.locator('#paperless-sync-settings summary:visible').all()) {
-				await fold.click()
-			}
+			await page.locator('#paperless-sync-group-connection:not([open])').waitFor()
+		},
+	},
+	{
+		// The same with every group and fold open, and "Look up a document" with a line of each
+		// status and the way to a setting, which the page gets as the answer to its search.
+		name: 'every setting',
+		path: SETTINGS,
+		reflow: true,
+		scope: '#paperless-sync-settings',
+		async prepare(page) {
+			await showEverySetting(page)
 			await page.route('**/apps/paperless_sync/settings/document?*', (route) => route.fulfill({ json: LOOKED_UP }))
 			const lookup = page.locator('#paperless-sync-lookup')
+			await lookup.locator('summary').click()
 			await lookup.locator('input').fill('P123')
 			await lookup.locator('input').press('Enter')
 			await lookup.locator('.paperless-sync-text-button').first().waitFor()
@@ -198,6 +208,7 @@ const PAGES = [
 		async prepare(page) {
 			await page.route('**/apps/paperless_sync/sync/status', (route) => route.fulfill({ json: REPORT_STATUS }))
 			await page.locator('#paperless-sync-refresh-status').click()
+			await showEverySetting(page)
 			await page.locator('#paperless-sync-report-filters button[data-filter="error"]').click()
 			await page.locator('#paperless-sync-report-filters button[aria-pressed="true"][data-filter="error"]').waitFor()
 		},
@@ -210,6 +221,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			await page.locator('#paperless-sync-token').fill(VIEW_ONLY_TOKEN)
 			await page.locator('#paperless-sync-test').click()
 			await page.locator('.paperless-sync-check--failed').first().waitFor()
@@ -224,6 +236,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			await page.locator('[data-setting="batch_size"]').fill('7')
 			await page.locator('#paperless-sync-unsaved').waitFor({ state: 'visible' })
 			await page.route('**/apps/paperless_sync/sync/status', (route) => route.fulfill({ status: 412, json: { message: 'CSRF check failed' } }))
@@ -240,6 +253,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			const user = page.locator('#paperless-sync-target-user')
 			await user.fill('nobody-here')
 			await user.press('Tab')

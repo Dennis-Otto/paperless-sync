@@ -127,6 +127,8 @@ final class SyncReport implements \JsonSerializable {
 	public int $tagged = 0;
 	public int $unchanged = 0;
 	public int $skipped = 0;
+	/** Those of the skipped documents and files that a later run takes, as only the batch had no place for them. */
+	public int $postponed = 0;
 	public int $errors = 0;
 	/** The lines of changes that the report leaves out, for want of room. */
 	public int $omittedActions = 0;
@@ -399,6 +401,7 @@ final class SyncReport implements \JsonSerializable {
 		$this->tagged += $user->tagged;
 		$this->unchanged += $user->unchanged;
 		$this->skipped += $user->skipped;
+		$this->postponed += $user->postponed;
 		$this->errors += $user->errors;
 		$this->omittedActions += $user->omittedActions;
 		foreach ($user->actions as $index => $line) {
@@ -441,8 +444,20 @@ final class SyncReport implements \JsonSerializable {
 			'tagged' => $this->tagged,
 			'unchanged' => $this->unchanged,
 			'skipped' => $this->skipped,
+			'postponed' => $this->postponed,
 			'errors' => $this->errors,
 		];
+	}
+
+	/** How many copies the run wrote, moved or removed, and how many files of the inbox it sent. */
+	public function changes(): int {
+		return $this->exported + $this->moved + $this->movedToTrash + $this->permanentlyDeleted + $this->removedExcluded + $this->removedReassigned + $this->importsSubmitted;
+	}
+
+	/** A document or a file that the run leaves as it is, for good or, with $postponed, for a later run. */
+	public function skipped(bool $postponed): void {
+		++$this->skipped;
+		$this->postponed += $postponed ? 1 : 0;
 	}
 
 	/** @return list<string> */

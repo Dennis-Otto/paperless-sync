@@ -39,7 +39,7 @@ use OCP\Lock\ILockingProvider;
  * checklist of the settings page (GettingStarted), as it keeps whether the connection checklist
  * passed with the saved token.
  *
- * @psalm-type Status = array{lastStarted: int, lastCompleted: int, lastEnded: int, lastSuccess: int, state: string, summary: array<string, mixed>, error: string, errorRecord: array<string, mixed>, report: array<string, mixed>, paperlessVersion: string, paperlessApiVersion: string, lastQueued: int, lastBackgroundJobs: int}
+ * @psalm-type Status = array{lastStarted: int, lastCompleted: int, lastEnded: int, lastSuccess: int, state: string, progress: int, summary: array<string, mixed>, error: string, errorRecord: array<string, mixed>, report: array<string, mixed>, paperlessVersion: string, paperlessApiVersion: string, lastQueued: int, lastBackgroundJobs: int}
  * @psalm-type Failures = array{runs: int, since: int, failed: bool, errors: int, error: string}
  * @psalm-type DryRun = array{ended: int, documents: int}
  * @psalm-type Health = 'unconfigured'|'off'|'waiting'|'ok'|'stale'|'errors'|'failed'
@@ -78,6 +78,8 @@ final class StatusService {
 	private const LAST_QUEUED = 'status_last_queued';
 	/** The last sign of life of the active run, which it writes while it works. */
 	private const LAST_HEARTBEAT = 'status_last_heartbeat';
+	/** How many files the active run has changed, as of its last sign of life. */
+	private const PROGRESS = 'status_progress';
 	/** The end of the last run that completed, also with errors. */
 	private const LAST_COMPLETED = 'status_last_completed';
 	/** The end of the last run, however it ended. */
@@ -123,7 +125,7 @@ final class StatusService {
 	private const KEYS = [
 		self::LAST_STARTED, self::LAST_COMPLETED, self::LAST_ENDED, self::LAST_SUCCESS, self::LAST_STATE,
 		self::LAST_SUMMARY, self::LAST_ERROR, self::LAST_ERROR_RECORD, self::LAST_REPORT, self::LAST_SYNC_STARTED, self::LAST_SYNC_ENDED,
-		self::PAPERLESS_VERSION, self::PAPERLESS_API_VERSION, self::FAILURES, self::LAST_HEARTBEAT,
+		self::PAPERLESS_VERSION, self::PAPERLESS_API_VERSION, self::FAILURES, self::LAST_HEARTBEAT, self::PROGRESS,
 		self::LAST_DRY_RUN, self::LAST_DRY_RUN_DOCUMENTS, self::CONNECTION_URL, self::CONNECTION_PASSED, self::LAST_QUEUED,
 	];
 
@@ -137,6 +139,8 @@ final class StatusService {
 
 	/** When this process wrote the last sign of life of its run, so that it writes one a minute at most. */
 	private int $heartbeat = 0;
+	/** @var (\Closure(): int)|null counts the files that the run of this process has changed */
+	private ?\Closure $changes = null;
 
 	/**
 	 * A run by hand waits for its background job, which Nextcloud starts with its next background
@@ -167,6 +171,16 @@ final class StatusService {
 		return str_ends_with($state, 'running') && $this->timeFactory->getTime() - $this->lastSignOfLife() <= self::HEARTBEAT_GRACE;
 	}
 
+	/**
+	 * Each sign of life of the run keeps what $changes counts, so that the settings page shows how
+	 * far a long run is, such as the first one of a large archive.
+	 *
+	 * @param \Closure(): int $changes
+	 */
+	public function follow(\Closure $changes): void {
+		$this->changes = $changes;
+	}
+
 	/** The active run is still working: it writes a sign of life, once a minute at most. */
 	public function heartbeat(): void {
 		$now = $this->timeFactory->getTime();
@@ -175,6 +189,9 @@ final class StatusService {
 		}
 		$this->heartbeat = $now;
 		$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_HEARTBEAT, $now, lazy: true);
+		if ($this->changes !== null) {
+			$this->appConfig->setValueInt(AppConstants::APP_ID, self::PROGRESS, ($this->changes)(), lazy: true);
+		}
 	}
 
 	/**
@@ -195,6 +212,8 @@ final class StatusService {
 	public function started(bool $dryRun): void {
 		$now = $this->timeFactory->getTime();
 		$this->carryOverTheLastRun();
+		$this->changes = null;
+		$this->appConfig->setValueInt(AppConstants::APP_ID, self::PROGRESS, 0, lazy: true);
 		$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_STARTED, $now, lazy: true);
 		$this->heartbeat = $now;
 		$this->appConfig->setValueInt(AppConstants::APP_ID, self::LAST_HEARTBEAT, $now, lazy: true);
@@ -290,6 +309,7 @@ final class StatusService {
 			'lastEnded' => $this->appConfig->getValueInt(AppConstants::APP_ID, self::LAST_ENDED, $lastCompleted, lazy: true),
 			'lastSuccess' => $this->appConfig->getValueInt(AppConstants::APP_ID, self::LAST_SUCCESS, 0, lazy: true),
 			'state' => $state,
+			'progress' => str_ends_with($state, 'running') ? $this->appConfig->getValueInt(AppConstants::APP_ID, self::PROGRESS, 0, lazy: true) : 0,
 			'summary' => $this->decode($this->appConfig->getValueString(AppConstants::APP_ID, self::LAST_SUMMARY, '{}', lazy: true)),
 			'error' => $this->appConfig->getValueString(AppConstants::APP_ID, self::LAST_ERROR, '', lazy: true),
 			// None from a run that didn't fail, and from an earlier version, which kept the English text alone.
@@ -424,13 +444,15 @@ final class StatusService {
 	}
 
 	/**
-	 * The status as the settings page shows it, with the time of the next scheduled run.
+	 * The status as the settings page shows it, with the time of the next scheduled run and the
+	 * runs in a row, not dry-runs, that did not succeed.
 	 *
-	 * @return array{lastStarted: int, lastCompleted: int, lastEnded: int, lastSuccess: int, state: string, summary: array<string, mixed>, error: string, errorRecord: array<string, mixed>, report: array<string, mixed>, paperlessVersion: string, paperlessApiVersion: string, lastQueued: int, lastBackgroundJobs: int, nextRun: int|null}
+	 * @return array{lastStarted: int, lastCompleted: int, lastEnded: int, lastSuccess: int, state: string, progress: int, summary: array<string, mixed>, error: string, errorRecord: array<string, mixed>, report: array<string, mixed>, paperlessVersion: string, paperlessApiVersion: string, lastQueued: int, lastBackgroundJobs: int, nextRun: int|null, failedRuns: int}
 	 */
 	public function overview(SyncConfig $config): array {
 		$status = $this->get();
 		$status['nextRun'] = $this->nextRun($config);
+		$status['failedRuns'] = $this->failures()['runs'];
 
 		return $status;
 	}

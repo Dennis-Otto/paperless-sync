@@ -37,7 +37,8 @@ final class StatusTranslationTest extends TestCase {
 
 		$translated = StatusTranslation::status($status, $this->germanL10n());
 
-		self::assertSame(['state', 'error', 'report'], array_keys($translated), 'The answer says each error once, without its record.');
+		self::assertSame(['state', 'error', 'report', 'errorSetting'], array_keys($translated), 'The answer says each error once, without its record.');
+		self::assertSame('target_user', $translated['errorSetting'], 'The page leads to the setting that the error names.');
 		self::assertSame('Den Nextcloud-Benutzer paperless gibt es nicht.', $translated['error']);
 		$translatedReport = $translated['report'];
 		self::assertIsArray($translatedReport);
@@ -84,6 +85,7 @@ final class StatusTranslationTest extends TestCase {
 					'not an entry',
 				],
 			],
+			'errorSetting' => '',
 		], $translated);
 		self::assertSame(['actions' => []], StatusTranslation::report(['actions' => []], $this->germanL10n()), 'A report without errors stays as it is.');
 	}

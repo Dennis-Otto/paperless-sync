@@ -75,6 +75,7 @@ final class SyncService {
 		}
 		$this->start($dryRun);
 		$report = new SyncReport($dryRun, $this->now(), unsavedSettings: $settings !== null);
+		$this->status->follow($report->changes(...));
 		$config = null;
 		$separate = false;
 		try {
@@ -486,6 +487,17 @@ final class SyncService {
 		$archives = [];
 		/** @var array<array-key, SyncReport> $reports */
 		$reports = [];
+		if ($document === null) {
+			// The report of the run takes over those of the users at its end only.
+			$this->status->follow(static function () use (&$reports): int {
+				$changes = 0;
+				foreach ($reports as $userReport) {
+					$changes += $userReport->changes();
+				}
+
+				return $changes;
+			});
+		}
 		try {
 			foreach ([...$receiving, ...array_diff($former, $receiving)] as $user) {
 				$gets = in_array($user, $receiving, true);

@@ -294,6 +294,7 @@ final class SyncServiceTest extends TestCase {
 		$signOfLife();
 
 		self::assertSame($this->clock->time, $this->settings['status_last_heartbeat']);
+		self::assertSame(1, $this->settings['status_progress'], 'A sign of life keeps how many files the run has changed.');
 	}
 
 	/** A database that fails as the run starts leaves the lock free for the next run, also in a worker that keeps running. */
@@ -1713,7 +1714,7 @@ final class SyncServiceTest extends TestCase {
 
 		self::assertSame(5, $this->paperless->downloads, 'A run that cannot write downloads no more documents than the batch size allows.');
 		self::assertSame(5, $first->errors);
-		self::assertSame(45, $first->skipped);
+		self::assertSame([45, 45], [$first->skipped, $first->postponed], 'Every other document waits only for its place in a batch.');
 		self::assertSame('The file name is not allowed', $this->state->exports[46]['last_error']);
 		self::assertArrayNotHasKey(45, $this->state->exports);
 

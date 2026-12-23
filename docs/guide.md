@@ -115,7 +115,7 @@ The API token is stored in Nextcloud's credentials manager and never returned to
 
 #### The account of the app
 
-**Create an account for the app in Paperless**, in the card *Connection and ownership*, sets up the account of the app with the API token of a Paperless superuser, which you enter once:
+**Create an account for the app in Paperless**, in *Connection to Paperless*, sets up the account of the app with the API token of a Paperless superuser, which you enter once:
 
 1. The app takes the permissions that the modules of the form need from the table above, and no more, so set the modules first.
 2. It creates the user, `nextcloud-sync` unless you choose another name, as no superuser, with exactly these permissions and a random password of 64 characters that nobody learns, asks Paperless for the token of that user, and saves the settings of the form with it, as **Save** saves a typed token.
@@ -233,7 +233,7 @@ Saving checks every setting first. When scheduled synchronization is on, or when
 
 To pause synchronization, such as while Paperless is down, its token is revoked or the target user is disabled, uncheck **Enable scheduled synchronization** and save. A save that fails while the schedule is on says so and moves the focus to that switch.
 
-After a save, the form shows the settings as Nextcloud stored them: the URL without a slash at its end, each tag once, and an empty fallback name as `Unknown`. While the form holds changes that aren't saved, the bar of the buttons says so, and the browser asks before you leave the page.
+After a save, the form shows the settings as Nextcloud stored them: the URL without a slash at its end, each tag once, and an empty fallback name as `Unknown`. While the form holds changes that aren't saved, the bar of the buttons and the groups with the changes say so, and the browser asks before you leave the page.
 
 **Run dry-run** tries such changes without saving them, and its report says *Dry-run of unsaved settings*. So a new path template, other folders or another deletion policy show what they would do before anything uses them. The dry-run keeps the saved connection, the saved target user and who gets the documents, which only a save tests and confirms with your password: when one of them differs in the form, it asks you to save first. A token that you enter waits for the save. **Synchronize now** uses the saved settings only, so it waits until you save.
 
@@ -242,7 +242,7 @@ After a save, the form shows the settings as Nextcloud stored them: the URL with
   <img src="images/diagrams/what-a-dry-run-of-unsaved-settings-uses.svg" alt="What a dry-run of unsaved settings uses: With unsaved changes in the form, Run dry-run sends the settings of the form. When their Paperless URL, local network setting or target user differ from the saved ones, the dry-run is refused, and the page moves the focus to the setting to save first. An invalid setting is refused as a save would refuse it. Otherwise the dry-run reads Paperless with the saved connection and token and lists what a run with the settings of the form would change, without saving the settings or changing a file; its report says Dry-run of unsaved settings.">
 </picture>
 
-**Disconnect** deletes the stored API token and turns off scheduled synchronization and **Paperless runs in my local network**. The other settings, the synchronized files and their state stay as they are; to connect again, enter the token, turn the local network on again if Paperless runs there, and save.
+**Disconnect**, in *Connection to Paperless*, deletes the stored API token and turns off scheduled synchronization and **Paperless runs in my local network**. The other settings, the synchronized files and their state stay as they are; to connect again, enter the token, turn the local network on again if Paperless runs there, and save.
 
 Results and errors appear in the bar of the buttons, which stays at the bottom of the window.
 
@@ -309,7 +309,7 @@ The app remembers what it wrote for each target user. Another target user starts
 
 #### Per-user ownership
 
-When the documents of your Paperless have owners, such as in a household or a team where everyone signs in to Paperless and to Nextcloud, each person can find their own documents in their own files: set **Who gets the documents** in *1 · Connection and ownership* to **Each user, those they own in Paperless**. The default, **The target user, all of them**, keeps everything as described above. One administrator still connects one Paperless with the token of one account; nobody else enters a URL or a token ([decision 0025](decisions/0025-each-user-gets-the-documents-they-own-through-one-account-of-the-app.md)).
+When the documents of your Paperless have owners, such as in a household or a team where everyone signs in to Paperless and to Nextcloud, each person can find their own documents in their own files: set **Who gets the documents** in *Who gets the documents* to **Each user, those they own in Paperless**. The default, **The target user, all of them**, keeps everything as described above. One administrator still connects one Paperless with the token of one account; nobody else enters a URL or a token ([decision 0025](decisions/0025-each-user-gets-the-documents-they-own-through-one-account-of-the-app.md)).
 
 - **Who is who.** A user of Paperless gets the user of Nextcloud with the same ID, whatever its case, as single sign-on such as OpenID Connect gives them, so `Alice` in Paperless finds `alice` in Nextcloud. **Paperless users with another Nextcloud ID** takes the others, one on each line, such as `jdoe = john.doe`; a line wins over the same ID, and a save refuses two lines for one user of Paperless, or one whose user of Nextcloud doesn't exist. **Only members of this group** limits it to the members of one group of Nextcloud. A user whom you rename in Paperless keeps their archive: the next run writes a line with the new name, and the report says so. When Nextcloud has another user with that name, the run doesn't guess: the documents stay where their copies are, and the report asks for a line that names the user.
 - **None is lost, nothing is guessed.** The target user gets the documents without an owner and those whose owner has no user of Nextcloud or isn't in the group. A document whose owner Paperless doesn't list, whose user's folder Nextcloud can't reach, or of two users of Paperless for one user of Nextcloud, such as `Alice` and `alice`, which get neither, stays where its copy is until a run can tell.
@@ -381,7 +381,7 @@ The connection checklist shows who also gets how many documents from the archive
 
 #### Tags that a user may see
 
-Not everyone in a household should see every document. With **Tags that a user may see** in *1 · Connection and ownership*, the administrator gives some users of Nextcloud the tags of Paperless whose documents they may see, in a table with a row for each user: **Add a user** adds one, whose field offers the users of Nextcloud and whose tags come from Paperless, as in the other tag fields, with a tag that Paperless doesn't have marked ([decision 0038](decisions/0038-each-user-may-see-the-documents-with-their-tags.md)). When you leave the field of a user with an ID that Nextcloud doesn't know, the row says so at once. It works with every choice of *Who gets the documents*.
+Not everyone in a household should see every document. With **Tags that a user may see** in *Who gets the documents*, the administrator gives some users of Nextcloud the tags of Paperless whose documents they may see, in a table with a row for each user: **Add a user** adds one, whose field offers the users of Nextcloud and whose tags come from Paperless, as in the other tag fields, with a tag that Paperless doesn't have marked ([decision 0038](decisions/0038-each-user-may-see-the-documents-with-their-tags.md)). When you leave the field of a user with an ID that Nextcloud doesn't know, the row says so at once. It works with every choice of *Who gets the documents*.
 
 - **No row, every document, as before.** A user without a row, or with a row without tags, sees what they saw before, and so does the target user, who always gets every document: a save refuses a row for the target user, a user twice and a user that Nextcloud doesn't have.
 - **A row, only the documents with one of its tags.** Such a user gets every document that has at least one of their tags, whatever the case of the names, in an archive of their own below the same base folder of their files, without an inbox, unless they also get the documents of their user of Paperless; whoever owns the document in Paperless or may view it. They get no other document: not one that their user of Paperless owns or may view without one of the tags, which the target user then takes, as one whose owner has no user of Nextcloud. The tags of the archive, *Excluded tags* and *Only mirror documents with these tags*, still leave a document out.
@@ -468,7 +468,7 @@ A custom field may also be written as Paperless writes it, `{{ custom_fields|get
 
 What the values look like:
 
-- **A missing value** is empty, such as an owner, tags, an archive serial number or a custom field, and a folder that only such a value would name is called `Folder`. A missing correspondent, document type, date or title takes its fallback name from *Advanced fallback names*.
+- **A missing value** is empty, such as an owner, tags, an archive serial number or a custom field, and a folder that only such a value would name is called `Folder`. A missing correspondent, document type, date or title takes its fallback name from *Conflicts and fallback names*.
 - **The name of a custom field** is written as in Paperless, with its spaces and capitals, and may hold any character but `{`, `}` and `/`.
 - **The value of a custom field:** a select field gives the label of its choice, a document link the IDs of the documents, a yes or no field `true` or `false`, and a monetary field its amount as Paperless writes it, such as `EUR12.30`.
 - **The names of the months** are in the language that Nextcloud forces or has as its default, `force_language` or `default_language` in its `config.php`, and in English without either, never in the language of whoever starts a run. The short names have no dot at their end, such as `Mär` in German, and in English the first three letters.
@@ -496,7 +496,7 @@ Nextcloud accepts names of up to 250 bytes, and a character of Cyrillic takes tw
 
 ### Storage paths of Paperless
 
-With *Use the storage path of a document in Paperless* in *3 · Structured archive*, a document with a [storage path](https://docs.paperless-ngx.com/advanced_usage/#storage-paths) in Paperless goes where Paperless files it: below the archive folder, to the path of the template of its storage path. Every other document follows the path template. So the layout of your storage paths, such as one for each kind of document, or `{{ owner_username }}` first for a tree of each user, is the layout of the archive too, without a path template that repeats it. The switch is off by default.
+With *Use the storage path of a document in Paperless* in *Folders and file names*, a document with a [storage path](https://docs.paperless-ngx.com/advanced_usage/#storage-paths) in Paperless goes where Paperless files it: below the archive folder, to the path of the template of its storage path. Every other document follows the path template. So the layout of your storage paths, such as one for each kind of document, or `{{ owner_username }}` first for a tree of each user, is the layout of the archive too, without a path template that repeats it. The switch is off by default.
 
 The template of a storage path follows the rules of the path template, with the [same variables](#path-template-variables), and its last part is the name of the file: the app adds the marker `[P{{ id }}]` and the extension there, as Paperless adds the extension, so the template needn't name `{{ id }}`. The storage path `{{ created_year }}/{{ correspondent }}/{{ title }}` puts an electricity bill at `2026/City Utilities/Electricity bill [P123].pdf` in the archive folder. Empty parts, such as the one in `Taxes//{{ title }}`, are left out.
 
@@ -513,7 +513,7 @@ The preview and a dry-run take the switch of the page before you save. Turning i
 
 ### Which documents the archive mirrors
 
-The archive mirrors every document that the account of the token may view in Paperless, but two kinds, which *3 · Structured archive* leaves out:
+The archive mirrors every document that the account of the token may view in Paperless, but two kinds, which *Which documents come to Nextcloud* leaves out:
 
 - **Documents in the inbox of Paperless,** those with one of its inbox tags, not the files of the [Nextcloud inbox](#nextcloud-inbox), while *Skip Paperless inbox documents* is on, as it is by default, so that a document waits until it is finished.
 - **Documents with an excluded tag,** one of *Additional excluded Paperless tags*, such as `Private`.
@@ -547,7 +547,7 @@ Remove the tag from the setting and save, and the next run goes on. A new tag of
 
 ### Metadata next to the archive
 
-With *Write metadata next to the archive* in *3 · Structured archive*, which is off by default, every run writes what Paperless knows of each document into the folder `.paperless` of the archive folder. The archive then describes itself also without Paperless: when you move to another system, keep a backup of Nextcloud alone, or hand the archive to someone without an account in Paperless. Files shows the folder once *Show hidden files* is on in its settings.
+With *Write metadata next to the archive* in *Which documents come to Nextcloud*, which is off by default, every run writes what Paperless knows of each document into the folder `.paperless` of the archive folder. The archive then describes itself also without Paperless: when you move to another system, keep a backup of Nextcloud alone, or hand the archive to someone without an account in Paperless. Files shows the folder once *Show hidden files* is on in its settings.
 
 > [!IMPORTANT]
 > The notes and the custom fields of the documents, such as a private remark, an IBAN or a contract number, stayed in Paperless until now. With the setting on, everyone who can open the archive folder can read them in `.paperless`, also through a share or a public link of the archive folder or of a folder above it. Check the shares before you turn it on.
@@ -624,7 +624,7 @@ What to know about it:
 
 ### Tags in Nextcloud
 
-With *Show Paperless tags as Nextcloud tags* in *3 · Structured archive*, which is off by default, every run gives each copy the tags of its document as collaborative tags of Nextcloud. Files then filters the archive by them, in its view *Tags* and with the filter of a folder, and the search of Nextcloud finds the copies by them, without a visit to Paperless.
+With *Show Paperless tags as Nextcloud tags* in *Which documents come to Nextcloud*, which is off by default, every run gives each copy the tags of its document as collaborative tags of Nextcloud. Files then filters the archive by them, in its view *Tags* and with the filter of a folder, and the search of Nextcloud finds the copies by them, without a visit to Paperless.
 
 - **One tag of the app for each tag of Paperless,** of the same name: every user sees it, and only administrators can assign it, so that it stays in step with Paperless. A run makes a tag the first time that a copy needs it, and the app keeps the IDs of its tags, so it finds them also after an administrator renamed one. The names of these tags are visible to every user of the instance, in Files and its tag picker, also to users who can't open the archive; the files themselves stay as private as their folder. Turn the setting on only when the names of your Paperless tags may be seen by everyone on your Nextcloud.
 - **They follow Paperless:** each run compares the tags of every copy that it exports, moves or finds unchanged with those of its document, adds the new ones and removes those that the document lost, also when the copy itself stays as it is. A tag that you rename in Paperless, also in its case alone, is renamed in Nextcloud and stays the same tag on its files, so the rules that name it, such as those of Flow or of *File access control*, go on working. The tag of one that you delete in Paperless goes at the end of a run of the whole archive, once no file has it. A copy in the deleted folder keeps the tags that it had.
@@ -709,7 +709,7 @@ Everyone who may write to the inbox folder can name its folders, so with *Create
 
 #### Owner of imported documents
 
-Paperless makes the account that uploads a file the owner of its document. So a document that the app sends belongs to the account of the app, and other users of Paperless see it only when it is shared with them. With *Owner of imported documents*, in *4 · Nextcloud inbox*, set to **No owner**, the app takes the owner away once Paperless has imported the document.
+Paperless makes the account that uploads a file the owner of its document. So a document that the app sends belongs to the account of the app, and other users of Paperless see it only when it is shared with them. With *Owner of imported documents*, in *Send files to Paperless*, set to **No owner**, the app takes the owner away once Paperless has imported the document.
 
 > [!WARNING]
 > A document without an owner is visible to everyone in Paperless who may view documents, also a payslip or a letter from the doctor. Choose *No owner* only when everyone there may read whatever anyone sends.
@@ -728,7 +728,7 @@ For some of the documents only, leave the setting at *The account of the app* an
 
 ### Send from Files
 
-A file needn't go through the inbox: **Send to Paperless** in the menu of a file or a folder in Files, or of a selection of them, sends it to Paperless, and the file stays where it is. The members of the group in *Group that may send files*, in *4 · Nextcloud inbox*, get the action: the administrators, the group `admin`, by default. The uploads use the API token of the app, the account of Paperless that you set up for it, not an account of the person who sends, so choose a group of people whom you trust with that account, such as one for the people who scan the mail, and leave the field empty to turn the action off. The account needs the permissions **Add** for Documents and **View** for Paperless Tasks, which the connection checklist tests while the field names a group.
+A file needn't go through the inbox: **Send to Paperless** in the menu of a file or a folder in Files, or of a selection of them, sends it to Paperless, and the file stays where it is. The members of the group in *Group that may send files*, in *Send files to Paperless*, get the action: the administrators, the group `admin`, by default. The uploads use the API token of the app, the account of Paperless that you set up for it, not an account of the person who sends, so choose a group of people whom you trust with that account, such as one for the people who scan the mail, and leave the field empty to turn the action off. The account needs the permissions **Add** for Documents and **View** for Paperless Tasks, which the connection checklist tests while the field names a group.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/files-send-dark.png">
@@ -804,11 +804,11 @@ A bill goes to the trash of Paperless and comes back:
 
 N is the number of *Required consecutive missing scans*, three by default. With the trash behavior *Keep archive file in place*, the copy stays in the archive instead of moving to `_Deleted`, and it is deleted from there when the rules allow it. A document that Paperless restores, or lists again, keeps that copy without a download.
 
-Which settings of *Trash and deletion safety* you need, question by question:
+Which settings of *When Paperless deletes a document* you need, question by question:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/which-deletion-settings-do-i-need.dark.svg">
-  <img src="images/diagrams/which-deletion-settings-do-i-need.svg" alt="Which deletion settings you need: The section Trash and deletion safety answers three questions. First, where the copy of a document goes that went to the trash of Paperless: with the Paperless trash behavior Move to deleted folder, the default, it moves into _Deleted, below the day on which the document went to the trash, and comes back when the document is restored; with Keep archive file in place, it stays where it is. Second, whether the copy goes too once Paperless deleted the document for good: leave Delete the Nextcloud copy after Paperless deletes the document for good off, the default, and the copy stays; turn it on, and the copy goes to the trash bin of its user in Nextcloud after N complete scans without the document, where N is the setting Required consecutive missing scans, three by default. Third, with that switch on, whether the copy is deleted too of a document that disappears while the trash doesn't list it, such as one in the trash of another owner, which the account of the app can't see: turn on Also delete copies of documents that disappeared without passing the Paperless trash, and after N complete scans the copy goes to the trash bin of its user, without _Deleted, even if Paperless can still restore the document; leave it off, the default, and after N complete scans the copy moves to _Deleted, or stays in place with Keep archive file in place, and is not deleted. The questions are indigo, the safe defaults green, the other way to keep copies blue and the switches that delete copies amber.">
+  <img src="images/diagrams/which-deletion-settings-do-i-need.svg" alt="Which deletion settings you need: The group When Paperless deletes a document answers three questions. First, where the copy of a document goes that went to the trash of Paperless: with the Paperless trash behavior Move to deleted folder, the default, it moves into _Deleted, below the day on which the document went to the trash, and comes back when the document is restored; with Keep archive file in place, it stays where it is. Second, whether the copy goes too once Paperless deleted the document for good: leave Delete the Nextcloud copy after Paperless deletes the document for good off, the default, and the copy stays; turn it on, and the copy goes to the trash bin of its user in Nextcloud after N complete scans without the document, where N is the setting Required consecutive missing scans, three by default. Third, with that switch on, whether the copy is deleted too of a document that disappears while the trash doesn't list it, such as one in the trash of another owner, which the account of the app can't see: turn on Also delete copies of documents that disappeared without passing the Paperless trash, and after N complete scans the copy goes to the trash bin of its user, without _Deleted, even if Paperless can still restore the document; leave it off, the default, and after N complete scans the copy moves to _Deleted, or stays in place with Keep archive file in place, and is not deleted. The questions are indigo, the safe defaults green, the other way to keep copies blue and the switches that delete copies amber.">
 </picture>
 
 The copy of a document that disappears from Paperless without passing through its trash moves to the deleted folder after the same number of scans. It stays in place when the trash behavior keeps archive files in place, and it is deleted when direct deletion is allowed as well.
@@ -887,15 +887,15 @@ A run follows the interval, 5 minutes at the shortest. A workflow of Paperless c
 
 To set it up:
 
-1. In section 6 of the settings, *Changes within seconds*, choose **Create secret** and copy the secret: the page shows it this once, and Nextcloud keeps only its SHA-256. Copy the **Webhook URL** as well, such as `https://cloud.example.com/index.php/apps/paperless_sync/api/v1/webhook`.
+1. In the settings, under *When it synchronizes*, open *Changes within seconds*, choose **Create secret** and copy the secret: the page shows it this once, and Nextcloud keeps only its SHA-256. Copy the **Webhook URL** as well, such as `https://cloud.example.com/index.php/apps/paperless_sync/api/v1/webhook`.
 2. In Paperless, open **Workflows** and add a workflow with the triggers **Document Added** and **Document Updated**, with the filters you like.
 3. Add the action **Webhook**: the webhook URL as *Webhook url*, *Use parameters for webhook body* and *Send webhook payload as JSON* on, and the parameter `document` with the value `{{ doc_id }}`. Paperless-ngx 2.x has no `{{ doc_id }}`: give it `{{ doc_url }}`, the address of the document, from which the app takes the ID.
 4. Under *Webhook headers*, add `Authorization` with the value `Bearer`, a space and the secret, and save the workflow.
-5. Change the title of a document in Paperless: its copy moves within seconds, and section 6 shows the last call, *P123 moved*.
+5. Change the title of a document in Paperless: its copy moves within seconds, and *Changes within seconds* shows the last call, *P123 moved*.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-webhook-dark.png">
-  <img alt="The section Changes within seconds right after Create secret: the webhook URL and the new secret, each with a button Copy, the note to copy the secret now because it is shown only this once, the buttons Create a new secret and Turn the webhook off, the switch Mirror the document during the call, which is on, and the folded steps in Paperless" src="images/settings-webhook-light.png">
+  <img alt="The fold Changes within seconds right after Create secret: the webhook URL and the new secret, each with a button Copy, the note to copy the secret now because it is shown only this once, the buttons Create a new secret and Turn the webhook off, the switch Mirror the document during the call, which is on, and the folded steps in Paperless" src="images/settings-webhook-light.png">
 </picture>
 
 The webhook takes `{"document": 123}` as JSON or as a form, and the number may be text or the address of the document in Paperless. It answers:
@@ -922,27 +922,31 @@ The webhook answers without a login of Nextcloud, with its secret alone, as the 
 
 The settings are in **Administration settings → Paperless Sync**. Until the first run has succeeded, [Getting started](guide.md#getting-started-in-the-settings) below the title leads through the first steps.
 
-- **Above the sections,** the [status](guide.md#status-report-and-log) shows how the last run ended and when the next one comes, with the errors of the last run when it had any.
-- **At the bottom of the window,** a bar holds the buttons that save the settings, start a dry-run or a run, and disconnect Paperless, with the result of each action. [Saving, pausing and disconnecting](guide.md#saving-pausing-and-disconnecting) explains them.
-- **The *Help* link of each section** leads to its part of this guide, in German when Nextcloud speaks German to you and in English otherwise. So does the link of a warning in *Administration → Overview*.
+- **At the top,** the [status](guide.md#status-report-and-log) shows how the last run ended and when the next one comes. What needs your attention stands right below it: the errors of the last run, with a button that leads to the setting of the fix, and the warnings about the background jobs. The [report](guide.md#the-report-of-a-run) of the last run and [Look up a document](guide.md#look-up-a-document) follow.
+- **The settings are in groups,** by what you want to do. Each group is folded and says in a line what it is set to, and a click opens it. The settings that few people need are in a fold at the end of their group. **Show every setting** opens everything at once, and so does the search of the browser for the text that it finds.
+- **The name of a setting at the end of the address,** such as `/settings/admin/paperless_sync#included_tags`, opens the page at that setting, for a link in your notes or in a ticket.
+- **At the bottom of the window,** a bar holds the buttons that save the settings and start a dry-run or a run, with the result of each action. [Saving, pausing and disconnecting](guide.md#saving-pausing-and-disconnecting) explains them.
+- **The *Help* links** lead to the parts of this guide, in German when Nextcloud speaks German to you and in English otherwise. So does the link of a warning in *Administration → Overview*.
 
-**1 · Connection and ownership:**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-dark.png">
+  <img alt="The settings of Paperless Sync after the first synchronization: the status Completed with a check mark and the times of the runs, the report of the last run and Look up a document, and below them the groups of the settings, each folded, with its title and what it is set to" src="images/settings-light.png">
+</picture>
 
-- the address of Paperless and its API token
-- the Nextcloud user who owns the archive, picked from the [users of Nextcloud](guide.md#target-user-and-tags), and the base folder in the files of that user, with [names in the language of Nextcloud](guide.md#folder-names)
-- whether Paperless runs [in your local network](guide.md#paperless-in-your-local-network), at an address that Nextcloud otherwise refuses
-- the [address of Paperless in the browser](guide.md#the-address-of-paperless-in-the-browser), when browsers reach it at another address than the server
-- who gets the documents: the target user all of them, or [each user those that they own in Paperless](guide.md#per-user-ownership)
-- the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags
+### Connection to Paperless
 
-**Test connection** below them checks these settings without saving them, and lists every Paperless permission that the enabled modules need, as [Connection checklist](guide.md#connection-checklist) describes.
+- the address of Paperless, and whether it runs [in your local network](guide.md#paperless-in-your-local-network), at an address that Nextcloud otherwise refuses
+- the API token of the [account of the app](guide.md#the-account-of-the-app)
+- folded: the [address of Paperless in the browser](guide.md#the-address-of-paperless-in-the-browser), when browsers reach it at another address than the server
+
+**Test connection** checks these settings without saving them, and lists every Paperless permission that the enabled modules need, as [Connection checklist](guide.md#connection-checklist) describes. **Disconnect** ends the connection, as [Saving, pausing and disconnecting](guide.md#saving-pausing-and-disconnecting) describes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-connection-dark.png">
-  <img alt="The section Connection and ownership: Paperless URL, Paperless API token, Nextcloud target user ID and base folder" src="images/settings-connection-light.png">
+  <img alt="The group Connection to Paperless: Paperless URL, the switch Paperless runs in my local network, the Paperless API token, the folds for the account of the app and for the address in the browser, and the buttons Test connection and Disconnect" src="images/settings-connection-light.png">
 </picture>
 
-**Create an account for the app in Paperless**, folded away below them, creates the account of the app with the API token of a Paperless superuser, which you enter once: a user that is no superuser, `nextcloud-sync` unless you choose another name, with the permissions that the modules of the form need. **Create the account and save** saves the settings with the token of that account and shows its connection checklist, as *The account of the app* above describes.
+**Create an account for the app in Paperless**, folded away below the token, creates the account of the app with the API token of a Paperless superuser, which you enter once: a user that is no superuser, `nextcloud-sync` unless you choose another name, with the permissions that the settings of the form need, so choose the other settings first. **Create the account and save** saves the settings with the token of that account and shows its connection checklist, as *The account of the app* above describes.
 
 <!-- The picture comes from tests/e2e/screenshots.mjs, with a synthetic token typed. -->
 <picture>
@@ -950,46 +954,72 @@ The settings are in **Administration settings → Paperless Sync**. Until the fi
   <img alt="Create an account for the app in Paperless, open: what the setup does, the API token of a Paperless superuser, typed and hidden, the username of the account, nextcloud-sync, and the button Create the account and save" src="images/settings-account-light.png">
 </picture>
 
-**2 · Schedule and modules:** the scheduled synchronization, the export to Nextcloud and the import from the inbox, each on its own, the [interval](guide.md#background-jobs), from 5 minutes to a day, and the most changes of one run.
+### Who gets the documents
+
+- the Nextcloud user who owns the archive, picked from the [users of Nextcloud](guide.md#target-user-and-tags), and the base folder in the files of that user, with [names in the language of Nextcloud](guide.md#folder-names)
+- who gets the documents: the target user all of them, or [each user those that they own in Paperless](guide.md#per-user-ownership)
+- folded: the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-owner-dark.png">
+  <img alt="The group Who gets the documents: the Nextcloud target user ID, the base folder and the choice Who gets the documents with what Each user means" src="images/settings-owner-light.png">
+</picture>
+
+### When it synchronizes
+
+- the scheduled synchronization, its [interval](guide.md#background-jobs), from 5 minutes to a day, and the [most changes](guide.md#batch-size) of one run
+- folded: [Changes within seconds](guide.md#changes-within-seconds), with the address of the webhook that a workflow of Paperless calls when it adds or changes a document, its secret, which the page shows once after **Create secret**, the last call and what came of it, whether a call mirrors its document at once, and the steps in Paperless
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-schedule-dark.png">
-  <img alt="The section Schedule and modules: switches for the scheduled synchronization, the archive export and the inbox import, the interval in minutes and the maximum changes per module and run" src="images/settings-schedule-light.png">
+  <img alt="The group When it synchronizes: the switch for the scheduled synchronization, the interval in minutes, the maximum changes per module and run, and the fold Changes within seconds" src="images/settings-schedule-light.png">
 </picture>
 
-**3 · Structured archive:**
+### Which documents come to Nextcloud
 
-- the archive folder, and the [conflict policy](guide.md#conflict-policy) for a file in the way
-- the [path template](guide.md#path-template-variables), with a button for each of its variables and the paths of the newest documents with it while you type, or the [storage paths of Paperless](guide.md#storage-paths-of-paperless)
-- the archive version or the original of each document
+- the export from Paperless to Nextcloud as a whole
 - [which documents stay out](guide.md#which-documents-the-archive-mirrors): those in the inbox of Paperless, those with an excluded tag and, with tags to mirror, those without any of them
-- whether the runs write the [metadata next to the archive](guide.md#metadata-next-to-the-archive), and whether the copies carry the [tags of Paperless as tags of Nextcloud](guide.md#tags-in-nextcloud)
+- folded: the archive version or the original of each document, the [tags of Paperless as tags of Nextcloud](guide.md#tags-in-nextcloud) and the [metadata next to the archive](guide.md#metadata-next-to-the-archive)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-documents-dark.png">
+  <img alt="The group Which documents come to Nextcloud: the switches for the archive export and for skipping the documents in the inbox of Paperless, the excluded tags, with the tag Private, and the tags to mirror" src="images/settings-documents-light.png">
+</picture>
+
+### Folders and file names
+
+- the archive folder
+- the [path template](guide.md#path-template-variables), with the paths of the newest documents with it while you type and a button for each of its variables, or the [storage paths of Paperless](guide.md#storage-paths-of-paperless)
+- folded: the [conflict policy](guide.md#conflict-policy) for a file in the way, and the names for a document without a correspondent, a type, a date or a title
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-archive-dark.png">
-  <img alt="The section Structured archive: archive folder, file conflict policy, archive path template, the choice of the archive version, skipping inbox documents, the excluded tags, the tags to mirror and the switches Write metadata next to the archive and Show Paperless tags as Nextcloud tags" src="images/settings-archive-light.png">
+  <img alt="The group Folders and file names: the archive folder, the archive path template with the paths of the five newest documents below it, buttons for its variables, and the switch Use the storage path of a document in Paperless" src="images/settings-archive-light.png">
 </picture>
 
-**4 · Nextcloud inbox:**
+### Send files to Paperless
 
-- the [inbox folder](guide.md#nextcloud-inbox), its subfolders, the error folder, and whether an imported file leaves the inbox; videos, programs and archives always stay there
-- the [tags of the inbox](guide.md#tags-of-the-inbox): one for each subfolder, tags for every import, and whether the app creates those that Paperless lacks
-- the [owner of imported documents](guide.md#owner-of-imported-documents) in Paperless: the account of the app or nobody
+- the [inbox folder](guide.md#nextcloud-inbox), its subfolders and whether they become [tags](guide.md#tags-of-the-inbox), and whether an imported file leaves the inbox; videos, programs and archives always stay there
 - the group whose members may [send files to Paperless from Files](guide.md#send-from-files)
+- folded: the tags for every import, whether the app creates those that Paperless lacks, the [owner of imported documents](guide.md#owner-of-imported-documents) in Paperless and the error folder
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-inbox-dark.png">
-  <img alt="The section Nextcloud inbox: inbox folder, error folder, the switches for scanning the subfolders, removing the source after a successful import, subfolders becoming tags, which is on, and creating missing tags, and the field of the tags for every import" src="images/settings-inbox-light.png">
+  <img alt="The group Send files to Paperless: the switch for the inbox, the inbox folder, the switches for removing the source after a successful import, for scanning the subfolders and for subfolders becoming tags, which is on, and the group that may send files from Files" src="images/settings-inbox-light.png">
 </picture>
 
-**5 · Trash and deletion safety:** what a document in the Paperless trash does to its copy, the deleted folder, the scans before a missing document counts as gone, and the switches of permanent deletion.
+### When Paperless deletes a document
+
+What a document in the Paperless trash does to its copy, the deleted folder, the scans before a missing document counts as gone, and the switches of permanent deletion and of empty folders, as [Deletion safety](guide.md#deletion-safety) describes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-deletion-dark.png">
-  <img alt="The section Trash and deletion safety: Paperless trash behavior, deleted folder, required consecutive missing scans and the switches of permanent and direct deletion and of empty folders" src="images/settings-deletion-light.png">
+  <img alt="The group When Paperless deletes a document: Paperless trash behavior, deleted folder, required consecutive missing scans and the switches of permanent and direct deletion and of empty folders" src="images/settings-deletion-light.png">
 </picture>
 
-**6 · Changes within seconds:** the address of the webhook that a workflow of Paperless calls when it adds or changes a document, its secret, which the page shows once after **Create secret**, the last call and what came of it, whether a call mirrors its document at once, and the steps in Paperless, as [Changes within seconds](guide.md#changes-within-seconds) describes and shows.
+### Monitoring and maintenance
+
+The address and the token of the [health check](guide.md#being-notified) for a monitor, **Write all copies again**, and what a [delegation](guide.md#delegating-the-settings) of the page gives its members.
 
 ## The report of a run
 
@@ -1011,7 +1041,7 @@ Every run leaves its outcome in five places, also a scheduled run that nobody wa
   <img src="images/diagrams/where-the-outcome-of-a-run-goes.svg" alt="Where the outcome of a run goes: A run, scheduled, by hand or a dry-run, writes its report. The status of the app keeps the state, the times and the report of the last run, which the settings page shows at every visit, the errors first. The error of a document goes to the Nextcloud log as a warning when it first occurs or changes. A run that changed something, and every import that Paperless finished, failed or refused, adds an entry to the Activity stream of the target user, with links to the files, but a dry-run adds none. A mirror that keeps failing, and every import that failed or was refused, sends a notification, but a dry-run sends none.">
 </picture>
 
-The top of the settings page shows how the last run ended, when it finished, the last run without errors and roughly the next scheduled run. Below them it names the Paperless that the last run reached, such as *The last run reached Paperless-ngx 3.3.0 through version 9 of its API.* All of it stays after a reload, for a scheduled run too, and the page follows a run while it is queued or active.
+The top of the settings page shows how the last run ended, when it finished, the last run without errors and roughly the next scheduled run. *Connection to Paperless* names the Paperless that the last run reached, such as *The last run reached Paperless-ngx 3.3.0 through version 9 of its API.* All of it stays after a reload, for a scheduled run too, and the page follows a run while it is queued or active. While a run works, it counts the files that it has written, moved or sent, once a minute, such as *250 files so far*.
 
 | State | What it means |
 | --- | --- |
@@ -1021,18 +1051,18 @@ The top of the settings page shows how the last run ended, when it finished, the
 | *Failed* | An error stopped the run. |
 | *Interrupted* | PHP stopped the run, such as on a restart of the server, and it gave no sign of life for 15 minutes. The next run continues where it stopped. |
 
-A box below the status shows the errors of the last run, the one that stopped it first, with a link to the table [Messages and their fixes](troubleshooting.md#messages-and-their-fixes). For a request that Paperless refused, or that did not reach it, the box says what happened and what to do, and after *Details:* the message of the HTTP client.
+A box below the status shows the errors of the last run, the one that stopped it first, and how many runs failed in a row. **Go to the setting** leads to the setting that the error names, and a link to the table [Messages and their fixes](troubleshooting.md#messages-and-their-fixes). For a request that Paperless refused, or that did not reach it, the box says what happened and what to do, and after *Details:* the message of the HTTP client.
 
-**Write all copies again**, beside *Refresh*, does what `occ paperless_sync:forget --all` does, for those without a shell, such as the members of a group to which the page is delegated: after a question that says what it costs, the next runs download every document again, batch by batch, and write it in place of its copy. A copy keeps its path, its file ID, its shares and its versions, and one that someone edited or damaged in Nextcloud gets the content of Paperless again; the edit stays as an earlier version. While a run is active, the page asks to try again when it has ended.
+**Write all copies again**, in *Monitoring and maintenance*, does what `occ paperless_sync:forget --all` does, for those without a shell, such as the members of a group to which the page is delegated: after a question that says what it costs, the next runs download every document again, batch by batch, and write it in place of its copy. A copy keeps its path, its file ID, its shares and its versions, and one that someone edited or damaged in Nextcloud gets the content of Paperless again; the edit stays as an earlier version. While a run is active, the page asks to try again when it has ended.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/status-error-dark.png">
   <img alt="The status of Paperless Sync after a run with an error: the state Completed with errors in red, the times of the last run, of the last successful run and of the next scheduled run, and below them a box that names the document whose download failed" src="images/status-error-light.png">
 </picture>
 
-The report says what the run changed, or would change in a dry-run, whose heading says *Dry-run — nothing was changed*:
+The report, folded below the status with its first counts, says what the run changed, or would change in a dry-run, whose heading says *Dry-run — nothing was changed*. It opens by itself after a dry-run and after *Synchronize now*:
 
-- **The counts** of the kinds of changes that happened, and a sentence for the documents that stayed unchanged or were skipped, such as for a later run or for an excluded tag.
+- **The counts** of the kinds of changes that happened, and a sentence for the documents that stayed unchanged, were skipped, such as for an excluded tag, or wait for the next runs, as the [batch](#batch-size) was full.
 - **A line for each change,** with a badge of its kind: red for errors, failed and refused imports; amber for deletions, removals of excluded copies, moves to the deleted folder and notices; green for finished imports. The errors come first, then the notices, and a filter above the list shows the changes of one kind.
 - **Links to the files,** for an administrator who is also the target user and so may open them: a click on a path opens the folder of the file.
 - **Copy report** copies the heading, the counts and the lines in English, as `occ paperless_sync:run` prints them, such as `EXPORT P12: Documents/Paperless/…`, for a bug report.

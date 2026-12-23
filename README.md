@@ -246,7 +246,7 @@ The settings of the app in the administration settings of Nextcloud:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="The administration settings of Paperless Sync: the status of the last run, the connection to Paperless and the owner of the archive" src="docs/images/settings-light.png">
+  <img alt="The settings of Paperless Sync after the first synchronization: the status Completed with a check mark and the times of the runs, the report of the last run and Look up a document, and below them the groups of the settings, each folded, with its title and what it is set to" src="docs/images/settings-light.png">
 </picture>
 
 Three more animations show the app at work in Files: [the inbox](https://dennis-otto.github.io/paperless-sync/guide.html#nextcloud-inbox), [a document that moves to another folder](https://dennis-otto.github.io/paperless-sync/guide.html#usage) and [the trash](https://dennis-otto.github.io/paperless-sync/guide.html#deletion-safety).

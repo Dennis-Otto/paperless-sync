@@ -10,24 +10,28 @@
 
 .paperless-sync-hero {
 	display: flex;
-	gap: 18px;
+	gap: 14px;
 	align-items: center;
-	margin: 8px 0 24px;
+	margin: 8px 0 18px;
+}
+
+.paperless-sync-hero img {
+	flex: none;
 }
 
 .paperless-sync-hero h2 {
-	margin: 0 0 4px;
-	font-size: 28px;
+	margin: 0 0 2px;
+	font-size: 24px;
 }
 
-.paperless-sync-hero p,
-.paperless-sync-card-heading p {
+.paperless-sync-hero p {
 	margin: 0;
 	color: var(--color-text-maxcontrast);
 }
 
 /* "Show getting started" on the right of the hero, once the first run has succeeded. */
 .paperless-sync-getting-started-show {
+	flex: none;
 	margin-inline-start: auto;
 }
 
@@ -63,7 +67,7 @@
 
 .paperless-sync-getting-started-steps {
 	display: grid;
-	gap: 8px;
+	gap: 6px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -148,7 +152,12 @@
 	display: block;
 	margin-top: 2px;
 	color: var(--color-text-maxcontrast);
-	font-size: 13px;
+}
+
+/* Only the next step says what it asks for, so that the list stays short; the last one keeps its
+   estimate of the first synchronization. */
+.paperless-sync-getting-started-step:not([data-state="next"], [data-step="first-run"]) .paperless-sync-getting-started-hint {
+	display: none;
 }
 
 .paperless-sync-getting-started-complete {
@@ -166,7 +175,7 @@
 }
 
 .paperless-sync-status {
-	margin-bottom: 18px;
+	margin-bottom: 12px;
 }
 
 .paperless-sync-status-card {
@@ -174,15 +183,62 @@
 	flex-wrap: wrap;
 	gap: 14px 24px;
 	align-items: center;
-	padding: 18px 20px;
+	padding: 16px 20px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
 	background: linear-gradient(135deg, color-mix(in srgb, var(--color-primary-element) 9%, var(--color-main-background)), var(--color-main-background));
 }
 
+/* The state of the last run comes first and larger: a sign in a circle, which screen readers skip,
+   and its word. */
+.paperless-sync-status-card > .paperless-sync-status-main {
+	flex: 1 1 190px;
+	flex-direction: row;
+	gap: 12px;
+	align-items: center;
+}
+
+.paperless-sync-status-main strong {
+	font-size: 18px;
+}
+
+.paperless-sync-status-sign {
+	display: inline-flex;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	align-items: center;
+	justify-content: center;
+	border: 2px solid currentcolor;
+	border-radius: 50%;
+	color: var(--color-text-maxcontrast);
+	font-size: 18px;
+	font-weight: 700;
+}
+
+.paperless-sync-status-sign::before {
+	content: "–";
+}
+
+.paperless-sync-status-main:has([data-state="completed"], [data-state="dry-run-completed"]) .paperless-sync-status-sign {
+	color: var(--color-success-text);
+}
+
+.paperless-sync-status-main:has([data-state="completed"], [data-state="dry-run-completed"]) .paperless-sync-status-sign::before {
+	content: "✓";
+}
+
+.paperless-sync-status-main:has([data-state="failed"], [data-state="interrupted"], [data-state="stalled"], [data-state="completed-with-errors"]) .paperless-sync-status-sign {
+	color: var(--color-error-text);
+}
+
+.paperless-sync-status-main:has([data-state="failed"], [data-state="interrupted"], [data-state="stalled"], [data-state="completed-with-errors"]) .paperless-sync-status-sign::before {
+	content: "!";
+}
+
 .paperless-sync-status-card > div {
 	display: flex;
-	flex: 1 1 150px;
+	flex: 1 1 130px;
 	flex-direction: column;
 	gap: 3px;
 }
@@ -192,12 +248,8 @@
 	color: var(--color-text-maxcontrast);
 }
 
-/* The Paperless that the last run reached, in a line of its own below the times. */
-.paperless-sync-status-paperless {
-	flex-basis: 100%;
-	margin: 0;
-	font-size: 13px;
-	color: var(--color-text-maxcontrast);
+.paperless-sync-status-label[hidden] {
+	display: none;
 }
 
 .paperless-sync-status-value {
@@ -225,7 +277,7 @@
 	color: var(--color-error-text);
 }
 
-/* The warnings and errors of the setup checks of the app, on top of the page. */
+/* The warnings and errors of the setup checks of the app, below the status. */
 .paperless-sync-health {
 	margin: 0 0 12px;
 	padding: 12px 20px;
@@ -234,6 +286,10 @@
 	border-radius: var(--border-radius-large);
 	background: color-mix(in srgb, var(--color-warning) 7%, var(--color-main-background));
 	color: var(--color-main-text);
+}
+
+.paperless-sync-health[hidden] {
+	display: none;
 }
 
 .paperless-sync-health--error {
@@ -280,44 +336,170 @@
 	outline-offset: 2px;
 }
 
-.paperless-sync-card {
-	/* The heading of a card stacks its title and its description when the card is narrow. */
-	container-type: inline-size;
-	margin: 18px 0;
-	padding: 22px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large);
-	background: var(--color-main-background);
-	box-shadow: 0 2px 10px color-mix(in srgb, var(--color-box-shadow) 35%, transparent);
-}
-
-.paperless-sync-card--danger {
-	border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-border));
-}
-
-.paperless-sync-card-heading {
+/* The heading above the settings, with the button that opens every group at its end. */
+.paperless-sync-settings-heading {
 	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	align-items: baseline;
 	justify-content: space-between;
-	gap: 20px;
-	align-items: flex-start;
-	margin-bottom: 20px;
+	margin: 26px 0 8px;
 }
 
-.paperless-sync-card-heading > div {
-	display: flex;
-	flex: none;
-	gap: 10px;
-	align-items: center;
-}
-
-.paperless-sync-card-heading h3 {
+.paperless-sync-settings-heading h3 {
 	margin: 0;
 	font-size: 19px;
 }
 
-.paperless-sync-card-heading p {
-	max-width: 430px;
-	text-align: end;
+/* A group of settings, the report of the last run and the lookup of a document: folded away, one
+   line with its icon, its title and what it is set to. */
+.paperless-sync-group {
+	margin: 0 0 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	background: var(--color-main-background);
+}
+
+.paperless-sync-group[hidden] {
+	display: none;
+}
+
+.paperless-sync-group > summary {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	padding: 10px 16px;
+	border-radius: var(--border-radius-large);
+	cursor: pointer;
+	list-style: none;
+}
+
+.paperless-sync-group > summary::-webkit-details-marker {
+	display: none;
+}
+
+.paperless-sync-group > summary:hover {
+	background: var(--color-background-hover);
+}
+
+/* The chevron at the end, which points down once the group is open. */
+.paperless-sync-group > summary::after {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-inline: auto 4px;
+	border: solid var(--color-text-maxcontrast);
+	border-width: 0 2px 2px 0;
+	transform: rotate(-45deg);
+	transition: transform var(--animation-quick, 100ms);
+}
+
+[dir="rtl"] .paperless-sync-group > summary::after {
+	transform: rotate(135deg);
+}
+
+.paperless-sync-group[open] > summary::after {
+	transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.paperless-sync-group > summary::after {
+		transition: none;
+	}
+}
+
+.paperless-sync-settings summary:focus-visible {
+	outline: 2px solid var(--color-main-text);
+	outline-offset: 2px;
+}
+
+.paperless-sync-group-icon {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: var(--color-primary-element);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.8;
+}
+
+.paperless-sync-group-text {
+	display: block;
+	min-width: 0;
+}
+
+.paperless-sync-group-text h3 {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+/* What the group is set to, in one line at most two, such as a long path template. */
+.paperless-sync-group-summary {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--color-text-maxcontrast);
+	overflow-wrap: anywhere;
+}
+
+.paperless-sync-group-changed {
+	flex: none;
+	margin-inline-start: auto;
+	padding: 1px 8px;
+	border: 1px solid currentcolor;
+	border-radius: var(--border-radius-pill, 999px);
+	color: var(--color-warning-text, var(--color-main-text));
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.paperless-sync-group-changed[hidden] {
+	display: none;
+}
+
+.paperless-sync-group-changed:not([hidden]) + .paperless-sync-group-text,
+.paperless-sync-group > summary:has(.paperless-sync-group-changed:not([hidden]))::after {
+	margin-inline-start: 0;
+}
+
+.paperless-sync-group-body {
+	padding: 6px 20px 20px;
+}
+
+.paperless-sync-group-body > h4 {
+	margin: 22px 0 8px;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.paperless-sync-group-body > :is(.paperless-sync-test, .paperless-sync-checks) + .settings-hint {
+	margin-top: 14px;
+}
+
+.paperless-sync-group-body > h4:first-child {
+	margin-top: 4px;
+}
+
+/* A fold within a group, for the settings that few people need. */
+.paperless-sync-more {
+	margin-top: 14px;
+	padding: 10px 14px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+}
+
+.paperless-sync-more > summary {
+	border-radius: var(--border-radius);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.paperless-sync-more[open] > summary {
+	margin-bottom: 10px;
 }
 
 /* The link from a section to its part of the guide, after its description. */
@@ -332,22 +514,15 @@
 	outline-offset: 2px;
 }
 
-.paperless-sync-step {
-	display: inline-flex;
-	width: 28px;
-	height: 28px;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	background: var(--color-primary-element);
-	color: var(--color-primary-element-text);
-	font-weight: 700;
-}
-
 .paperless-sync-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 16px 20px;
+	margin-block: 10px;
+}
+
+.paperless-sync-tags + .paperless-sync-tags {
+	margin-top: 16px;
 }
 
 /* The fields below a tag picker, such as the group that may send files, keep the gap of a grid from its hint. */
@@ -485,8 +660,8 @@
 	border-color: var(--color-warning);
 }
 
-/* A section with an open list lies over the sections after it and over the bar of the buttons. */
-.paperless-sync-card:has(.paperless-sync-options:not([hidden])) {
+/* A group with an open list lies over the groups after it and over the bar of the buttons. */
+.paperless-sync-group:has(.paperless-sync-options:not([hidden])) {
 	position: relative;
 	z-index: 3;
 }
@@ -720,11 +895,13 @@
 .paperless-sync-switches {
 	display: grid;
 	gap: 12px;
-	margin: 14px 0;
+	margin: 14px 0 4px;
 }
 
-.paperless-sync-switches--inline {
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+/* The explanation of a switch stands below its text, not below its box. */
+.paperless-sync-switches + .settings-hint {
+	margin-block: 0 14px;
+	padding-inline-start: 26px;
 }
 
 .paperless-sync-switches label {
@@ -759,16 +936,6 @@
 	color: var(--color-error-text);
 }
 
-.paperless-sync-advanced summary {
-	cursor: pointer;
-	font-size: 17px;
-	font-weight: 600;
-}
-
-.paperless-sync-advanced[open] summary {
-	margin-bottom: 18px;
-}
-
 /* The webhook URL and its secret, each with its button Copy beside it, which wraps below it on a
    narrow screen. */
 .paperless-sync-copy {
@@ -786,29 +953,6 @@
 
 .paperless-sync-field .settings-hint {
 	font-weight: 400;
-}
-
-/* The steps in Paperless, folded away once the workflow is set up. */
-.paperless-sync-webhook-guide summary {
-	cursor: pointer;
-	font-weight: 600;
-}
-
-/* The setup of the account of the app in Paperless, folded away for those who set it up by hand. */
-.paperless-sync-account {
-	margin-top: 16px;
-	padding: 12px 16px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 10px);
-}
-
-.paperless-sync-account summary {
-	cursor: pointer;
-	font-weight: 600;
-}
-
-.paperless-sync-account[open] summary {
-	margin-bottom: 8px;
 }
 
 .paperless-sync-webhook-guide ol {
@@ -963,6 +1107,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 10px;
+	margin-top: 16px;
 	position: sticky;
 	bottom: 12px;
 	z-index: 2;
@@ -983,19 +1128,19 @@
 	scroll-margin-block-end: calc(var(--paperless-sync-actions-height, 80px) + 24px);
 }
 
-/* Disconnect, which can't be undone, keeps its distance at the end of the bar. The ID outweighs
-   the margin that Nextcloud gives every button. */
-#paperless-sync-reset {
-	margin-inline-start: auto;
-}
-
 /* The note about unsaved changes and the result of the last action, each on a line of its own
    below the buttons, so that they stay in view however far the page is scrolled. */
 .paperless-sync-unsaved,
 .paperless-sync-message {
 	flex-basis: 100%;
-	margin: 0;
 	font-weight: 600;
+}
+
+/* Nextcloud gives each paragraph of a section of the settings a margin below it, which the last
+   one of a box adds to its padding. */
+.paperless-sync-settings .paperless-sync-actions p,
+.paperless-sync-settings :is(.paperless-sync-group-body, .paperless-sync-more, .paperless-sync-errors) > p:last-child {
+	margin: 0;
 }
 
 .paperless-sync-unsaved {
@@ -1004,7 +1149,7 @@
 
 /* The message stays in the accessibility tree while it is empty, so that a screen reader reads
    what comes into it; it takes no room then, and the gap above it neither. */
-.paperless-sync-message:empty {
+.paperless-sync-actions .paperless-sync-message:empty {
 	margin-top: -10px;
 }
 
@@ -1016,27 +1161,20 @@
 	color: var(--color-error-text);
 }
 
-.paperless-sync-report {
-	margin-top: 16px;
-	padding: 22px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large);
+/* The first counts of the report, after its time. */
+.paperless-sync-report-brief:not(:empty)::before {
+	content: " · ";
+}
+
+/* The body of the report has the color behind the list of its changes and its counts. */
+.paperless-sync-report[open] {
 	background: var(--color-background-dark);
 }
 
-.paperless-sync-report-heading {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 16px;
-	align-items: center;
-	justify-content: space-between;
+.paperless-sync-report-buttons {
+	margin-top: 12px;
 }
 
-.paperless-sync-report-heading h3 {
-	margin: 0;
-}
-
-.paperless-sync-report-meta,
 .paperless-sync-report-rest,
 .paperless-sync-report-omitted {
 	margin: 4px 0 0;
@@ -1270,17 +1408,6 @@ a.paperless-sync-entry-file {
 	opacity: 0;
 }
 
-@container (max-width: 600px) {
-	.paperless-sync-card-heading {
-		flex-direction: column;
-		gap: 8px;
-	}
-
-	.paperless-sync-card-heading p {
-		text-align: start;
-	}
-}
-
 @media (max-width: 700px) {
 	/* Each row of the tags that a user may see takes the width of the phone, its cells one below the other. */
 	.paperless-sync-user-tags-table thead {
@@ -1303,17 +1430,42 @@ a.paperless-sync-entry-file {
 		border-top: none;
 	}
 
-	.paperless-sync-grid,
-	.paperless-sync-switches--inline {
-		grid-template-columns: 1fr;
+	.paperless-sync-grid {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
-	#paperless-sync-reset {
+	/* The button goes below the title, which keeps its logo beside it. */
+	.paperless-sync-hero {
+		flex-wrap: wrap;
+	}
+
+	.paperless-sync-hero > div {
+		flex: 1 1 200px;
+	}
+
+	.paperless-sync-getting-started-show {
 		margin-inline-start: 0;
 	}
 
-	.paperless-sync-hero {
-		flex-wrap: wrap;
+	.paperless-sync-group > summary {
+		gap: 10px;
+		padding: 10px 12px;
+	}
+
+	.paperless-sync-group-body {
+		padding: 4px 12px 14px;
+	}
+
+	.paperless-sync-actions {
+		gap: 8px;
+		padding: 10px;
+	}
+
+	/* The two runs share a line, so that the bar leaves room for what it is about. */
+	.paperless-sync-actions button {
+		flex: 1 1 auto;
+		margin: 0;
+		padding-inline: 8px;
 	}
 
 	/* The button of a step goes below its text. */
