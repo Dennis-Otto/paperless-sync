@@ -172,7 +172,7 @@ Ja, mit der Einstellung **Paperless läuft in meinem lokalen Netzwerk**, die die
 
 ### Überlebt mein Archiv Paperless?
 
-Ja, mit den [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv). Die Kopien sind gewöhnliche Dateien, die jedes Programm öffnet, und der Ordner `.paperless` des Archivs fügt hinzu, was Paperless über jedes Dokument weiß: eine JSON-Datei mit seinem Titel, Korrespondenten, Dokumenttyp, seinen Tags, Notizen, benutzerdefinierten Feldern und Daten, und ein Verzeichnis des ganzen Archivs als CSV, das eine Tabellenkalkulation öffnet und ein Skript liest. So behält eine Sicherung von Nextcloud allein die Dokumente mit ihren Metadaten, und ein Wechsel zu einem anderen System beginnt bei ihnen, ohne einen Export aus Paperless.
+Ja, mit den [Metadaten neben dem Archiv](guide.de.md#metadaten-neben-dem-archiv). Die Kopien sind gewöhnliche Dateien, die jedes Programm öffnet, und der Ordner `.paperless` des Archivs fügt hinzu, was Paperless über jedes Dokument weiß: eine JSON-Datei mit seinem Titel, Korrespondenten, Dokumenttyp, seinen Tags, Notizen, Zusatzfeldern und Daten, und ein Verzeichnis des ganzen Archivs als CSV, das eine Tabellenkalkulation öffnet und ein Skript liest. So behält eine Sicherung von Nextcloud allein die Dokumente mit ihren Metadaten, und ein Wechsel zu einem anderen System beginnt bei ihnen, ohne einen Export aus Paperless.
 
 ### Wie deinstalliere ich Paperless Sync?
 

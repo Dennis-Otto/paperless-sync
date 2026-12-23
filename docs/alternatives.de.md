@@ -133,7 +133,7 @@ Der Mount zeigt die Dateien von Paperless in den Ordnern von `PAPERLESS_FILENAME
 | `{{ added_year_short }}`, `{{ added_month }}`, `{{ added_month_name }}`, `{{ added_month_name_short }}`, `{{ added_day }}` | dasselbe; der Name eines Monats steht in der Sprache von Nextcloud |
 | `{{ asn }}`, `{{ tag_list }}` | dasselbe |
 | `{{ owner_username }}` | dasselbe; das Konto der App braucht die Berechtigung, Benutzer anzuzeigen |
-| ein benutzerdefiniertes Feld, über `get_cf_value("Name")` oder `get_cf_value("Name", "Standard")` | dasselbe, oder `{{ custom_fields.Name }}`; das Konto der App braucht die Berechtigung, benutzerdefinierte Felder anzuzeigen |
+| ein Zusatzfeld, über `get_cf_value("Name")` oder `get_cf_value("Name", "Standard")` | dasselbe, oder `{{ custom_fields.Name }}`; das Konto der App braucht die Berechtigung, Zusatzfelder anzuzeigen |
 | `{{ tags }}`, Jinja-Logik und die anderen Filter von Jinja | noch keines: lass sie weg; ein Speicherpfad mit ihnen lässt seine Dokumente bei der Pfadvorlage |
 
 ### Von paperless-nextcloud-sync

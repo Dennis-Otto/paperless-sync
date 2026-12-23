@@ -64,7 +64,7 @@ final class RunErrorTest extends TestCase {
 			'a failure of the run that the app explains' => [
 				new RunException('Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: %s', [RunError::plain('HTTP 403')]),
 				'Paperless did not list its custom fields, which the archive path template uses; the user of the API token needs the permission to view custom fields: HTTP 403',
-				'Paperless hat seine benutzerdefinierten Felder nicht aufgelistet, die die Archiv-Pfadvorlage verwendet; der Benutzer des API-Tokens braucht die Berechtigung, benutzerdefinierte Felder anzuzeigen: HTTP 403',
+				'Paperless hat seine Zusatzfelder nicht aufgelistet, die die Archiv-Pfadvorlage verwendet; der Benutzer des API-Tokens braucht die Berechtigung, Zusatzfelder anzuzeigen: HTTP 403',
 			],
 			'a full storage' => [
 				new FullStorageException('Not enough free space in Nextcloud: the file needs %1$s bytes, and %2$s are free.', ['12', '11']),

@@ -109,7 +109,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
       <img alt="Nextcloud Dateien mit dem Ordnerbaum des Archivs, geöffnet bis City Utilities, Invoice, 2026, mit zwei Stromrechnungen, benannt nach Datum, Titel und Paperless-ID, mit ihren Tags von Paperless, Electricity und Paid, als Tags von Nextcloud" src="images/de/archive-light.png">
     </picture>
 
-    Die Tags von Paperless können als Tags von Nextcloud auf den Kopien erscheinen, sodass Dateien nach ihnen filtert und sucht. Eine JSON-Datei für jedes Dokument und ein Index als CSV halten seine Tags, Notizen, benutzerdefinierten Felder und Daten neben dem Archiv fest, das sich dann auch ohne Paperless selbst beschreibt.
+    Die Tags von Paperless können als Tags von Nextcloud auf den Kopien erscheinen, sodass Dateien nach ihnen filtert und sucht. Eine JSON-Datei für jedes Dokument und ein Index als CSV halten seine Tags, Notizen, Zusatzfelder und Daten neben dem Archiv fest, das sich dann auch ohne Paperless selbst beschreibt.
 
     [:octicons-arrow-right-24: Tags in Nextcloud](guide.de.md#tags-in-nextcloud) · [Metadaten](guide.de.md#metadata-next-to-the-archive)
 

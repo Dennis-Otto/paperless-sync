@@ -70,7 +70,7 @@ Paperless Sync spiegelt fertig bearbeitete Paperless-ngx-Dokumente in eine lesba
 - Lässt den Administrator einigen Benutzern nur die Dokumente mit ihren Tags von Paperless geben, in einem eigenen Archiv, während alle anderen sehen, was sie bisher sahen
 - Lässt Dokumente im Paperless-Posteingang warten, bis sie fertig sind, lässt die mit einem ausgeschlossenen Tag weg oder spiegelt nur die Dokumente mit den Tags, die du wählst
 - Zeigt die Tags von Paperless als Nextcloud-Tags an den Kopien, sodass Dateien das Archiv nach ihnen filtert und durchsucht
-- Schreibt auf Wunsch Metadaten neben das Archiv: eine JSON-Datei je Dokument, mit seinen Tags, Notizen und benutzerdefinierten Feldern, und eine index.csv des ganzen Archivs
+- Schreibt auf Wunsch Metadaten neben das Archiv: eine JSON-Datei je Dokument, mit seinen Tags, Notizen und Zusatzfeldern, und eine index.csv des ganzen Archivs
 - Spiegelt den Paperless-Papierkorb in einen eigenen Ordner und entfernt leere Archivordner nach Verschiebungen und Löschungen
 
 ### Eingang und Dateien
