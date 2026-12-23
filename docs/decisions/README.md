@@ -51,3 +51,4 @@ Copy [the template](0000-template.md) to a file named after the number of your p
 | [0595](0595-the-contract-tests-are-one-required-check.md) | The contract tests against a real Paperless-ngx are one required check | accepted |
 | [0622](0622-the-parts-of-a-split-upload-wait-for-their-owner.md) | In per-user ownership, the parts of a split upload get no owner from the app, and a document of the account that a user's upload may have made waits for its owner | accepted |
 | [0714](0714-a-tag-of-the-settings-is-followed-by-its-id.md) | A tag of the settings is followed by its ID, and a deleted one holds back what depended on it | accepted |
+| [0727](0727-every-name-of-paperless-follows-a-rename.md) | Every name of Paperless that the app goes by follows a rename | accepted |
