@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.11.1](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.0...v1.11.1) (2026-12-23)
+
+
+### Bug fixes
+
+* every tag and user of Paperless that the app names follows a rename there ([#727](https://github.com/Dennis-Otto/paperless-sync/issues/727)) ([fff21e4](https://github.com/Dennis-Otto/paperless-sync/commit/fff21e4760afe8626ca864242f936edd1cc0f63e))
+* **i18n:** name what a run does with a copy, and Paperless and Nextcloud by their own words ([#713](https://github.com/Dennis-Otto/paperless-sync/issues/713)) ([501ade9](https://github.com/Dennis-Otto/paperless-sync/commit/501ade975d29eecb5a6d5667ef53b4ca7df9ca01))
+* **inbox:** keep the folders of the inbox that give their files a tag ([#725](https://github.com/Dennis-Otto/paperless-sync/issues/725)) ([2f64c13](https://github.com/Dennis-Otto/paperless-sync/commit/2f64c13796b18c7470c599c7230b86f3dbf4aef4))
+* **setup:** lead from a setup check to its fix ([#721](https://github.com/Dennis-Otto/paperless-sync/issues/721)) ([6a3d9b6](https://github.com/Dennis-Otto/paperless-sync/commit/6a3d9b6d9a8999228b24b81075228f9dc5814585))
+
 ## [1.11.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.10.16...v1.11.0) (2026-12-22)
 
 ### Features
