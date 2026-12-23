@@ -1226,6 +1226,28 @@ final class SendServiceTest extends TestCase {
 		self::assertCount(1, $this->paperless->uploads);
 	}
 
+	/**
+	 * A Paperless that answers every question but the one for the task, such as with an error of its
+	 * own for a task that it can't read, would keep the file on its way for good: after a week, its
+	 * sender hears of it, once Paperless has said that it has no document with the content.
+	 */
+	public function testAnImportWhoseTaskPaperlessNeverAnswersForEndsAfterAWeek(): void {
+		$id = $this->sent('Scans/receipt.pdf', new PaperlessRequestException('Paperless answered with HTTP 500.', status: 500));
+		$this->clock->advance(7 * 86400 - 1);
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'Its task has a week.');
+		$this->clock->advance(1);
+		$this->paperless->findException = new RuntimeException('Paperless could not search its documents.');
+		$this->service->process();
+		self::assertSame(SendService::PENDING, $this->send($id)['status'], 'A Paperless that is down ends no import, however long.');
+		$this->paperless->findException = null;
+
+		$this->service->process();
+
+		$this->assertNotified(NotificationPublisher::SUBJECT_SEND_FAILED, $id, 'Scans/receipt.pdf', null, 'Paperless has not said for a week how the import ended (Paperless answered with HTTP 500.), so look for the document there before you send the file again.');
+		self::assertCount(1, $this->paperless->uploads);
+	}
+
 	/** Without such a document, an import that Paperless doesn't let the account of the app follow ends too, and its sender hears what to do; one that Paperless fails to answer for waits on. */
 	public function testAnImportThatNobodyCanFollowEndsADayAfterTheUpload(): void {
 		$id = $this->sent('Scans/receipt.pdf', new PaperlessRequestException('HTTP 500', status: 500));

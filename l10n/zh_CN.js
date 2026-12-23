@@ -466,6 +466,11 @@ OC.L10N.register(
 		"Paperless refused {file}; it stays in the inbox until it changes": "Paperless 拒绝了 {file}；它将留在收件箱中，直到它被更改",
 		"%1$s and %2$s": "%1$s以及%2$s",
 		"%1$s, %2$s": "%1$s、%2$s",
+		"%1$s; %2$s": "%1$s；%2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s（团队 %3$s）",
+		"%1$s → the members of the Team %2$s": "%1$s → 团队 %2$s 的成员",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → Talk 对话 %2$s 的成员",
+		"%1$s → the members of the Deck board %2$s": "%1$s → Deck 看板 %2$s 的成员",
 		"_added or updated %n document_::_added or updated %n documents_": [
 			"添加或更新了 %n 个文档"
 		],

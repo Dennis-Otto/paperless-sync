@@ -46,7 +46,8 @@ use Psr\Log\LogLevel;
  * - A task that Paperless has not finished a day after the upload, or that it doesn't show the
  *   account of the app, ends the import: as imported, when Paperless has a document with the content
  *   of the upload, and else as one that failed or that nobody can follow, as Paperless may still
- *   create the document; the file is not uploaded again. While Paperless can't answer, it waits.
+ *   create the document; the file is not uploaded again. While Paperless can't answer, it waits;
+ *   one that answers everything but the question for the task ends it after a week.
  * - After a question for a task that Paperless leaves without an answer, the rest waits for the
  *   next round, as each file would hold the job for up to a minute.
  * - In per-user ownership, a document whose owner Paperless refuses to change waits for it while
@@ -73,6 +74,11 @@ final class SendService {
 	 * waits for up to a minute, while an answer with an error comes at once.
 	 */
 	private const PATIENCE = 30;
+	/**
+	 * How long after its upload Paperless may answer each question for the task with an error, in
+	 * seconds, a week: long enough for a Paperless that is down for days, after which its task answers.
+	 */
+	private const UNANSWERED_TIMEOUT = 604800;
 	/** The ends of an import that the owner of a file of a rule of Flow doesn't hear of. */
 	private const QUIET_FOR_RULES = [NotificationPublisher::SUBJECT_SEND_IMPORTED, NotificationPublisher::SUBJECT_SEND_KNOWN, NotificationPublisher::SUBJECT_SEND_GONE];
 
@@ -450,7 +456,8 @@ final class SendService {
 	 * Asks Paperless for the task of an upload, and ends the import once the task did, or a day
 	 * after the upload, when the content of the file tells how it ended. While Paperless can't
 	 * answer, the task waits, and the log says so once. A Paperless that refuses the account its
-	 * tasks, with 403, never answers, so the import ends a day after the upload all the same.
+	 * tasks, with 403, never answers, so the import ends a day after the upload all the same, and
+	 * after a week so does one whose question fails each time while Paperless answers the others.
 	 *
 	 * @param array<string, int|string|null> $send
 	 * @param array<int, true>|null $waiting
@@ -472,8 +479,12 @@ final class SendService {
 				]);
 				$this->state->saveSend((string)$send['user_id'], (int)$send['file_id'], ['last_error' => mb_substr($error, 0, 4000)]);
 			}
-			if ($late && $this->endByContent($paperless, $config, $send, $owners, $waiting) === false && $exception->getCode() === Http::STATUS_FORBIDDEN) {
-				$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_UNFOLLOWED);
+			if ($late && $this->endByContent($paperless, $config, $send, $owners, $waiting) === false) {
+				if ($exception->getCode() === Http::STATUS_FORBIDDEN) {
+					$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_UNFOLLOWED);
+				} elseif ($now - (int)($send['submitted_at'] ?? 0) >= self::UNANSWERED_TIMEOUT) {
+					$this->end($config, $send, $path, NotificationPublisher::SUBJECT_SEND_FAILED, null, "Paperless has not said for a week how the import ended ({$error}), so look for the document there before you send the file again.");
+				}
 			}
 			return false;
 		}

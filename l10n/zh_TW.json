@@ -465,6 +465,11 @@
 		"Paperless refused {file}; it stays in the inbox until it changes": "Paperless 拒絕了 {file}；它將留在收件匣中，直到它被變更",
 		"%1$s and %2$s": "%1$s以及%2$s",
 		"%1$s, %2$s": "%1$s、%2$s",
+		"%1$s; %2$s": "%1$s；%2$s",
+		"%1$s → %2$s (Team %3$s)": "%1$s → %2$s（團隊 %3$s）",
+		"%1$s → the members of the Team %2$s": "%1$s → 團隊 %2$s 的成員",
+		"%1$s → the members of the Talk conversation %2$s": "%1$s → Talk 對話 %2$s 的成員",
+		"%1$s → the members of the Deck board %2$s": "%1$s → Deck 看板 %2$s 的成員",
 		"_added or updated %n document_::_added or updated %n documents_": [
 			"新增或更新了 %n 個文件"
 		],
