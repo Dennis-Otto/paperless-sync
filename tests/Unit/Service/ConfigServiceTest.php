@@ -403,23 +403,23 @@ final class ConfigServiceTest extends TestCase {
 	 * lines of the others stay as they are.
 	 */
 	public function testADeletedUserLeavesTheirLinesOfTheSettings(): void {
-		$this->usersOfNextcloud = ['paperless', 'admin', 'Katja', 'bob'];
+		$this->usersOfNextcloud = ['paperless', 'admin', 'Robin', 'bob'];
 		$this->service->save([
 			'ownership' => 'per-user',
-			'user_map' => "jdoe = katja\nMax Muster = bob\nkatja.old = KATJA",
-			'user_tags' => "katja = Household\nbob = Bob",
+			'user_map' => "jdoe = robin\nMax Muster = bob\nrobin.old = ROBIN",
+			'user_tags' => "robin = Household\nbob = Bob",
 		] + self::validSettings(), 'secret-token');
-		$this->service->keepTagArchives(['Katja', 'bob']);
+		$this->service->keepTagArchives(['Robin', 'bob']);
 		$this->usersOfNextcloud = ['paperless', 'admin', 'bob'];
 
-		self::assertSame(['user_tags', 'user_map', 'tag_archives'], $this->service->forgetUser('Katja'));
+		self::assertSame(['user_tags', 'user_map', 'tag_archives'], $this->service->forgetUser('Robin'));
 
 		self::assertSame(['bob = Bob', 'Max Muster = bob'], [$this->settings['user_tags'], $this->settings['user_map']]);
 		self::assertSame(['bob'], $this->service->tagArchives());
 		self::assertSame('paperless', $this->service->targetUser());
 		$config = $this->service->save(['ownership' => 'per-user', 'user_map' => $this->settings['user_map'], 'user_tags' => $this->settings['user_tags']] + self::validSettings());
 		self::assertSame(['bob = Bob', 'Max Muster = bob'], [$config->userTags, $config->userMap], 'What is left is as a save takes it.');
-		self::assertSame([], $this->service->forgetUser('Katja'), 'A user without a line changes nothing.');
+		self::assertSame([], $this->service->forgetUser('Robin'), 'A user without a line changes nothing.');
 	}
 
 	/** Single ownership keeps the table as typed, and a deleted user takes only the lines that name them. */

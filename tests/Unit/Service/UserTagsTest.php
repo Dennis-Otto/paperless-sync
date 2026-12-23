@@ -35,8 +35,8 @@ use Psr\Log\LoggerInterface;
  * The tags that a user may see: the administrator gives some users of Nextcloud a list of tags of
  * Paperless, and each of them gets every document with at least one of them, in an archive of their
  * own, and no other; everybody else gets what they got before. The users of Nextcloud are the
- * target user paperless, katja, who may see the tags Katja and Household, and alice; the users of
- * Paperless are alice and katja.
+ * target user paperless, robin, who may see the tags Robin and Household, and alice; the users of
+ * Paperless are alice and robin.
  */
 #[AllowMockObjectsWithoutExpectations]
 final class UserTagsTest extends TestCase {
@@ -46,8 +46,8 @@ final class UserTagsTest extends TestCase {
 
 	private const ARCHIVE = 'Documents/Paperless/Archive';
 	private const ALICE = 1;
-	private const KATJA = 2;
-	private const TAG_KATJA = 11;
+	private const ROBIN = 2;
+	private const TAG_ROBIN = 11;
 	private const TAG_HOUSEHOLD = 12;
 	private const TAG_TAXES = 13;
 
@@ -58,12 +58,12 @@ final class UserTagsTest extends TestCase {
 	private SyncService $service;
 
 	protected function setUp(): void {
-		$this->usersOfNextcloud = ['paperless', 'Katja', 'alice'];
+		$this->usersOfNextcloud = ['paperless', 'Robin', 'alice'];
 		$this->paperless = new TestPaperlessClient();
-		$this->paperless->users = [(string)self::ALICE => 'alice', (string)self::KATJA => 'katja'];
+		$this->paperless->users = [(string)self::ALICE => 'alice', (string)self::ROBIN => 'robin'];
 		$this->paperless->correspondents = ['4' => 'Energy Ltd'];
 		$this->paperless->documentTypes = ['7' => 'Invoice'];
-		$this->paperless->tagInfo = ['names' => [(string)self::TAG_KATJA => 'Katja', (string)self::TAG_HOUSEHOLD => 'Household', (string)self::TAG_TAXES => 'Taxes'], 'inbox' => []];
+		$this->paperless->tagInfo = ['names' => [(string)self::TAG_ROBIN => 'Robin', (string)self::TAG_HOUSEHOLD => 'Household', (string)self::TAG_TAXES => 'Taxes'], 'inbox' => []];
 		$this->storage = new TestStorage();
 		$this->state = new TestStateRepository();
 		$paths = new PathTemplateService();
@@ -99,27 +99,27 @@ final class UserTagsTest extends TestCase {
 	 * nothing, as before.
 	 */
 	public function testAUserWithTagsGetsTheDocumentsWithOneOfThemBesideTheTargetUser(): void {
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA]), $this->document(2, [self::TAG_TAXES]), $this->document(3, [self::TAG_HOUSEHOLD, self::TAG_TAXES])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN]), $this->document(2, [self::TAG_TAXES]), $this->document(3, [self::TAG_HOUSEHOLD, self::TAG_TAXES])]);
 
 		self::assertSame([$this->path(1), $this->path(2), $this->path(3)], $this->sorted(array_keys($this->storage->files)));
-		self::assertSame([$this->path(1), $this->path(3)], $this->sorted(array_keys($this->filesOf('Katja'))));
+		self::assertSame([$this->path(1), $this->path(3)], $this->sorted(array_keys($this->filesOf('Robin'))));
 		self::assertSame([], $this->filesOf('alice'));
-		self::assertSame([3, 2], [$report->users['paperless']['exported'], $report->users['Katja']['exported']]);
+		self::assertSame([3, 2], [$report->users['paperless']['exported'], $report->users['Robin']['exported']]);
 		self::assertSame([], $report->errorMessages);
-		self::assertSame(['Documents/Paperless', 'Documents/Paperless/Archive'], $this->storage->folders['Katja'], 'Katja has no inbox: her files go nowhere.');
-		self::assertSame(['Katja'], $this->configService->tagArchives());
-		self::assertSame(['Katja', 'paperless'], $this->activityUsers(), 'Each archive has its own Activity.');
+		self::assertSame(['Documents/Paperless', 'Documents/Paperless/Archive'], $this->storage->folders['Robin'], 'Robin has no inbox: her files go nowhere.');
+		self::assertSame(['Robin'], $this->configService->tagArchives());
+		self::assertSame(['Robin', 'paperless'], $this->activityUsers(), 'Each archive has its own Activity.');
 	}
 
 	/** A document that loses the last of her tags leaves her archive, into her trash bin, and stays with the target user. */
 	public function testADocumentWithoutHerTagsLeavesHerArchive(): void {
-		$this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$this->sync([$this->document(1, [self::TAG_ROBIN])]);
 
 		$report = $this->sync([$this->document(1, [self::TAG_TAXES])]);
 
-		self::assertSame([], $this->filesOf('Katja'));
+		self::assertSame([], $this->filesOf('Robin'));
 		self::assertSame([$this->path(1)], array_keys($this->storage->files));
-		self::assertSame(['[Katja] REMOVE REASSIGNED P1: ' . $this->path(1)], $report->actions);
+		self::assertSame(['[Robin] REMOVE REASSIGNED P1: ' . $this->path(1)], $report->actions);
 	}
 
 	/**
@@ -127,16 +127,16 @@ final class UserTagsTest extends TestCase {
 	 * then the runs are those of single ownership again.
 	 */
 	public function testACopyLeavesOnceTheLineOfItsUserIsGone(): void {
-		$this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$this->sync([$this->document(1, [self::TAG_ROBIN])]);
 		$this->save('');
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN])]);
 
-		self::assertSame([], $this->filesOf('Katja'));
-		self::assertSame(['[Katja] REMOVE REASSIGNED P1: ' . $this->path(1)], $report->actions);
+		self::assertSame([], $this->filesOf('Robin'));
+		self::assertSame(['[Robin] REMOVE REASSIGNED P1: ' . $this->path(1)], $report->actions);
 		self::assertSame([], $this->configService->tagArchives());
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN])]);
 
 		self::assertSame([], $report->users, 'A run of single ownership again.');
 		self::assertSame([$this->path(1)], array_keys($this->storage->files));
@@ -144,27 +144,27 @@ final class UserTagsTest extends TestCase {
 
 	/** An archive that Nextcloud can't reach keeps its copies, and the runs keep reaching it until they are gone. */
 	public function testTheRunsKeepReachingAnArchiveWhoseCopiesStayed(): void {
-		$this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$this->sync([$this->document(1, [self::TAG_ROBIN])]);
 		$this->save('');
-		$this->storage->testFailures['Katja'] = new \RuntimeException('The storage of Katja is not available.');
+		$this->storage->testFailures['Robin'] = new \RuntimeException('The storage of Robin is not available.');
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN])]);
 
-		self::assertSame([$this->path(1)], array_keys($this->filesOf('Katja')));
-		self::assertSame(['Katja'], $this->configService->tagArchives());
-		self::assertStringContainsString('Archive of Katja', implode("\n", $report->errorMessages));
+		self::assertSame([$this->path(1)], array_keys($this->filesOf('Robin')));
+		self::assertSame(['Robin'], $this->configService->tagArchives());
+		self::assertStringContainsString('Archive of Robin', implode("\n", $report->errorMessages));
 	}
 
 	/** A dry-run changes nothing, also not which archives the tags filled. */
 	public function testADryRunKeepsTheArchivesOfTheTags(): void {
-		$this->paperless->documents = [$this->document(1, [self::TAG_KATJA])];
+		$this->paperless->documents = [$this->document(1, [self::TAG_ROBIN])];
 		$this->paperless->contents[1] = '%PDF-content';
 
 		$report = $this->service->run(true);
 
-		self::assertSame(['[Katja] EXPORT P1: ' . $this->path(1), '[paperless] EXPORT P1: ' . $this->path(1)], $this->sorted($report->actions));
+		self::assertSame(['[Robin] EXPORT P1: ' . $this->path(1), '[paperless] EXPORT P1: ' . $this->path(1)], $this->sorted($report->actions));
 		self::assertSame([], $this->configService->tagArchives());
-		self::assertSame([], $this->filesOf('Katja'));
+		self::assertSame([], $this->filesOf('Robin'));
 	}
 
 	/**
@@ -174,18 +174,18 @@ final class UserTagsTest extends TestCase {
 	 */
 	public function testATagThatPaperlessDoesNotHaveLeavesOnlyTheArchiveOfItsUser(): void {
 		$this->usersOfNextcloud[] = 'bob';
-		$this->save('Katja = Katja
+		$this->save('Robin = Robin
 bob = Taxes');
-		$this->sync([$this->document(1, [self::TAG_KATJA])]);
-		$this->save('Katja = Katja, Housework, housework
+		$this->sync([$this->document(1, [self::TAG_ROBIN])]);
+		$this->save('Robin = Robin, Housework, housework
 bob = Taxes');
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA]), $this->document(2, [self::TAG_TAXES])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN]), $this->document(2, [self::TAG_TAXES])]);
 
-		self::assertSame([$this->path(1)], array_keys($this->filesOf('Katja')));
+		self::assertSame([$this->path(1)], array_keys($this->filesOf('Robin')));
 		self::assertSame([$this->path(2)], array_keys($this->filesOf('bob')));
 		self::assertSame([$this->path(1), $this->path(2)], $this->sorted(array_keys($this->storage->files)));
-		self::assertSame(['[Katja] Archive of Katja: Paperless has no tag named "Housework", which "Tags that a user may see" names for them, so their copies stay as they are until the line or Paperless names the tag.'], $report->errorMessages);
+		self::assertSame(['[Robin] Archive of Robin: Paperless has no tag named "Housework", which "Tags that a user may see" names for them, so their copies stay as they are until the line or Paperless names the tag.'], $report->errorMessages);
 	}
 
 	/**
@@ -218,13 +218,13 @@ bob = Taxes');
 		$this->paperless->documents = [$this->document(5, [self::TAG_HOUSEHOLD])];
 		$this->paperless->contents[5] = '%PDF-content';
 		$this->service->syncDocument(5);
-		self::assertSame(['Katja'], $this->configService->tagArchives());
+		self::assertSame(['Robin'], $this->configService->tagArchives());
 		$this->save('');
 
 		$report = $this->sync([$this->document(5, [self::TAG_HOUSEHOLD])]);
 
-		self::assertSame([], $this->filesOf('Katja'));
-		self::assertSame(['[Katja] REMOVE REASSIGNED P5: ' . $this->path(5)], $report->actions);
+		self::assertSame([], $this->filesOf('Robin'));
+		self::assertSame(['[Robin] REMOVE REASSIGNED P5: ' . $this->path(5)], $report->actions);
 		self::assertSame([], $this->configService->tagArchives());
 	}
 
@@ -236,17 +236,17 @@ bob = Taxes');
 	public function testOnlyTheTagsDecideForADocumentWithoutItsViewers(): void {
 		$this->paperless->accountId = 9;
 		$this->save('', SyncConfig::PER_USER_SHARED);
-		$this->sync([$this->document(1, [], self::ALICE, [self::KATJA])]);
-		self::assertSame([$this->path(1)], array_keys($this->filesOf('Katja')));
+		$this->sync([$this->document(1, [], self::ALICE, [self::ROBIN])]);
+		self::assertSame([$this->path(1)], array_keys($this->filesOf('Robin')));
 		$this->save(ownership: SyncConfig::PER_USER_SHARED);
 		$document = $this->document(1, [], self::ALICE);
 		unset($document['permissions']);
 
 		$report = $this->sync([$document]);
 
-		self::assertSame([], $this->filesOf('Katja'));
+		self::assertSame([], $this->filesOf('Robin'));
 		self::assertSame([$this->path(1)], array_keys($this->filesOf('alice')));
-		self::assertContains('[Katja] REMOVE REASSIGNED P1: ' . $this->path(1), $report->actions);
+		self::assertContains('[Robin] REMOVE REASSIGNED P1: ' . $this->path(1), $report->actions);
 	}
 
 	/**
@@ -257,26 +257,26 @@ bob = Taxes');
 	public function testTheTagsDecideForTheOwnersOfPerUserOwnership(): void {
 		$this->save(ownership: SyncConfig::PER_USER);
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA], self::ALICE), $this->document(2, [], self::KATJA), $this->document(3, [self::TAG_HOUSEHOLD], self::KATJA)]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN], self::ALICE), $this->document(2, [], self::ROBIN), $this->document(3, [self::TAG_HOUSEHOLD], self::ROBIN)]);
 
 		self::assertSame([$this->path(1)], array_keys($this->filesOf('alice')));
-		self::assertSame([$this->path(1), $this->path(3)], $this->sorted(array_keys($this->filesOf('Katja'))));
+		self::assertSame([$this->path(1), $this->path(3)], $this->sorted(array_keys($this->filesOf('Robin'))));
 		self::assertSame([$this->path(2)], array_keys($this->storage->files));
 		self::assertSame([], $report->errorMessages);
 	}
 
 	/** A tag that someone renames in Paperless goes on choosing her documents, and her line names it by its new name, which Paperless Unified Search reads. */
 	public function testARenamedTagGoesOnChoosingTheDocumentsOfItsUser(): void {
-		$this->save("Katja = Katja, Household\nalice = Taxes", SyncConfig::PER_USER);
-		$documents = [$this->document(1, [self::TAG_KATJA], self::KATJA), $this->document(2, [], self::KATJA)];
+		$this->save("Robin = Robin, Household\nalice = Taxes", SyncConfig::PER_USER);
+		$documents = [$this->document(1, [self::TAG_ROBIN], self::ROBIN), $this->document(2, [], self::ROBIN)];
 		$this->sync($documents);
-		$this->paperless->tagInfo['names'][(string)self::TAG_KATJA] = 'Katja 2026';
+		$this->paperless->tagInfo['names'][(string)self::TAG_ROBIN] = 'Robin 2026';
 
-		$report = $this->sync([...$documents, $this->document(4, [self::TAG_KATJA], self::KATJA)]);
+		$report = $this->sync([...$documents, $this->document(4, [self::TAG_ROBIN], self::ROBIN)]);
 
 		self::assertSame([[$this->path(1), $this->path(4)], [$this->path(2)], []], $this->copies());
-		self::assertSame([[], "Katja = Katja 2026, Household\nalice = Taxes"], [$report->errorMessages, $this->configService->get()->userTags]);
-		self::assertContains('TAG RENAMED: Paperless renamed the tag Katja to Katja 2026, which works as before in "Tags that a user may see".', $report->actions);
+		self::assertSame([[], "Robin = Robin 2026, Household\nalice = Taxes"], [$report->errorMessages, $this->configService->get()->userTags]);
+		self::assertContains('TAG RENAMED: Paperless renamed the tag Robin to Robin 2026, which works as before in "Tags that a user may see".', $report->actions);
 	}
 
 	/**
@@ -287,24 +287,24 @@ bob = Taxes');
 	 */
 	public function testHerDocumentsWaitWhileATagOfHerLineIsGone(): void {
 		$this->usersOfNextcloud[] = 'bob';
-		$this->save("Katja = Katja, Household\nbob = Taxes", SyncConfig::PER_USER);
-		$this->sync([$this->document(1, [self::TAG_KATJA], self::KATJA), $this->document(2, [], self::KATJA), $this->document(3, [self::TAG_KATJA], self::ALICE)]);
+		$this->save("Robin = Robin, Household\nbob = Taxes", SyncConfig::PER_USER);
+		$this->sync([$this->document(1, [self::TAG_ROBIN], self::ROBIN), $this->document(2, [], self::ROBIN), $this->document(3, [self::TAG_ROBIN], self::ALICE)]);
 		$copies = [[$this->path(1), $this->path(3)], [$this->path(2)], [$this->path(3)]];
 		self::assertSame($copies, $this->copies());
-		unset($this->paperless->tagInfo['names'][(string)self::TAG_KATJA]);
-		$documents = [$this->document(1, [], self::KATJA), $this->document(2, [self::TAG_TAXES], self::KATJA), $this->document(3, [], self::ALICE), $this->document(4, [], self::KATJA)];
+		unset($this->paperless->tagInfo['names'][(string)self::TAG_ROBIN]);
+		$documents = [$this->document(1, [], self::ROBIN), $this->document(2, [self::TAG_TAXES], self::ROBIN), $this->document(3, [], self::ALICE), $this->document(4, [], self::ROBIN)];
 
-		foreach ([[], ['21' => 'Katja']] as $new) {
+		foreach ([[], ['21' => 'Robin']] as $new) {
 			$this->paperless->tagInfo['names'] += $new;
 			$report = $this->sync($documents);
 
 			self::assertSame([$copies, [$this->path(2)]], [$this->copies(), array_keys($this->filesOf('bob'))]);
-			self::assertSame(['[Katja] Archive of Katja: Paperless no longer shows the tag "Katja", which "Tags that a user may see" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.'], $report->errorMessages);
+			self::assertSame(['[Robin] Archive of Robin: Paperless no longer shows the tag "Robin", which "Tags that a user may see" names for them, so their copies stay as they are. If the tag was deleted, remove it from their row and save; a new tag of the same name can be added after that.'], $report->errorMessages);
 		}
-		$this->save('Katja = Household', SyncConfig::PER_USER);
-		$this->save('Katja = Household, Katja', SyncConfig::PER_USER);
+		$this->save('Robin = Household', SyncConfig::PER_USER);
+		$this->save('Robin = Household, Robin', SyncConfig::PER_USER);
 
-		$this->sync([$this->document(1, [21], self::KATJA), ...array_slice($documents, 1)]);
+		$this->sync([$this->document(1, [21], self::ROBIN), ...array_slice($documents, 1)]);
 
 		self::assertSame([[$this->path(1)], [$this->path(2), $this->path(4)], [$this->path(3)]], $this->copies());
 	}
@@ -312,19 +312,19 @@ bob = Taxes');
 	/** A document without a copy in any archive waits for every user while an excluded tag is gone; one that has a copy in one of them goes on, also into another. */
 	public function testADocumentWithoutACopyWaitsInEveryArchiveWhileAnExcludedTagIsGone(): void {
 		$this->configService->save(['excluded_tags' => 'Taxes'] + self::validSettings());
-		$this->sync([$this->document(1, []), $this->document(2, [self::TAG_KATJA, self::TAG_TAXES])]);
+		$this->sync([$this->document(1, []), $this->document(2, [self::TAG_ROBIN, self::TAG_TAXES])]);
 		self::assertSame([[], [$this->path(1)], []], $this->copies());
 		unset($this->paperless->tagInfo['names'][(string)self::TAG_TAXES]);
 
-		$report = $this->sync([$this->document(1, [self::TAG_KATJA]), $this->document(2, [self::TAG_KATJA])]);
+		$report = $this->sync([$this->document(1, [self::TAG_ROBIN]), $this->document(2, [self::TAG_ROBIN])]);
 
 		self::assertSame([[$this->path(1)], [$this->path(1)], []], $this->copies());
 		self::assertSame([1, 1], [$report->errors, $report->skipped]);
 	}
 
-	/** @return list<list<string>> the copies of Katja, of the target user and of alice */
+	/** @return list<list<string>> the copies of Robin, of the target user and of alice */
 	private function copies(): array {
-		return array_map(fn (array $files): array => $this->sorted(array_keys($files)), [$this->filesOf('Katja'), $this->storage->files, $this->filesOf('alice')]);
+		return array_map(fn (array $files): array => $this->sorted(array_keys($files)), [$this->filesOf('Robin'), $this->storage->files, $this->filesOf('alice')]);
 	}
 
 	/** With the documents that Paperless shares, a user with tags gets no copy of a shared document without one of them. */
@@ -332,10 +332,10 @@ bob = Taxes');
 		$this->paperless->accountId = 9;
 		$this->save(ownership: SyncConfig::PER_USER_SHARED);
 
-		$this->sync([$this->document(1, [], self::ALICE, [self::KATJA]), $this->document(2, [self::TAG_KATJA], self::ALICE, [self::KATJA])]);
+		$this->sync([$this->document(1, [], self::ALICE, [self::ROBIN]), $this->document(2, [self::TAG_ROBIN], self::ALICE, [self::ROBIN])]);
 
 		self::assertSame([$this->path(1), $this->path(2)], $this->sorted(array_keys($this->filesOf('alice'))));
-		self::assertSame([$this->path(2)], array_keys($this->filesOf('Katja')));
+		self::assertSame([$this->path(2)], array_keys($this->filesOf('Robin')));
 		self::assertSame([], $this->storage->files);
 	}
 
@@ -346,35 +346,35 @@ bob = Taxes');
 
 		$report = $this->service->syncDocument(5);
 
-		self::assertSame([$this->path(5)], array_keys($this->filesOf('Katja')));
+		self::assertSame([$this->path(5)], array_keys($this->filesOf('Robin')));
 		self::assertSame([$this->path(5)], array_keys($this->storage->files));
-		self::assertSame(1, $report->users['Katja']['exported']);
-		self::assertSame(['Katja', 'paperless'], $this->activityUsers());
+		self::assertSame(1, $report->users['Robin']['exported']);
+		self::assertSame(['Robin', 'paperless'], $this->activityUsers());
 	}
 
 	/** Forgetting the copies forgets hers as well, so that the next run writes them again. */
 	public function testForgettingTheCopiesForgetsThoseOfAUserWithTags(): void {
-		$this->sync([$this->document(1, [self::TAG_KATJA])]);
+		$this->sync([$this->document(1, [self::TAG_ROBIN])]);
 
 		self::assertSame([1], $this->service->forget());
-		self::assertSame('pending', $this->state->exportsOfOthers['Katja'][1]['fingerprint']);
+		self::assertSame('pending', $this->state->exportsOfOthers['Robin'][1]['fingerprint']);
 	}
 
 	/** A save writes each line as the contract of both apps: the ID of the user as Nextcloud spells it, each tag once, and no line without tags. */
 	public function testASaveWritesTheLinesAsBothAppsReadThem(): void {
-		$config = $this->save(" katja =  Katja ,household, Household\n\nalice =\n");
+		$config = $this->save(" robin =  Robin ,household, Household\n\nalice =\n");
 
-		self::assertSame('Katja = Katja, household', $config->userTags);
-		self::assertSame(['Katja'], UserTags::of($config)->users());
+		self::assertSame('Robin = Robin, household', $config->userTags);
+		self::assertSame(['Robin'], UserTags::of($config)->users());
 	}
 
 	/** @return iterable<string, array{string, string}> */
 	public static function refusedLines(): iterable {
-		yield 'no equals sign' => ["Katja\n", '"Tags that a user may see", line 1: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as katja = Katja, Household.'];
-		yield 'no user' => ["alice = Taxes\n = Katja", '"Tags that a user may see", line 2: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as katja = Katja, Household.'];
-		yield 'an unknown user' => ['bob = Katja', '"Tags that a user may see", line 1: Nextcloud has no user with the ID bob.'];
-		yield 'a user twice' => ["katja = Katja\nKATJA = Household", '"Tags that a user may see", line 2: the user Katja has a line already.'];
-		yield 'the target user' => ['Paperless = Katja', '"Tags that a user may see", line 1: paperless is the target user, who gets every document.'];
+		yield 'no equals sign' => ["Robin\n", '"Tags that a user may see", line 1: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as robin = Robin, Household.'];
+		yield 'no user' => ["alice = Taxes\n = Robin", '"Tags that a user may see", line 2: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as robin = Robin, Household.'];
+		yield 'an unknown user' => ['bob = Robin', '"Tags that a user may see", line 1: Nextcloud has no user with the ID bob.'];
+		yield 'a user twice' => ["robin = Robin\nROBIN = Household", '"Tags that a user may see", line 2: the user Robin has a line already.'];
+		yield 'the target user' => ['Paperless = Robin', '"Tags that a user may see", line 1: paperless is the target user, who gets every document.'];
 	}
 
 	#[\PHPUnit\Framework\Attributes\DataProvider('refusedLines')]
@@ -391,35 +391,35 @@ bob = Taxes');
 	/** A line that is no such line counts for nobody in a run, as one that an earlier version stored. */
 	public function testARunLeavesOutALineThatIsNoSuchLine(): void {
 		$tags = UserTags::of($this->configService->get()->withBatchSize(1));
-		self::assertSame(['Katja'], $tags->users());
-		self::assertSame([], UserTags::parse("Katja\n= Katja", false));
+		self::assertSame(['Robin'], $tags->users());
+		self::assertSame([], UserTags::parse("Robin\n= Robin", false));
 		self::assertTrue($tags->allows('alice', $this->document(1, []), []));
-		self::assertTrue($tags->allows('Katja', ['tags' => [['id' => self::TAG_KATJA]]], [(string)self::TAG_KATJA => 'KATJA']));
-		self::assertFalse($tags->allows('Katja', ['tags' => [99]], [(string)self::TAG_KATJA => 'Katja']));
+		self::assertTrue($tags->allows('Robin', ['tags' => [['id' => self::TAG_ROBIN]]], [(string)self::TAG_ROBIN => 'ROBIN']));
+		self::assertFalse($tags->allows('Robin', ['tags' => [99]], [(string)self::TAG_ROBIN => 'Robin']));
 	}
 
 	/** Bytes that are not UTF-8, as only occ can store them, keep every line, as no line would lift the limit of every user. */
 	public function testBytesThatAreNotUtf8KeepTheLines(): void {
-		$this->settings['user_tags'] = "Katja = Katja\nalice = Taxes, caf\xE9";
+		$this->settings['user_tags'] = "Robin = Robin\nalice = Taxes, caf\xE9";
 
 		$tags = UserTags::of($this->configService->get());
 
-		self::assertSame(['Katja', 'alice'], $tags->users());
-		self::assertFalse($tags->allows('Katja', $this->document(1, [self::TAG_TAXES]), [(string)self::TAG_TAXES => 'Taxes']));
+		self::assertSame(['Robin', 'alice'], $tags->users());
+		self::assertFalse($tags->allows('Robin', $this->document(1, [self::TAG_TAXES]), [(string)self::TAG_TAXES => 'Taxes']));
 	}
 
 	/** A dry-run of other lines than the saved ones would read other archives, so it needs a save first; the same lines in another case do not. */
 	public function testADryRunNeedsTheLinesSaved(): void {
 		try {
-			$this->configService->validateForDryRun(['user_tags' => 'Katja = Taxes'] + self::validSettings());
+			$this->configService->validateForDryRun(['user_tags' => 'Robin = Taxes'] + self::validSettings());
 			self::fail('The lines decide which archives a run reads.');
 		} catch (\OCA\PaperlessSync\Service\UnsavedSettingException $exception) {
 			self::assertSame('user_tags', $exception->setting);
 		}
-		self::assertSame('Katja = katja, HOUSEHOLD', $this->configService->validateForDryRun(['user_tags' => "katja = katja, HOUSEHOLD\n"] + self::validSettings())->userTags);
+		self::assertSame('Robin = robin, HOUSEHOLD', $this->configService->validateForDryRun(['user_tags' => "robin = robin, HOUSEHOLD\n"] + self::validSettings())->userTags);
 	}
 
-	private function save(string $userTags = 'Katja = Katja, Household', string $ownership = SyncConfig::SINGLE): SyncConfig {
+	private function save(string $userTags = 'Robin = Robin, Household', string $ownership = SyncConfig::SINGLE): SyncConfig {
 		return $this->configService->save(['enabled' => true] + self::validSettings() + ['ownership' => $ownership, 'user_tags' => $userTags], 'test-token');
 	}
 

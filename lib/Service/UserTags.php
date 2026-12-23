@@ -14,7 +14,7 @@ use OCA\PaperlessSync\Model\SyncConfig;
 /**
  * The tags of Paperless that some users of Nextcloud may see, from the setting "Tags that a user
  * may see": one line for each such user, with their user ID of Nextcloud, an equals sign and the
- * names of the tags, separated by commas, such as katja = Katja, Household. Such a user gets, in
+ * names of the tags, separated by commas, such as robin = Robin, Household. Such a user gets, in
  * an archive of their own, every document with at least one of their tags, whatever the case of
  * the names, and no other document; a user without a line, or with a line without tags, gets what
  * they got before.
@@ -68,7 +68,7 @@ final class UserTags {
 			$user = trim($parts[0]);
 			if (count($parts) !== 2 || $user === '') {
 				if ($strict) {
-					throw new InvalidSettingException('"Tags that a user may see", line %s: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as katja = Katja, Household.', [(string)($index + 1)], self::SETTING);
+					throw new InvalidSettingException('"Tags that a user may see", line %s: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as robin = Robin, Household.', [(string)($index + 1)], self::SETTING);
 				}
 				continue;
 			}
