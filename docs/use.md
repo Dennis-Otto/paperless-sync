@@ -165,6 +165,7 @@ Whoever may share a folder of the archive, its owner or someone that it was shar
 
 - **With a user or a group of Nextcloud:** type the name and choose **View only**, so that nobody edits a copy that the next change in Paperless replaces.
 - **With someone without an account,** such as a tax adviser: **Share link** makes a public link. Choose **View only**, set an **expiration date** and a **password**, and send the password another way than the link. Whoever has the link sees the files, not Paperless.
+- **Only a part, for someone with an account:** an administrator can give a user [the documents of a saved view of Paperless](guide.md#a-saved-view-for-one-user), such as an accountant those of this year, in an archive of their own.
 
 The archive of a household, shared:
 

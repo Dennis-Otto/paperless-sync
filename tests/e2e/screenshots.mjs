@@ -729,6 +729,18 @@ try {
 		await settle(page)
 		save(`${IMAGES}/settings-saved-view-${theme}.png`, await shot(page, savedView))
 		await page.locator('#paperless-sync-view').selectOption('0')
+		// A part of the archive for an accountant, whom this Nextcloud doesn't have: a row with a
+		// saved view, not saved.
+		await page.route('**/apps/paperless_sync/settings/users/*', (route) => route.fulfill({ json: { id: 'accountant', displayname: 'accountant' } }))
+		await page.locator('#paperless-sync-user-tags-add').click()
+		const row = page.locator('#paperless-sync-user-tags [data-user-tags-row]').first()
+		await row.locator('[data-row-user]').fill('accountant')
+		await row.locator('[data-row-tags] [role="combobox"]').fill('Tax return')
+		await row.locator('[data-row-tags] [role="option"]', { hasText: L.t('Saved view') }).click()
+		await row.locator('[data-row-tags] [role="combobox"]').evaluate((input) => input.blur())
+		await settle(page)
+		save(`${IMAGES}/settings-user-view-${theme}.png`, await shot(page, page.locator('#paperless-sync-user-tags')))
+		await row.locator('[data-row-remove]').click()
 		// The connection checklist of an account that lacks three permissions, below the
 		// connection settings: lines that passed, failed and have a note.
 		// It is taller than the window of the other pictures, so the window grows for it.

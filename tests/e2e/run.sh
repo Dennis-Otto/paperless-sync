@@ -2545,8 +2545,11 @@ tag_shares() {
 # A share of the base folder that the target user made by hand before still shows them P124: the
 # settings list it, and their removal of it, as the button of the page asks, leaves them only
 # their copy of P123. Once their line is gone, the next run takes P123 from their files as well,
-# into their trash bin.
+# into their trash bin. A saved view in the line does the same for its documents: it gives them both,
+# and then P124 alone; while it shows none, or is deleted in Paperless, their copy of P124 stays,
+# and the archive of the target user goes on.
 scenario_user_tags() {
+	local user_views
 	control /control/scenario/user-tags
 	curl --fail-with-body --silent --show-error \
 		--user "sync-target:${PASSWORD}" \
@@ -2588,6 +2591,28 @@ assert answer["removed"] == 1 and sys.argv[2] not in [share["id"] for share in a
 	assert_dav_missing e2e-other "${INITIAL_PATH}"
 	assert_dav_file sync-target "${INITIAL_PATH}" 'Synthetic Paperless archive document'
 	assert_trashed e2e-other '2026-08-26 - Monthly invoice [P123].pdf' "${TMP_DIR}/trash-before-user-tags.txt"
+
+	control /control/view/invoices
+	save_settings "${TMP_DIR}/user-view-settings.json" 'user_tags=e2e-other = VIEW:3'
+	sync_run false "${TMP_DIR}/user-view.json"
+	assert_dav_file e2e-other "${INITIAL_PATH}" 'Synthetic Paperless archive document'
+	assert_dav_file e2e-other "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
+	control /control/view/statements
+	sync_run false "${TMP_DIR}/user-view-followed.json"
+	assert_dav_missing e2e-other "${INITIAL_PATH}"
+	assert_dav_file sync-target "${INITIAL_PATH}" 'Synthetic Paperless archive document'
+	for user_views in empty deleted; do
+		control "/control/view/${user_views}"
+		sync_run false "${TMP_DIR}/user-view-${user_views}.json"
+		assert_json "user-view-${user_views}" "${TMP_DIR}/user-view-${user_views}.json"
+		assert_dav_file e2e-other "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
+		assert_dav_missing e2e-other "${INITIAL_PATH}"
+	done
+	control /control/view/invoices
+	save_settings "${TMP_DIR}/user-view-removed-settings.json" 'user_tags='
+	sync_run false "${TMP_DIR}/user-view-removed.json"
+	assert_dav_missing e2e-other "${STATEMENT_PATH}"
+	assert_dav_file sync-target "${STATEMENT_PATH}" 'Synthetic Paperless archive document'
 }
 
 # "No owner" for the imported documents: Paperless makes the account of the app the owner of each

@@ -305,6 +305,14 @@ elif mode == "view-copies-stay":
     expect("errors", 0)
     if not any(str(action).startswith("COPIES STAY (2): the saved view Household invoices shows no document at all") for action in payload.get("actions", [])):
         raise AssertionError(f"view-copies-stay: the report doesn't say why the copies stay: {payload!r}")
+elif mode in ("user-view-empty", "user-view-deleted"):
+    # The archive of the user with the view stays as it is, and the others go on.
+    expect("removedReassigned", 0)
+    expect("removedExcluded", 0)
+    expect("errors", 0 if mode == "user-view-empty" else 1)
+    says = "[e2e-other] COPIES STAY (1): the saved view" if mode == "user-view-empty" else "[e2e-other] ERROR: Archive of e2e-other: Paperless does not show the account of the app the saved view"
+    if not any(str(action).startswith(says) for action in payload.get("actions", [])):
+        raise AssertionError(f"{mode}: the report doesn't say why the copy stays: {payload!r}")
 elif mode == "view-followed":
     expect("removedExcluded", 1)
     expect("unchanged", 1)

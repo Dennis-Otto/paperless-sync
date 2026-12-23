@@ -92,7 +92,7 @@ Use a dedicated Paperless service account that isn't a superuser, with only the 
 | [`{{ owner_username }}`](#path-template-variables) in the path template | **View** for Users | finds the user name of the owner of each document |
 | Custom fields in the path template, or [metadata next to the archive](#metadata-next-to-the-archive) | **View** for Custom Fields | reads the names and the choices of the custom fields |
 | [Metadata next to the archive](#metadata-next-to-the-archive) | **View** for Notes | reads the notes of the documents for their sidecars: Paperless-ngx 3.6.2 and newer send them only to an account that may view notes |
-| [A saved view](#mirror-a-saved-view) as the archive | **View** for Saved Views, and the view itself shared with the account | reads the filters of the view |
+| [A saved view](#mirror-a-saved-view) as the archive, or [for one user](#a-saved-view-for-one-user) | **View** for Saved Views, and the view itself shared with the account | reads the filters of the view |
 | [Storage paths of Paperless](#storage-paths-of-paperless) | **View** for Users and for Custom Fields | finds the owner and the custom fields that the template of a storage path may use |
 | Nextcloud inbox, or [*Send to Paperless*](#send-from-files), which is on for the administrators by default | **Add** for Documents, and **View** for Paperless Tasks | uploads the files, and learns whether Paperless imported them |
 | [Tags of the inbox](#tags-of-the-inbox) | **View** for Tags, and **Add** for Tags with *Create missing tags*; **View** for Document Types and Correspondents for folders that name one | finds the tags of the files of the inbox, and creates those that Paperless lacks, and finds the document type and the correspondent of a folder |
@@ -399,6 +399,30 @@ Not everyone in a household should see every document. With **Tags that a user m
 
 A dry-run lists each change with its user, so run one after a change of the table: the dry-run of unsaved rows asks for a save first, as they decide whose archives a run reads.
 
+#### A saved view for one user
+
+Everything for you, and a part for the accountant: a row of *Tags that a user may see* takes a saved view of Paperless as well, beside tags or alone. Its field offers the saved views below the tags. The user gets the documents that Paperless shows in the view, such as the bills of this year, in an archive of their own, while the archive of the target user stays complete. When a document enters the view, the next run brings its copy, and when it leaves the view, its copy goes as that of a document that lost the last of their tags.
+
+<!-- The picture comes from tests/e2e/screenshots.mjs. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-user-view-dark.png">
+  <img alt="Tags that a user may see, open: a row with the user accountant and the saved view Tax return of Paperless, and the button Add a user" src="images/settings-user-view-light.png">
+</picture>
+
+1. **Show the view to the account of the app,** and let the account view saved views, as the first two steps of [Mirror a saved view](#mirror-a-saved-view) say.
+2. **Add the user** to the table, pick the view in their row, and save. The user needs an account of Nextcloud, not one of Paperless.
+3. **Run a dry-run.** Its report names every copy that the user would get. **Test connection** says how many documents the view shows.
+
+What holds for such a view:
+
+- **It never shows more than your archive holds.** The inbox of Paperless, excluded tags, tags to mirror and a saved view for the archive leave a document out for everyone, whatever the view of a user shows.
+- **Whoever may change the view in Paperless decides what the user sees,** as the runs follow its filters. So share it with the account of the app for viewing, and with nobody for editing.
+- **No unsure answer takes a copy away.** While the view shows no document at all, or its search doesn't find a document that it did, as while Paperless builds its search index anew, the copies stay, and the report says so. To end the access of a user, remove their row: the next runs take every copy.
+- **A view that a run can't follow holds this archive alone.** When the view was deleted, is no longer shared with the account, or has a filter that the app doesn't know, the user keeps what they have and gets nothing new, and the report names the reason. Every other archive goes on.
+- **Paperless Unified Search knows the tags alone.** In the search, on the dashboard and in its notifications, it shows the user the documents with one of the tags of their row, and none that only a view gives them. In Files, they find all of them.
+
+The setting keeps the ID of the view between the tags, such as `accountant = Taxes, view:3`, so a new name in Paperless changes nothing.
+
 ### Folder names
 
 A new installation proposes the names of its folders, and the fallback names for metadata that a document lacks, in the default language of Nextcloud, `default_language` in its `config.php`. A Nextcloud without one, and a language that the app has no translation for yet, get the English names; a regional variant, such as `de_CH`, gets those of its language, and so does the formal German of `de_DE`, which has a catalog of its own for the *Sie* of its texts. Traditional Chinese gets the names of Taiwan for `zh_TW`, and the English ones for `zh_HK` of Hong Kong, which has no catalog of its own yet:
@@ -560,7 +584,7 @@ What a change of the view in Paperless does:
 | A tag, a correspondent, a document type or a storage path of its filters is deleted | The same. Take it out of the view in Paperless, and the runs go on. |
 | It has a filter that the app doesn't know, or *More like this*, whose result changes with every new document | The same, already on the settings page. |
 
-The view shows what Paperless shows the *account of the app* in it, which may be less than you see. One archive mirrors one view; somebody who is to see only a part of a complete archive gets it with [tags that a user may see](#tags-that-a-user-may-see) ([decision 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
+The view shows what Paperless shows the *account of the app* in it, which may be less than you see. One archive mirrors one view; somebody who is to see only a part of a complete archive gets [a view of their own](#a-saved-view-for-one-user), or [tags that they may see](#tags-that-a-user-may-see) ([decision 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
 
 #### A tag that is renamed or deleted in Paperless
 
@@ -997,7 +1021,7 @@ The settings are in **Administration settings → Paperless Sync**. Until the fi
 
 - the Nextcloud user who owns the archive, picked from the [users of Nextcloud](guide.md#target-user-and-tags), and the base folder in the files of that user, with [names in the language of Nextcloud](guide.md#folder-names)
 - who gets the documents: the target user all of them, or [each user those that they own in Paperless](guide.md#per-user-ownership)
-- folded: the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags
+- folded: the [tags that a user may see](guide.md#tags-that-a-user-may-see), with which some users get only the documents with one of their tags, or of a [saved view](guide.md#a-saved-view-for-one-user)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/settings-owner-dark.png">

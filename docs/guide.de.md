@@ -94,7 +94,7 @@ Verwende ein eigenes Dienstkonto in Paperless, das kein Superuser ist, mit nur d
 | [`{{ owner_username }}`](#variablen-der-pfadvorlage) in der Pfadvorlage | **Anzeigen** für Benutzer | findet den Benutzernamen des Eigentümers jedes Dokuments |
 | Zusatzfelder in der Pfadvorlage, oder [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) | **Anzeigen** für Zusatzfelder | liest die Namen und die Auswahlwerte der Zusatzfelder |
 | [Metadaten neben dem Archiv](#metadaten-neben-dem-archiv) | **Anzeigen** für Notizen | liest die Notizen der Dokumente für ihre Begleitdateien: Paperless-ngx 3.6.2 und neuer schicken sie nur einem Konto, das Notizen ansehen darf |
-| [Eine gespeicherte Ansicht](#eine-gespeicherte-ansicht-spiegeln) als Archiv | **Anzeigen** für gespeicherte Ansichten, und die Ansicht selbst mit dem Konto geteilt | liest die Filter der Ansicht |
+| [Eine gespeicherte Ansicht](#eine-gespeicherte-ansicht-spiegeln) als Archiv oder [für einen Benutzer](#eine-gespeicherte-ansicht-für-einen-benutzer) | **Anzeigen** für gespeicherte Ansichten, und die Ansicht selbst mit dem Konto geteilt | liest die Filter der Ansicht |
 | [Speicherpfade von Paperless](#speicherpfade-von-paperless) | **Anzeigen** für Benutzer und für Zusatzfelder | findet den Eigentümer und die Zusatzfelder, die die Vorlage eines Speicherpfads verwenden kann |
 | Nextcloud-Eingang, oder [*An Paperless senden*](#aus-dateien-senden), standardmäßig für die Administratoren an | **Hinzufügen** für Dokumente und **Anzeigen** für Paperless-Aufgaben | lädt die Dateien hoch und erfährt, ob Paperless sie importiert hat |
 | [Tags des Eingangs](#tags-des-eingangs) | **Anzeigen** für Tags, und **Hinzufügen** für Tags mit *Fehlende Tags anlegen*; **Anzeigen** für Dokumenttypen und Korrespondenten für Ordner, die einen nennen | findet die Tags der Dateien des Eingangs und legt die an, die Paperless fehlen, und findet den Dokumenttyp und den Korrespondenten eines Ordners |
@@ -419,6 +419,32 @@ Nicht jeder in einem Haushalt soll jedes Dokument sehen. Mit **Tags, die ein Ben
 
 Ein Testlauf listet jede Änderung mit ihrem Benutzer, starte also nach einer Änderung der Tabelle einen: Der Testlauf ungespeicherter Zeilen verlangt zuerst ein Speichern, denn sie entscheiden, wessen Archive ein Lauf liest.
 
+<a id="a-saved-view-for-one-user"></a>
+
+#### Eine gespeicherte Ansicht für einen Benutzer
+
+Alles für dich und ein Teil für die Steuerberatung: Eine Zeile von *Tags, die ein Benutzer sehen darf* nimmt auch eine gespeicherte Ansicht von Paperless, neben Tags oder allein. Ihr Feld bietet die gespeicherten Ansichten unter den Tags an. Der Benutzer erhält die Dokumente, die Paperless in der Ansicht zeigt, etwa die Rechnungen dieses Jahres, in einem eigenen Archiv, während das Archiv des Zielbenutzers vollständig bleibt. Kommt ein Dokument in die Ansicht, bringt der nächste Lauf seine Kopie, und verlässt es die Ansicht, geht seine Kopie wie die eines Dokuments, das den letzten seiner Tags verloren hat.
+
+<!-- The picture comes from tests/e2e/screenshots.mjs. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-user-view-dark.png">
+  <img alt="Tags, die ein Benutzer sehen darf, aufgeklappt: eine Zeile mit dem Benutzer accountant und der gespeicherten Ansicht Tax return von Paperless und der Knopf Benutzer hinzufügen" src="images/de/settings-user-view-light.png">
+</picture>
+
+1. **Zeige dem Konto der App die Ansicht** und lass das Konto gespeicherte Ansichten anzeigen, wie es die ersten beiden Schritte von [Eine gespeicherte Ansicht spiegeln](#eine-gespeicherte-ansicht-spiegeln) sagen.
+2. **Füge den Benutzer** zur Tabelle hinzu, wähle die Ansicht in seiner Zeile und speichere. Der Benutzer braucht ein Konto in Nextcloud, keines in Paperless.
+3. **Starte einen Testlauf.** Sein Bericht nennt jede Kopie, die der Benutzer erhalten würde. **Verbindung testen** sagt, wie viele Dokumente die Ansicht zeigt.
+
+Was für eine solche Ansicht gilt:
+
+- **Sie zeigt nie mehr, als dein Archiv enthält.** Der Eingang von Paperless, ausgeschlossene Tags, Tags zum Spiegeln und eine gespeicherte Ansicht für das Archiv lassen ein Dokument für alle aus, was auch immer die Ansicht eines Benutzers zeigt.
+- **Wer die Ansicht in Paperless ändern darf, entscheidet, was der Benutzer sieht,** denn die Läufe folgen ihren Filtern. Teile sie also mit dem Konto der App zum Anzeigen und mit niemandem zum Bearbeiten.
+- **Keine unsichere Antwort nimmt eine Kopie weg.** Solange die Ansicht gar kein Dokument zeigt oder ihre Suche ein Dokument nicht mehr findet, etwa während Paperless seinen Suchindex neu aufbaut, bleiben die Kopien, und der Bericht sagt es. Um den Zugang eines Benutzers zu beenden, entferne seine Zeile: Die nächsten Läufe nehmen jede Kopie weg.
+- **Eine Ansicht, der ein Lauf nicht folgen kann, hält nur dieses Archiv an.** Wurde die Ansicht gelöscht, ist sie nicht mehr mit dem Konto geteilt oder hat sie einen Filter, den die App nicht kennt, behält der Benutzer, was er hat, und erhält nichts Neues, und der Bericht nennt den Grund. Jedes andere Archiv geht weiter.
+- **Paperless Unified Search kennt nur die Tags.** In der Suche, im Dashboard und in seinen Benachrichtigungen zeigt es dem Benutzer die Dokumente mit einem der Tags seiner Zeile und keines, das ihm nur eine Ansicht gibt. In Dateien findet er sie alle.
+
+Die Einstellung merkt sich die ID der Ansicht zwischen den Tags, etwa `accountant = Steuer, view:3`, sodass ein neuer Name in Paperless nichts ändert.
+
 <a id="folder-names"></a>
 
 ### Ordnernamen
@@ -592,7 +618,7 @@ Was eine Änderung der Ansicht in Paperless bewirkt:
 | Ein Tag, ein Korrespondent, ein Dokumenttyp oder ein Speicherpfad ihrer Filter wird gelöscht | Dasselbe. Nimm ihn in Paperless aus der Ansicht, und die Läufe gehen weiter. |
 | Sie hat einen Filter, den die App nicht kennt, oder *Ähnliche Dokumente*, deren Ergebnis sich mit jedem neuen Dokument ändert | Dasselbe, schon auf der Einstellungsseite. |
 
-Die Ansicht zeigt, was Paperless dem *Konto der App* in ihr zeigt, und das kann weniger sein, als du siehst. Ein Archiv spiegelt eine Ansicht; wer von einem vollständigen Archiv nur einen Teil sehen soll, bekommt ihn mit [Tags, die ein Benutzer sehen darf](#tags-die-ein-benutzer-sehen-darf) ([Entscheidung 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
+Die Ansicht zeigt, was Paperless dem *Konto der App* in ihr zeigt, und das kann weniger sein, als du siehst. Ein Archiv spiegelt eine Ansicht; wer von einem vollständigen Archiv nur einen Teil sehen soll, bekommt [eine eigene Ansicht](#eine-gespeicherte-ansicht-für-einen-benutzer) oder [Tags, die er sehen darf](#tags-die-ein-benutzer-sehen-darf) ([Entscheidung 0743](decisions/0743-the-archive-follows-a-saved-view-but-never-an-answer-that-looks-empty.md)).
 
 #### Ein Tag, der in Paperless umbenannt oder gelöscht wird
 
@@ -1051,7 +1077,7 @@ Die Einstellungen stehen unter **Administrationseinstellungen → Paperless Sync
 
 - der Nextcloud-Benutzer, dem das Archiv gehört, ausgewählt aus den [Benutzern von Nextcloud](guide.de.md#zielbenutzer-und-tags), und der Basisordner in den Dateien dieses Benutzers, mit [Namen in der Sprache von Nextcloud](guide.de.md#ordnernamen)
 - wer die Dokumente erhält: der Zielbenutzer alle, oder [jeder Benutzer die, die ihm in Paperless gehören](guide.de.md#eigentum-je-benutzer)
-- zugeklappt: die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags erhalten
+- zugeklappt: die [Tags, die ein Benutzer sehen darf](guide.de.md#tags-that-a-user-may-see), mit denen einige Benutzer nur die Dokumente mit einem ihrer Tags oder aus einer [gespeicherten Ansicht](guide.de.md#a-saved-view-for-one-user) erhalten
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-owner-dark.png">

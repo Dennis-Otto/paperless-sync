@@ -62,6 +62,8 @@ final class AdminSettings implements IDelegatedSettings {
 		// The stored configuration, without the token, which the form compares with what it shows
 		// to tell unsaved changes, as after a save or a disconnect.
 		$this->initialState->provideInitialState('config', $config);
+		// The names of the saved views that users may see, by their IDs, until Paperless answers.
+		$this->initialState->provideInitialState('userViews', array_map(static fn (array $view): string => $view['name'], $this->configService->knownUserViews()));
 		// The webhook of the workflows of Paperless, without its secret.
 		$webhook = $this->webhookService->state();
 		$this->initialState->provideInitialState('webhook', $webhook);

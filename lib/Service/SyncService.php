@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 /**
- * @psalm-type ExportRead = array{documents: list<array<string, mixed>>, trash: list<array<string, mixed>>|null, complete: bool, held: array<int, array<string, mixed>>, pathOf: \Closure(array<string, mixed>): string, filter: ExportFilter, versions: FileVersions, sidecars: (\Closure(SyncConfig, SyncReport, string): ?MetadataSidecars)|null, tagNames: array<string, string>, followed: FollowedTags, userTags: UserTags, unknownTags: array<array-key, list<string>>}
+ * @psalm-type ExportRead = array{documents: list<array<string, mixed>>, trash: list<array<string, mixed>>|null, complete: bool, held: array<int, array<string, mixed>>, pathOf: \Closure(array<string, mixed>): string, filter: ExportFilter, versions: FileVersions, sidecars: (\Closure(SyncConfig, SyncReport, string): ?MetadataSidecars)|null, tagNames: array<string, string>, followed: FollowedTags, userTags: UserTags, userViews: UserViews, unknownTags: array<array-key, list<string>>}
  */
 final class SyncService {
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -363,12 +363,9 @@ final class SyncService {
 		$config = $config->withPathTemplate($followedFields->template);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
 		$followed = FollowedTags::of($config, $this->configService->knownTags(), $tags['names']);
-		$view = MirroredView::read($config, $paperless, $this->configService->knownView(), [
-			'tags' => $tags['names'],
-			'correspondents' => $correspondents,
-			'document types' => $documentTypes,
-			'storage paths' => $storagePathList['names'],
-		], $single ? array_map(self::idOf(...), $documentScan->documents) : null);
+		$listed = ['tags' => $tags['names'], 'correspondents' => $correspondents, 'document types' => $documentTypes, 'storage paths' => $storagePathList['names']];
+		$only = $single ? array_map(self::idOf(...), $documentScan->documents) : null;
+		$view = MirroredView::read($config, $paperless, $this->configService->knownView(), $listed, $only);
 		$filter = self::filter($followed, $tags['inbox'], $view);
 		$held = [];
 		if ($followed->gone[FollowedTags::EXCLUDED] !== []) {
@@ -385,6 +382,10 @@ final class SyncService {
 			$held += $this->followView($view, $config, $filter, $documentScan->documents, $report);
 		}
 		$userTags = UserTags::of($followed->config);
+		$userViews = UserViews::read($userTags, $paperless, $this->configService->knownUserViews(), $listed, $only);
+		if (!$report->dryRun) {
+			$this->configService->keepUserViews($userViews->followed());
+		}
 		$report->activeDocuments = count($documentScan->documents);
 		$report->trashedDocuments = count($trashScan->documents);
 		$this->noticeOfUnsupportedStoragePaths($report, $storagePaths->unsupported(array_values(array_filter(
@@ -409,6 +410,7 @@ final class SyncService {
 			'tagNames' => $tags['names'],
 			'followed' => $followed,
 			'userTags' => $userTags,
+			'userViews' => $userViews,
 			'unknownTags' => $userTags->unknown($followed->names, $followed->gone[FollowedTags::USERS]),
 		];
 	}
@@ -624,7 +626,17 @@ final class SyncService {
 	 */
 	private function exportArchives(PaperlessClientInterface $paperless, SyncConfig $config, SyncReport $report, array $read, Owners $owners, array $archives, array $reports, ?int $held, ?WaitingDocuments $waiting, bool $scheduled): void {
 		// A user whose line names a tag that Paperless doesn't have keeps the copies that they have,
-		// as an archive that Nextcloud can't reach does, rather than lose those of a deleted tag.
+		// as an archive that Nextcloud can't reach does, rather than lose those of a deleted tag, and
+		// so does one with a saved view that the run can't follow.
+		$unsure = array_fill_keys(array_keys($read['unknownTags']), true);
+		foreach ($read['userTags']->users() as $user) {
+			$failure = $read['userViews']->failure($read['userTags']->viewsOf($user));
+			if ($failure !== null) {
+				$unsure[$user] = true;
+				unset($archives[$user]);
+				($reports[$user] ?? $report)->error(new RunError('Archive of %1$s: %2$s', [$user, $failure], FollowedTags::USERS));
+			}
+		}
 		foreach ($read['unknownTags'] as $user => $names) {
 			unset($archives[$user]);
 			$gone = array_uintersect($names, $read['followed']->gone[FollowedTags::USERS], static fn (string $left, string $right): int => mb_strtolower($left) <=> mb_strtolower($right));
@@ -649,7 +661,7 @@ final class SyncService {
 				$documentId <= 0 => ['users' => [$config->targetUser], 'known' => true],
 				isset($waits[$documentId]) || isset($read['held'][$documentId]) => ['users' => [], 'known' => false],
 				is_numeric($document['owner'] ?? null) && (int)$document['owner'] === $held => ['users' => [], 'known' => false],
-				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $config->targetUser, $document, $read['followed']->names, $read['unknownTags']),
+				default => self::withTags(self::archivesOf($owners, $config, $document), $read['userTags'], $read['userViews'], $config->targetUser, $document, $read['followed']->names, $unsure),
 			};
 			if ($route['users'] === []) {
 				$report->documentHeld();
@@ -676,9 +688,10 @@ final class SyncService {
 			$others = [];
 			// Only the tags decide for a user with tags, also for a document whose viewers Paperless didn't name.
 			$restricted = $read['userTags']->restricts($user);
+			$staying = $this->stayingForViews($user, $read, $mine[$user], $reports[$user]);
 			foreach ($routes as $documentId => $route) {
 				if (!in_array($user, $route['users'], true)) {
-					$others[$documentId] = $restricted ? $route['taken'] : $route['leaves'] && !in_array($user, $route['keeps'], true);
+					$others[$documentId] = $restricted ? $route['taken'] && !isset($staying[$documentId]) : $route['leaves'] && !in_array($user, $route['keeps'], true);
 				}
 			}
 			$missing += $this->exportArchive($paperless, $archive, $reports[$user], $read, $mine[$user], $others);
@@ -686,6 +699,43 @@ final class SyncService {
 		if ($read['trash'] !== null) {
 			$this->checkInvisibleTrash($config, $report, $missing, count($read['trash']));
 		}
+	}
+
+	/**
+	 * The documents whose copies stay with a user although no tag and no saved view of theirs gives them
+	 * to the user any more, by their IDs, as a view may not have shown all of its documents
+	 * (MirroredView::staying()). A document that the settings keep out of every archive goes all the
+	 * same, and when Paperless fails to say which are sure, all of them stay.
+	 *
+	 * @param ExportRead $read
+	 * @param list<array<string, mixed>> $mine the documents that the user gets
+	 * @return array<int, mixed>
+	 */
+	private function stayingForViews(string $user, array $read, array $mine, SyncReport $report): array {
+		$views = $read['userViews']->following($read['userTags']->viewsOf($user));
+		if ($views === []) {
+			return [];
+		}
+		$copied = array_fill_keys($this->copiesOf($user), true);
+		$leftOut = array_filter(
+			array_diff_key(array_intersect_key(self::byId($read['documents']), $copied), self::byId($mine)),
+			/** @param array<string, mixed> $document */
+			static fn (array $document): bool => !$read['filter']->excludes($document),
+		);
+		$ids = [];
+		foreach ($views as $view) {
+			try {
+				$staying = $view->staying(array_keys($leftOut));
+			} catch (\Throwable $exception) {
+				$report->error(new RunError('Archive of %1$s: %2$s', [$user, RunError::of($exception)], FollowedTags::USERS));
+
+				return $leftOut;
+			}
+			self::noticeOfStayingCopies($view, $staying, $report);
+			$ids += $staying['ids'];
+		}
+
+		return $ids;
 	}
 
 	/**
@@ -759,35 +809,35 @@ final class SyncService {
 
 	/**
 	 * The archives of a document with the tags of the users: a user with tags gets it when it has
-	 * one of their tags, whoever owns it or may view it, and else not, also when they own it, so
+	 * one of their tags, or one of their saved views shows it, whoever owns it or may view it, and else not, also when they own it, so
 	 * that the target user, who has no tags, takes it then, as one whose owner has no user of
 	 * Nextcloud. A document that the run holds stays where its copies are.
 	 *
-	 * While Paperless lacks a tag of the owner's line, the run can't tell whether a document without
+	 * While Paperless lacks a tag or a view of the owner's line, the run can't tell whether a document without
 	 * the other tags belongs to it: the document waits where its copies are, as one of an archive
 	 * that Nextcloud can't reach, and only the other users who get it anyway get a copy.
 	 *
 	 * @param array{users: list<string>, known: bool, keeps?: list<string>} $route
 	 * @param array<string, mixed> $document
 	 * @param array<string, string> $tagNames the names of the tags of Paperless, by their IDs
-	 * @param array<array-key, list<string>> $unknownTags as UserTags::unknown() gives them
+	 * @param array<array-key, true> $unsure the users of whose tags or saved views Paperless lacks one
 	 * @return array{users: list<string>, known: bool, waits?: bool, keeps?: list<string>}
 	 */
-	private static function withTags(array $route, UserTags $tags, string $targetUser, array $document, array $tagNames, array $unknownTags): array {
+	private static function withTags(array $route, UserTags $tags, UserViews $views, string $targetUser, array $document, array $tagNames, array $unsure): array {
 		if ($route['users'] === []) {
 			return $route;
 		}
 		$users = array_filter($route['users'], static fn (string $user): bool => !$tags->restricts($user));
 		$owner = $route['users'][0];
 		$waits = false;
-		if (!$tags->allows($owner, $document, $tagNames)) {
-			$waits = isset($unknownTags[$owner]);
+		if (!$tags->allows($owner, $document, $tagNames, $views)) {
+			$waits = isset($unsure[$owner]);
 			if (!$waits) {
 				$users[] = $targetUser;
 			}
 		}
 		foreach ($tags->users() as $user) {
-			if ($tags->allows($user, $document, $tagNames)) {
+			if ($tags->allows($user, $document, $tagNames, $views)) {
 				$users[] = $user;
 			}
 		}
@@ -1073,6 +1123,18 @@ final class SyncService {
 		}
 		$leftOut = array_filter(array_intersect_key(self::byId($documents), $this->copied($config)), /** @param array<string, mixed> $document */ static fn (array $document): bool => ($filter->reason($document)[0] ?? '') === ExportFilter::NOT_IN_VIEW);
 		$staying = $view->staying(array_keys($leftOut));
+		self::noticeOfStayingCopies($view, $staying, $report);
+
+		return array_intersect_key($leftOut, $staying['ids']);
+	}
+
+	/**
+	 * Says that copies stay although a saved view doesn't show their documents, and why.
+	 *
+	 * @param array{ids: array<int, true>, reason: string} $staying
+	 */
+	private static function noticeOfStayingCopies(MirroredView $view, array $staying, SyncReport $report): void {
+		$name = $view->view->name;
 		$count = count($staying['ids']);
 		if ($count > 0) {
 			$report->skipped += $count;
@@ -1082,8 +1144,6 @@ final class SyncService {
 				default => "the list of the saved view {$name} came back incomplete or changed while the run read it.",
 			}, ['name' => $name, 'count' => $count, 'reason' => $staying['reason']]);
 		}
-
-		return array_intersect_key($leftOut, $staying['ids']);
 	}
 
 	/**
@@ -1096,14 +1156,22 @@ final class SyncService {
 	private function copied(SyncConfig $config): array {
 		$copied = [];
 		foreach ($this->separateArchives($config) ? $this->state->exportOwners() : [$config->targetUser] as $user) {
-			foreach ($this->state->allExports($user) as $entry) {
-				if ((string)($entry['path'] ?? '') !== '') {
-					$copied[(int)($entry['document_id'] ?? 0)] = true;
-				}
-			}
+			$copied += array_fill_keys($this->copiesOf($user), true);
 		}
 
 		return $copied;
+	}
+
+	/** @return list<int> the documents that the archive of a user has a copy of */
+	private function copiesOf(string $user): array {
+		$ids = [];
+		foreach ($this->state->allExports($user) as $entry) {
+			if ((string)($entry['path'] ?? '') !== '') {
+				$ids[] = (int)($entry['document_id'] ?? 0);
+			}
+		}
+
+		return $ids;
 	}
 
 	/**

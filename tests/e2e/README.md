@@ -149,7 +149,7 @@ A run without either variable runs everything, which is what the CI does: `scrip
 | `failing-mirror` | a mirror that keeps failing and recovers: notifications, setup check, status API and the health check with its token |
 | `per-user` | per-user ownership and the inbox of each user |
 | `shared` | the documents that Paperless shares through a group |
-| `user-tags` | the tags that a user may see, a share of the archive that shows them more, and their copies once their line is gone |
+| `user-tags` | the tags and the saved view that a user may see, a share of the archive that shows them more, and their copies once their line is gone, or while the view is empty or deleted |
 | `no-owner` | the imported documents without an owner in Paperless: of the inbox, of a file that Paperless splits by its barcodes, and of *Send to Paperless* |
 | `languages` | the settings in every language of `l10n/`, first with Nextcloud in French, and `languages.mjs` |
 

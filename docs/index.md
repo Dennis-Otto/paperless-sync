@@ -122,9 +122,9 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
       <img alt="The group Who gets the documents: the Nextcloud target user ID, the base folder and the choice Who gets the documents with what Each user means" src="images/settings-owner-light.png">
     </picture>
 
-    One user can own the archive and share it. Or each user of Nextcloud gets the documents they own in Paperless in their own files, through the one connection of the app, and, if you choose, those that Paperless shares with them.
+    One user can own the archive and share it. Or each user of Nextcloud gets the documents they own in Paperless in their own files, through the one connection of the app, and, if you choose, those that Paperless shares with them. Somebody who is to see only a part, such as your accountant, gets the documents with some tags or of a saved view.
 
-    [:octicons-arrow-right-24: Per-user ownership](guide.md#per-user-ownership)
+    [:octicons-arrow-right-24: Per-user ownership](guide.md#per-user-ownership) · [Tags and views of a user](guide.md#tags-that-a-user-may-see)
 
 </div>
 

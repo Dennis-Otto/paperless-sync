@@ -72,7 +72,7 @@ final class AccountPermissions {
 	 *   whose templates may use them and which the account can't know before it reads them; the
 	 *   metadata also View for Notes, without which Paperless-ngx 3.6.2 and newer send the notes of
 	 *   every document as none (paperless-ngx/paperless-ngx#15077); an archive that mirrors a saved
-	 *   view View for Saved Views;
+	 *   view, or a user who may see one, View for Saved Views;
 	 * - an upload, from the inbox or with "Send to Paperless", Add for Documents and View for
 	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them,
 	 *   and with "Subfolders become tags" View for Correspondents and Document Types, which a folder
@@ -102,7 +102,7 @@ final class AccountPermissions {
 			if ($config->writeMetadata) {
 				$permissions[] = self::VIEW_NOTE;
 			}
-			if ($config->savedView !== 0) {
+			if ($config->savedView !== 0 || UserTags::of($config)->views() !== []) {
 				$permissions[] = self::VIEW_SAVED_VIEW;
 			}
 		}

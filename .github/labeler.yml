@@ -195,6 +195,7 @@
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
           - lib/Service/MirroredView.php
+          - lib/Service/UserViews.php
           - lib/Service/SavedViewQuery.php
           - lib/Model/SavedView.php
           - lib/Service/FollowedFields.php
@@ -228,6 +229,7 @@
           - tests/Unit/Service/SyncServiceTest.php
           - tests/Unit/Service/FollowedFieldsTest.php
           - tests/Unit/Service/MirroredViewTest.php
+          - tests/Unit/Service/UserViewsTest.php
           - tests/Unit/Service/SavedViewQueryTest.php
           - tests/Unit/Service/FollowedTagsTest.php
           - tests/Unit/Service/UploadNamesTest.php

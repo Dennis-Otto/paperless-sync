@@ -56,6 +56,8 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $searchesAsked = [];
 	/** The failure of every request for the saved views, as for a token without the permission to view them. */
 	public ?\Throwable $savedViewsException = null;
+	/** The failure of every question which documents the search index holds. */
+	public ?\Throwable $searchableException = null;
 	/** @var array<string, string> */
 	public array $correspondents = [];
 	/** @var array<string, string> */
@@ -286,6 +288,9 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 
 	public function searchableDocuments(array $documentIds): PaperlessScan {
 		$this->searchesAsked[] = $documentIds;
+		if ($this->searchableException !== null) {
+			throw $this->searchableException;
+		}
 
 		return self::scan(self::idsOf(array_diff($documentIds, $this->unindexed)), null);
 	}
