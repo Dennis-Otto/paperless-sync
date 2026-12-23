@@ -25,8 +25,10 @@ use OCA\PaperlessSync\Model\SyncConfig;
  * Paperless Unified Search reads the same lines, the value user_tags of the app paperless_sync,
  * to show such a user only the documents with one of their tags: they are the contract between
  * both apps, which a save writes as user = Tag, Tag, with the ID of the user as Nextcloud spells
- * it, each user once, never the target user, and only lines with tags. To the search, view:3 is a tag
- * that no document has, so it shows a user who has only a view nothing, never more than they may see.
+ * it, each user once, never the target user, and only lines with tags. A user with a view meets in
+ * the search the documents that the table paperless_sync_export notes as copies of theirs, by its
+ * columns owner_uid, document_id and path; a version of the search from before takes view:3
+ * for a tag that no document has and shows less, never more than they may see.
  */
 final class UserTags {
 	/** The name of the setting, which its messages name. */

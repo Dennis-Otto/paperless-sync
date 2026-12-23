@@ -85,6 +85,7 @@
           - tests/Unit/Model/DocumentFingerprintTest.php
           - tests/Unit/Service/FileVersionsTest.php
           - tests/Unit/Migration/Version000100*
+          - tests/Unit/Migration/TableOfTheSearchTest.php
 "area: inbox":
   - changed-files:
       - any-glob-to-any-file:
