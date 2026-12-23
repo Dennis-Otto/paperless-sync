@@ -166,8 +166,8 @@ final class StatusTest extends TestCase {
 
 	/** Nextcloud fails to list the shares, as while the app of one kind of them is broken: the command still says how the last run ended. */
 	public function testSharesThatNextcloudDoesNotListLeaveTheStatus(): void {
-		$this->usersOfNextcloud[] = 'katja';
-		$this->configService->save(['user_tags' => 'katja = Household']);
+		$this->usersOfNextcloud[] = 'robin';
+		$this->configService->save(['user_tags' => 'robin = Household']);
 		$this->statusService->failed(new RuntimeException('Paperless is not reachable.'));
 		$shares = $this->createStub(IManager::class);
 		$shares->method('getSharesBy')->willThrowException(new RuntimeException('The shares are gone.'));
