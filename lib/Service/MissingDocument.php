@@ -81,6 +81,7 @@ final class MissingDocument {
 		try {
 			$paperless = $this->clients->connect($this->configService->snapshot()[1]);
 			$tags = $paperless->tags();
+			$view = $this->view($config, $paperless, $documentId);
 			$owners = $this->ownerMapping->owners($config, $paperless->users(), $shared ? $paperless->groupMembers() : [], $shared ? $paperless->accountId() : null, $this->configService->knownUsers());
 		} catch (\Throwable) {
 			return new RunError('Paperless does not answer at the moment, so it can not say anything about a document. Try again later.');
@@ -97,8 +98,11 @@ final class MissingDocument {
 		if (!$config->exportEnabled || !$config->enabled) {
 			return new RunError('Paperless has the document, but the runs that bring it here are off. An administrator can turn them on.');
 		}
+		if ($view === false) {
+			return self::stopped();
+		}
 		try {
-			$reason = SyncService::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox'])->reason($document);
+			$reason = SyncService::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox'], $view)->reason($document);
 		} catch (InvalidSettingException) {
 			// A tag to mirror that Paperless doesn't have stops every run.
 			return self::stopped();
@@ -108,10 +112,20 @@ final class MissingDocument {
 			ExportFilter::INBOX => new RunError('The document is still in the inbox of Paperless, with the tag %s. Once someone files it there and takes the tag away, the next run brings it here.', [$reason[1] ?? '']),
 			ExportFilter::EXCLUDED => new RunError('The document has the tag %s in Paperless, which keeps it out of Nextcloud.', [$reason[1] ?? '']),
 			ExportFilter::NOT_INCLUDED => new RunError('The document has none of the tags that bring a document from Paperless to Nextcloud. An administrator knows them.'),
+			ExportFilter::NOT_IN_VIEW => new RunError('Only the documents of one saved view of Paperless come to Nextcloud, and this one is not among them. An administrator knows the view.'),
 			default => (string)($this->state->findExport($userId, $documentId)['last_error'] ?? '') !== ''
 				? self::stopped()
 				: new RunError('Paperless has the document, and one of the next runs brings it here.'),
 		};
+	}
+
+	/** Whether the saved view of the settings shows the document, null without a view, or false for a view that stops every run. */
+	private function view(SyncConfig $config, PaperlessClientInterface $paperless, int $documentId): MirroredView|false|null {
+		try {
+			return MirroredView::read($config, $paperless, $this->configService->knownView(), documentIds: [$documentId]);
+		} catch (InvalidSettingException) {
+			return false;
+		}
 	}
 
 	private static function stopped(): RunError {

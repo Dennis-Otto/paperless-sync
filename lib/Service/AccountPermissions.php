@@ -30,6 +30,7 @@ final class AccountPermissions {
 	public const ADD_TAG = 'add_tag';
 	public const VIEW_CUSTOM_FIELD = 'view_customfield';
 	public const VIEW_NOTE = 'view_note';
+	public const VIEW_SAVED_VIEW = 'view_savedview';
 	public const VIEW_PAPERLESS_TASK = 'view_paperlesstask';
 	public const VIEW_UI_SETTINGS = 'view_uisettings';
 	public const VIEW_USER = 'view_user';
@@ -47,6 +48,7 @@ final class AccountPermissions {
 		self::ADD_TAG => 'Add for Tags',
 		self::VIEW_CUSTOM_FIELD => 'View for Custom Fields',
 		self::VIEW_NOTE => 'View for Notes',
+		self::VIEW_SAVED_VIEW => 'View for Saved Views',
 		self::VIEW_PAPERLESS_TASK => 'View for Paperless Tasks',
 		self::VIEW_UI_SETTINGS => 'View for UI Settings',
 		self::VIEW_USER => 'View for Users',
@@ -69,9 +71,12 @@ final class AccountPermissions {
 	 *   or the metadata next to the archive, and both when it follows the storage paths of Paperless,
 	 *   whose templates may use them and which the account can't know before it reads them; the
 	 *   metadata also View for Notes, without which Paperless-ngx 3.6.2 and newer send the notes of
-	 *   every document as none (paperless-ngx/paperless-ngx#15077);
+	 *   every document as none (paperless-ngx/paperless-ngx#15077); an archive that mirrors a saved
+	 *   view View for Saved Views;
 	 * - an upload, from the inbox or with "Send to Paperless", Add for Documents and View for
-	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them;
+	 *   Paperless Tasks, and the tags of the inbox View for Tags, with Add for Tags to create them,
+	 *   and with "Subfolders become tags" View for Correspondents and Document Types, which a folder
+	 *   may name instead of a tag;
 	 *   when the imported documents are to have no owner, also Change for Documents;
 	 * - per-user ownership View for Users, and with uploads Change for Documents, which gives the
 	 *   document of an upload its owner; with the documents that Paperless shares also View for
@@ -97,11 +102,18 @@ final class AccountPermissions {
 			if ($config->writeMetadata) {
 				$permissions[] = self::VIEW_NOTE;
 			}
+			if ($config->savedView !== 0) {
+				$permissions[] = self::VIEW_SAVED_VIEW;
+			}
 		}
 		if ($uploads) {
 			array_push($permissions, self::ADD_DOCUMENT, self::VIEW_PAPERLESS_TASK);
 			if ($config->inboxFolderTags || $config->inboxTags !== '') {
 				$permissions[] = self::VIEW_TAG;
+				if ($config->inboxFolderTags) {
+					// A folder may name the document type or the correspondent of its files instead.
+					array_push($permissions, self::VIEW_CORRESPONDENT, self::VIEW_DOCUMENT_TYPE);
+				}
 				if ($config->inboxCreateTags) {
 					$permissions[] = self::ADD_TAG;
 				}

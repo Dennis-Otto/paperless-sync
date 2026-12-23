@@ -8,6 +8,8 @@ container of the mock, inside the network of Compose, with Python alone:
 
     python contract.py api URL LINE   seeds Paperless and checks every answer that the app reads
     python contract.py token          the token of the API that api got
+    python contract.py view           makes a saved view of the invoices, and prints its ID
+    python contract.py view-gone      deletes that view
     python contract.py rename|trash|restore|new-version
                                       changes the invoice in Paperless for the next run of the app;
                                       new-version (3.x) adds a text as its newest version
@@ -58,7 +60,7 @@ import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from assert_log import error_of_the_app
 
@@ -76,6 +78,8 @@ BASE = "Documents/Paperless"
 ARCHIVE = f"{BASE}/Archive"
 DELETED = f"{ARCHIVE}/_Deleted"
 INBOX = f"{BASE}/Inbox"
+# The folders of the receipt in the inbox, which name its document type and its correspondent.
+RECEIPT_FOLDERS = "Type=Invoice/Correspondent=Example GmbH"
 ERRORS = f"{BASE}/Errors"
 
 # The documents of the scenario: the key, the file, the title after the edit, the
@@ -728,6 +732,17 @@ def api(url, line):
     for permission in ("view_document", "add_document", "view_paperlesstask", "view_uisettings", "view_tag", "add_tag"):
         check(permission in permissions, f"The administrator lacks the permission {permission}: {permissions!r}")
 
+    saved_views(paperless, line, ids, {
+        "INSURANCE": correspondents["Example Insurance"],
+        "LETTER": types["Letter"],
+        "INVOICE": types["Invoice"],
+        "CONTRACTS": storage_path,
+        "CONTRACT": contract_tag,
+        "INBOX": inbox_tag,
+        "PRIORITY": priority["id"],
+        "OWNER": account["id"],
+    })
+
     # The checksums of the metadata, which tell a change of the metadata from one of the
     # content without a download, are those of the downloads, MD5 on 2.x, SHA-256 on 3.x.
     kind = checksum_kind(line)
@@ -782,6 +797,7 @@ def api(url, line):
 
     app, app_user = per_user(paperless, url)
     notes_of_an_account(paperless, app, app_user, ids["invoice"], version)
+    saved_views_of_an_account(paperless, app, app_user, line)
     shared(paperless, app, app_user)
     setup(paperless, url)
     if line == "3":
@@ -792,8 +808,158 @@ def api(url, line):
     split_of_a_part_again(paperless, app)
     names(app, line)
 
-    save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids})
+    save_state({"url": url, "line": line, "token": paperless.token, "version": version, "ids": ids, "invoice_type": types["Invoice"]})
     print(f"Paperless-ngx {version} answers as the app reads it.")
+
+
+# The filter of each rule of a saved view, by the number of the rule, with a value that leaves out
+# at least one of the three documents, and the documents that it leaves: SavedViewQuery makes the
+# same filters, which test_contract.py compares. A filter that Paperless doesn't know lists every
+# document, as if the view had no rule, and so would bring documents into the archive that the view
+# doesn't show. The words in capitals stand for the IDs of what the scenario made.
+VIEW_FILTERS = {
+    0: ("title__icontains", "statement", {"statement"}),
+    1: ("content__icontains", "no such text", set()),
+    2: ("archive_serial_number", "9999", set()),
+    3: ("correspondent__id", "INSURANCE", {"inbox"}),
+    4: ("document_type__id", "LETTER", {"inbox"}),
+    5: ("is_in_inbox", "true", {"inbox"}),
+    6: ("tags__id__all", "CONTRACT", {"invoice", "statement"}),
+    7: ("is_tagged", "false", set()),
+    8: ("created__date__lt", "2026-08-27", {"invoice"}),
+    9: ("created__date__gt", "2026-08-27", {"inbox"}),
+    10: ("created__year", "2025", set()),
+    11: ("created__month", "7", set()),
+    12: ("created__day", "27", {"statement"}),
+    13: ("added__date__lt", "2000-01-01", set()),
+    14: ("added__date__gt", "2100-01-01", set()),
+    15: ("modified__date__lt", "2000-01-01", set()),
+    16: ("modified__date__gt", "2100-01-01", set()),
+    17: ("tags__id__none", "CONTRACT", {"inbox"}),
+    18: ("archive_serial_number__isnull", "false", set()),
+    19: ("title_content", "Unread letter", {"inbox"}),
+    20: ("query", "title:unread", {"inbox"}),
+    22: ("tags__id__in", "INBOX", {"inbox"}),
+    23: ("archive_serial_number__gt", "1", set()),
+    24: ("archive_serial_number__lt", "1", set()),
+    25: ("storage_path__id", "CONTRACTS", {"statement"}),
+    26: ("correspondent__id__in", "INSURANCE", {"inbox"}),
+    27: ("correspondent__id__none", "INSURANCE", {"invoice", "statement"}),
+    28: ("document_type__id__in", "LETTER,INVOICE", {"inbox", "invoice"}),
+    29: ("document_type__id__none", "LETTER", {"invoice", "statement"}),
+    30: ("storage_path__id__in", "CONTRACTS", {"statement"}),
+    31: ("storage_path__id__none", "CONTRACTS", {"invoice", "inbox"}),
+    32: ("owner__id", "9999", set()),
+    33: ("owner__id__in", "9999", set()),
+    34: ("owner__isnull", "true", set()),
+    35: ("owner__id__none", "OWNER", set()),
+    36: ("custom_fields__icontains", "no such text", set()),
+    37: ("shared_by__id", "9999", set()),
+    38: ("custom_fields__id__all", "PRIORITY", {"invoice"}),
+    39: ("custom_fields__id__in", "PRIORITY", {"invoice"}),
+    40: ("custom_fields__id__none", "PRIORITY", {"statement", "inbox"}),
+    41: ("has_custom_fields", "true", {"invoice"}),
+    42: ("custom_field_query", '["AND",[[PRIORITY,"exists",true]]]', {"invoice"}),
+    43: ("created__date__lte", "2026-08-26", {"invoice"}),
+    44: ("created__date__gte", "2026-08-28", {"inbox"}),
+    45: ("added__date__lte", "2000-01-01", set()),
+    46: ("added__date__gte", "2100-01-01", set()),
+    47: ("mime_type", "text/plain", set()),
+}
+# The rules that Paperless-ngx 3.x has beside them, and those for the title and the text, which its
+# page searches for instead.
+VIEW_FILTERS_OF_3 = {
+    0: ("title_search", "statement", {"statement"}),
+    19: ("text", "unread", {"inbox"}),
+    48: ("title_search", "statement", {"statement"}),
+    49: ("text", "unread", {"inbox"}),
+    50: ("has_duplicates", "true", set()),
+}
+
+
+def saved_views(paperless, line, ids, named):
+    """The saved view that an archive mirrors: Paperless keeps each rule as SavedViewQuery reads it,
+    knows the filter of each, answers a filter together with a list of IDs, as the run of one
+    document asks, and finds every document by the time at which it was added, by which the app asks
+    what the search index holds. A view that is gone answers 404, and an ID that is no number is
+    ignored, which is why the app refuses one."""
+
+    def found(**query):
+        page = paperless.get(f"/api/documents/?{urlencode({'ordering': 'id', 'fields': 'id', 'truncate_content': 'true', **query, 'page': 1, 'page_size': 1000})}")
+        check(all(item["id"] in ids.values() for item in page["results"]), f"The filters {query!r} found {page!r}.")
+        check(page["count"] == len(page["results"]), f"The filters {query!r} count otherwise than they list: {page!r}")
+        return {key for key, document in ids.items() if any(item["id"] == document for item in page["results"])}
+
+    def value_of(text):
+        for name, item in named.items():
+            text = re.sub(rf"\b{name}\b", str(item), text)
+        return text
+
+    filters = VIEW_FILTERS | (VIEW_FILTERS_OF_3 if line == "3" else {})
+    every = set(ids)
+    check(found() == every, "Without a filter, Paperless lists every document.")
+    for rule, (name, value, left) in filters.items():
+        documents = found(**{name: value_of(value)})
+        check(documents == left, f"The filter {name}={value_of(value)} of the rule {rule} leaves {documents!r}, not {left!r}.")
+    for name, value, left in (
+        ("correspondent__isnull", "0", every),
+        ("document_type__isnull", "1", set()),
+        ("storage_path__isnull", "1", {"invoice", "inbox"}),
+    ):
+        check(found(**{name: value}) == left, f"The filter {name}={value} leaves other documents than {left!r}.")
+    # The reasons for the care of the app: a filter that Paperless doesn't know, and an ID that is none.
+    check(found(no_such_filter="1") == every, "Paperless refuses a filter that it doesn't know: the app needn't guard against one any more.")
+    check(found(tags__id__all="Contract") == every, "Paperless refuses an ID that is no number: the app needn't guard against one any more.")
+    asked = f"{ids['invoice']},{ids['inbox']},99999"
+    check(found(id__in=asked, tags__id__all=str(named["CONTRACT"])) == {"invoice"}, "A filter with a list of IDs leaves other documents.")
+    indexed = "added:[19700101 to 21000101]"
+    check(found(query=indexed) == every, "The search index doesn't hold every document by the time at which it was added.")
+    check(found(id__in=asked, query=indexed) == {"invoice", "inbox"}, "The search index doesn't answer for a list of IDs.")
+
+    rules = [{"rule_type": rule, "value": value_of(value)} for rule, (_, value, _) in sorted(filters.items())]
+    rules.append({"rule_type": 25, "value": None})
+    view = make_view(paperless, "Every rule", rules)
+    listed = paperless.get("/api/saved_views/?page=1&page_size=1000")
+    expect_page("The saved views", listed, 1)
+    single = paperless.get(f"/api/saved_views/{view}/")
+    for item in (*listed["results"], single):
+        expect_fields("The saved view", item, {"id": is_id, "name": is_text, "filter_rules": is_list})
+        check([{"rule_type": rule["rule_type"], "value": rule["value"]} for rule in item["filter_rules"]] == rules, f"Paperless keeps other rules: {item!r}")
+    paperless.request("DELETE", f"/api/saved_views/{view}/", expect=204)
+    paperless.request("GET", f"/api/saved_views/{view}/", expect=404)
+
+
+def make_view(paperless, name, rules):
+    fields = {"name": name, "show_on_dashboard": False, "show_in_sidebar": False, "sort_field": "created", "sort_reverse": True, "filter_rules": rules}
+    return paperless.request("POST", "/api/saved_views/", fields, expect=201)[2]["id"]
+
+
+def saved_views_of_an_account(paperless, app, app_user, line):
+    """Who sees a saved view, as the guide says it: an account needs View for Saved Views, and
+    Paperless-ngx 2.x shows it its own views alone, whatever is shared, while 3.x also shows one that
+    someone shares with it. On both, an account that may add one sees its own."""
+    permissions = [permission.split(".")[-1] for permission in app_user["user_permissions"]]
+    view = make_view(paperless, "Contract view of the administrator", [])
+    path = f"/api/saved_views/{view}/"
+    own = None
+    try:
+        app.request("GET", path, expect=403)
+        app.request("GET", "/api/saved_views/", expect=403)
+        paperless.request("PATCH", f"/api/users/{app_user['id']}/", {"user_permissions": [*permissions, "view_savedview", "add_savedview"]})
+        app.request("GET", path, expect=404)
+        own = make_view(app, "Contract view of the account", [])
+        app.request("GET", f"/api/saved_views/{own}/")
+        shared_with = {"view": {"users": [app_user["id"]], "groups": []}, "change": {"users": [], "groups": []}}
+        paperless.request("PATCH", path, {"set_permissions": shared_with}, expect=None)
+        app.request("GET", path, expect=200 if line == "3" else 404)
+        seen = {item["id"] for item in app.results("/api/saved_views/?page=1&page_size=1000")}
+        check(seen == ({own, view} if line == "3" else {own}), f"The account sees the saved views {seen!r} on {line}.x.")
+    finally:
+        if own is not None:
+            paperless.request("PATCH", f"/api/users/{app_user['id']}/", {"user_permissions": [*permissions, "delete_savedview"]})
+            app.request("DELETE", f"/api/saved_views/{own}/", expect=None)
+        paperless.request("PATCH", f"/api/users/{app_user['id']}/", {"user_permissions": permissions})
+        paperless.request("DELETE", path, expect=204)
 
 
 def add_version(paperless, document, name, content, mime):
@@ -1380,6 +1546,17 @@ def change(what):
         paperless.request("POST", "/api/trash/", {"action": "restore", "documents": [invoice]})
 
 
+def view(what):
+    """A saved view of the invoices for the runs of the app, or the end of it."""
+    state, paperless = connect()
+    if what == "view":
+        state["view"] = make_view(paperless, "Contract invoices", [{"rule_type": 4, "value": str(state["invoice_type"])}])
+        save_state(state)
+        print(state["view"])
+    else:
+        paperless.request("DELETE", f"/api/saved_views/{state['view']}/", expect=204)
+
+
 def sidecar(key, title):
     """Checks the sidecar of a document in the archive, on standard input, against Paperless."""
     state, paperless = connect()
@@ -1489,6 +1666,14 @@ def report(mode):
         expect(exported=0, moved=1, errors=0, trashedDocuments=0)
         paths.append(action(f"MOVE P{invoice}: "))
         check(paths[-1] == f"{ARCHIVE}/{path_of(state, 'invoice', RENAMED)}", f"restore: the copy is at {paths[-1]!r}.")
+    elif mode == "view":
+        # The archive of the saved view of the invoices: the statement goes, the invoice stays.
+        statement = state["ids"]["statement"]
+        expect(exported=0, moved=0, unchanged=1, removedExcluded=1, errors=0)
+        action(f"REMOVE EXCLUDED P{statement}: ")
+    elif mode == "view-off":
+        expect(exported=1, moved=0, unchanged=1, removedExcluded=0, errors=0)
+        paths.append(action(f"EXPORT P{state['ids']['statement']}: "))
     elif mode == "versioned":
         # A new version of the invoice of another type, without an archived version: the copy
         # takes its extension and its content, which is the original of the version.
@@ -1501,14 +1686,14 @@ def report(mode):
         # and Nextcloud, which Paperless lacks, so the run creates it.
         expect(importsSubmitted=2, errors=0)
         check("NEW TAG: Nextcloud" in actions, f"import-submitted: the run created no tag Nextcloud: {actions!r}")
-        for name in ("receipt.pdf", "broken.pdf"):
-            line = f"IMPORT: {INBOX}/{name} (tags: Contract, Nextcloud)"
+        for name in (f"{RECEIPT_FOLDERS}/receipt.pdf (tags: Contract, Nextcloud; document type: Invoice; correspondent: Example GmbH)", "broken.pdf (tags: Contract, Nextcloud)"):
+            line = f"IMPORT: {INBOX}/{name}"
             check(line in actions, f"import-submitted: the run lists no {line!r}: {actions!r}")
     elif mode == "import-ended":
         # The ID of the new document comes from the task of Paperless, and the broken file
         # moves to the error folder, with the reason of Paperless next to it.
         expect(importsSucceeded=1, importsFailed=1, errors=0)
-        document = action(f"IMPORT SUCCESS: {INBOX}/receipt.pdf -> P")
+        document = action(f"IMPORT SUCCESS: {INBOX}/{RECEIPT_FOLDERS}/receipt.pdf -> P")
         check(document.isdigit(), f"import-ended: the receipt became {document!r}, no document.")
         destination = action(f"IMPORT ERROR: {INBOX}/broken.pdf -> ")
         check(destination == f"{ERRORS}/broken.pdf", f"import-ended: the broken file went to {destination!r}.")
@@ -1558,6 +1743,10 @@ def imported(name, document):
     check(tags["Nextcloud"]["owner"] is None, f"The new tag has an owner: {tags['Nextcloud']!r}")
     wanted = {tags["Contract"]["id"], tags["Nextcloud"]["id"], tags["Inbox"]["id"]}
     check(set(item["tags"]) == wanted, f"P{document} has the tags {item['tags']!r}, not {sorted(wanted)!r}.")
+    # The document type and the correspondent that the folders name.
+    for kind, field, name in (("document_types", "document_type", "Invoice"), ("correspondents", "correspondent", "Example GmbH")):
+        found = {entry["name"]: entry["id"] for entry in paperless.results(f"/api/{kind}/?page_size=100")}
+        check(item[field] == found[name], f"P{document} has {field}={item[field]!r}, not {name}.")
 
 
 def status():
@@ -1724,6 +1913,8 @@ def main(arguments):
         print(load_state()["token"])
     elif command in ("rename", "trash", "restore", "new-version"):
         change(command)
+    elif command in ("view", "view-gone"):
+        view(command)
     elif command == "pdf":
         sys.stdout.buffer.write(content_of(rest[0]))
     elif command == "wait":

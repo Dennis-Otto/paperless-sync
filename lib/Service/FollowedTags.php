@@ -17,7 +17,7 @@ use OCA\PaperlessSync\Model\SyncConfig;
  * import. The settings name them, as an administrator reads and types names, while Paperless knows
  * a tag by its ID, which a rename leaves as it is. So the app keeps the ID of each such tag beside
  * its name, and a renamed tag goes on doing what it did, while the settings take its new name.
- * UploadTags does the same for the names that the app can't change, of folders and rules of Flow.
+ * UploadNames does the same for the names that the app can't change, of folders and rules of Flow.
  *
  * - A name that Paperless lists counts, whatever its case. The tags that had the name when a run or
  *   a save saw them last count as well, under the name that they have now.

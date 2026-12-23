@@ -260,7 +260,7 @@ try {
 	expect((await interval.getAttribute('min')) === '5', 'The interval must be at least the 5 minutes between two background jobs.')
 	const helpLinks = await page.locator('.paperless-sync-help').evaluateAll((links) => links.map((link) => [link.href, link.getAttribute('aria-label')]))
 	expect(
-		helpLinks.length === 25 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
+		helpLinks.length === 26 && helpLinks.every(([href, label]) => href.startsWith('https://dennis-otto.github.io/paperless-sync/guide.html#') && label.startsWith('Help on ')),
 		`Getting started, the lookup of a document, every group and every explanation that the page keeps short must link to their parts of the guide: ${helpLinks.length} ${JSON.stringify(helpLinks)}`,
 	)
 	console.log('Settings: checkboxes align with their labels, and every group links to the guide.')
@@ -320,7 +320,27 @@ try {
 	await url.fill(`${savedUrl}/`)
 	expect(!(await required()), 'The saved URL with a slash at its end is the same URL.')
 	await url.fill(savedUrl)
-	console.log('Settings: another URL asks for the token again, the saved one does not.')
+	// People paste the address of the page that is open: the page of Paperless goes, with a word
+	// about it. An address that is entered again stays, as Paperless may run under such a path.
+	const urlNote = page.locator('#paperless-sync-paperless-url-note')
+	const enter = async (address) => {
+		await url.fill(address)
+		await url.blur()
+		return url.inputValue()
+	}
+	for (const [address, taken, part] of [
+		['https://paperless.example.com/dashboard', 'https://paperless.example.com', '/dashboard'],
+		['https://example.com/paperless/documents/12/details?page=2', 'https://example.com/paperless', '/documents/12/details'],
+		['http://paperless:8000/accounts/login/?next=/dashboard', 'http://paperless:8000', '/accounts/login/'],
+	]) {
+		expect(await enter(address) === taken, `The page of Paperless must go from ${address}: ${await url.inputValue()}`)
+		expect((await urlNote.textContent()) === `${part} is a page of Paperless, so the address is ${taken} without it. If Paperless runs under that path, enter it again.`, `The page must say what it took away: ${await urlNote.textContent()}`)
+		expect(await enter(address) === address && (await urlNote.textContent()) === '', 'An address that is entered again stays.')
+	}
+	for (const address of ['https://example.com/paperless', 'https://documents.example.com', 'https://user:secret@example.com/dashboard', 'paperless:8000/dashboard', 'https://[/dashboard', savedUrl]) {
+		expect(await enter(address) === address && (await urlNote.textContent()) === '', `Nothing of this address is a page of Paperless: ${address}`)
+	}
+	console.log('Settings: another URL asks for the token again, the saved one does not, and a page of Paperless goes from a pasted address.')
 
 	// The save button says whether saving tests the connection, as the server decides it:
 	// when the schedule will run or a token was entered.
@@ -606,6 +626,51 @@ try {
 	await page.locator('#paperless-sync-path-preview-list li').first().waitFor({ timeout: 5000 })
 	expect((await includedTags()) === '' && (await includedTagInput.getAttribute('aria-invalid')) === null, 'Without the missing tag, the tag field is valid again.')
 	console.log('Settings: the tags to mirror are picked from the tags of Paperless, and the preview marks the documents without one of them.')
+
+	// The saved views of Paperless are asked for once their fold is open, and a view shows the paths
+	// of the preview anew. One that Paperless no longer shows stays chosen and is marked, and two of
+	// one name have their IDs.
+	const VIEWS = '/apps/paperless_sync/settings/paperless/views'
+	const viewFold = page.locator('#paperless-sync-saved-view')
+	const view = page.locator('#paperless-sync-view')
+	const viewStatus = page.locator('#paperless-sync-view-status')
+	const viewOptions = () => view.locator('option').allTextContents()
+	const reopen = async () => {
+		await viewFold.locator('summary').click()
+		await viewFold.locator('summary').click()
+	}
+	await page.goto(`${BASE_URL}${PAGE}`)
+	expect(JSON.stringify(await viewOptions()) === '["Every document"]', `Before the fold is open, the page asks for no view: ${JSON.stringify(await viewOptions())}`)
+	await page.route(`**${VIEWS}`, (route) => route.fulfill({ status: 502, json: { message: 'To choose a saved view, give the account the permission.' } }))
+	await showEverySetting(page)
+	await viewStatus.filter({ hasText: 'give the account the permission' }).waitFor()
+	await page.route(`**${VIEWS}`, (route) => route.fulfill({ json: { views: [] } }))
+	await reopen()
+	await viewStatus.filter({ hasText: 'Paperless shows the account of the app no saved view yet.' }).waitFor()
+	await page.unroute(`**${VIEWS}`)
+	await page.reload()
+	await showEverySetting(page)
+	await view.locator('option', { hasText: 'Household invoices' }).waitFor({ state: 'attached' })
+	expect(JSON.stringify(await viewOptions()) === '["Every document","Household invoices"]' && (await viewStatus.textContent()) === '', `The list must offer the views of Paperless: ${JSON.stringify(await viewOptions())}`)
+	await view.selectOption('Household invoices')
+	expect((await groupLines()).documents === 'open: Saved view: Household invoices · without the inbox of Paperless (Not saved)' && await unsaved.isVisible(), `The group must say which view it mirrors: ${(await groupLines()).documents}`)
+	await save.click()
+	await settle()
+	expect((await message.textContent()) === SAVED_UNTESTED && (await view.inputValue()) === '3' && await unsaved.isHidden(), `Saving a view failed: ${await message.textContent()}`)
+	// The page as it loads names the chosen view before Paperless answers, and marks one that is gone.
+	await page.route(`**${VIEWS}`, (route) => route.fulfill({ json: { views: [{ id: 7, name: 'Taxes' }, { id: 9, name: 'Taxes' }] } }))
+	await page.reload()
+	await view.locator('option', { hasText: 'not in Paperless' }).waitFor({ state: 'attached' })
+	expect(JSON.stringify((await viewOptions()).map((name) => name.replace(/^(Saved view 3|Household invoices) /, '3 '))) === '["Every document","Taxes (7)","Taxes (9)","3 — not in Paperless"]' && (await view.inputValue()) === '3', `A view that Paperless no longer shows stays chosen: ${JSON.stringify(await viewOptions())}`)
+	await page.unroute(`**${VIEWS}`)
+	await page.reload()
+	await showEverySetting(page)
+	await view.locator('option', { hasText: 'Household invoices' }).waitFor({ state: 'attached' })
+	await view.selectOption('Every document')
+	await save.click()
+	await settle()
+	expect((await message.textContent()) === SAVED_UNTESTED && (await groupLines()).documents === 'open: Every document · without the inbox of Paperless', `Without a view, the archive mirrors every document again: ${await message.textContent()}`)
+	console.log('Settings: the archive mirrors a saved view, picked from those of Paperless, and the page says why there is none and marks one that is gone.')
 
 	const saves = []
 	await page.route(`**${SETTINGS}`, async (route) => {
@@ -1338,6 +1403,13 @@ try {
 		// Names and reasons with the characters of HTML, which Nextcloud would clean out of a text.
 		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Costs <2026> & more.pdf', detail: 'Costs <2026> & more [P412].pdf is a duplicate.' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Costs <2026> & more.pdf: Costs <2026> & more [P412].pdf is a duplicate.'],
 		[{ type: 'tags-unknown', values: { names: '"R&D <new>"', count: 1 } }, 'TAGS UNKNOWN: "R&D <new>"'],
+		[{ type: 'fields-unknown', values: { names: 'Type=Invoce', count: 1 } }, 'FOLDERS UNKNOWN: Type=Invoce'],
+		[{ type: 'view-renamed', values: { from: 'Taxes', to: 'Taxes 2026' } }, 'SAVED VIEW RENAMED: Paperless renamed the saved view Taxes to Taxes 2026, whose documents the archive mirrors as before.'],
+		[{ type: 'view-copies-go', values: { name: 'Taxes', count: 250, limit: 100 } }, 'COPIES GO: the archive has copies of 250 documents that the saved view Taxes doesn\'t show.'],
+		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 2, reason: 'empty' } }, 'COPIES STAY (2): the saved view Taxes shows no document at all, and an empty view never empties the archive.'],
+		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 1, reason: 'search' } }, 'COPIES STAY (1): the search of Paperless doesn\'t find them at all'],
+		[{ type: 'view-copies-stay', values: { name: 'Taxes', count: 3, reason: 'incomplete' } }, 'COPIES STAY (3): the list of the saved view Taxes came back incomplete or changed while the run read it.'],
+		[{ type: 'import', path: 'Documents/Paperless/Inbox/Type=Invoice/Power.pdf', values: { documentType: 'Invoice', correspondent: 'Example GmbH' } }, 'IMPORT: Documents/Paperless/Inbox/Type=Invoice/Power.pdf (document type: Invoice; correspondent: Example GmbH)'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Scan.pdf', values: { tags: 'Invoices, Taxes' } }, 'IMPORT: Documents/Paperless/Inbox/Scan.pdf'],
 		[{ type: 'import', path: 'Documents/Paperless/Inbox/Bill.pdf', values: { tags: 'Household', owner: 'none' } }, 'IMPORT: Documents/Paperless/Inbox/Bill.pdf (tags: Household), without an owner'],
 		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Rent.pdf', document: 88, values: { owner: 'none' } }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Rent.pdf -> P88, without an owner'],
@@ -1389,7 +1461,7 @@ try {
 		'Paperless renamed the tag rent to Rent: the tag of Nextcloud takes the new name and stays on its files.',
 		'Paperless renamed the user jdoe to john: "Paperless users with another Nextcloud ID" takes the new name, and their documents go to john.doe as before.',
 		'Paperless has no tag named Drfat, which "Additional excluded Paperless tags" names, so it keeps no document out of the archive. Correct the name, or create the tag in Paperless.',
-		'The settings leave the document out, with an excluded tag or without a tag to mirror: its copy is removed.',
+		'The settings leave the document out, with an excluded tag, without a tag to mirror or outside the saved view: its copy is removed.',
 		'This user no longer gets the document, as its owner or its permissions in Paperless or the settings changed: this copy is removed.',
 		'The list of documents of Paperless came back incomplete or changed while the run read it (40 of 41 received), so no document counts as missing in this run.',
 		'The trash of Paperless came back incomplete or changed while the run read it (2 of 3 received), so no document counts as missing in this run.',
@@ -1402,6 +1474,13 @@ try {
 		'Paperless refused it, so it stays in the inbox until it changes: ',
 		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
 		'Paperless shows the account no tag named "R&D <new>", so the files of the inbox go to Paperless without it. Create the tag in Paperless or share it with the account, or turn on "Create missing tags".',
+		'Paperless shows the account no document type or correspondent for the folder Type=Invoce, so its files go to Paperless without it. Create it in Paperless, or share it with the account.',
+		'Paperless renamed the saved view Taxes to Taxes 2026: the archive mirrors its documents as before.',
+		'The archive has copies of 250 documents that the saved view Taxes does not show. They go to the trash bin of their user in Nextcloud, at most 100 in each run.',
+		'Paperless shows no document in the saved view Taxes. An empty view never empties the archive, so 2 copies stay until the view shows a document again.',
+		'The saved view Taxes no longer shows 1 document that the search of Paperless does not find at all, as while Paperless builds its search index anew, so its copy stays. If this lasts, run document_index reindex in Paperless.',
+		'The list of the saved view Taxes came back incomplete or changed while the run read it, so 3 copies that it does not name stay until the next run.',
+		'Document type: Invoice · Correspondent: Example GmbH',
 		'Tags: Invoices, Taxes',
 		'Tags: Household · Without an owner: everyone in Paperless who may view documents sees it.',
 		'Paperless imported it as document P88. Without an owner: everyone in Paperless who may view documents sees it.',

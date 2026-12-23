@@ -133,13 +133,15 @@ final class DocumentLookup {
 	 */
 	private function reason(SyncConfig $config, PaperlessClientInterface $paperless, array $document): ?RunError {
 		$tags = $paperless->tags();
-		$reason = SyncService::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox'])->reason($document);
+		$view = MirroredView::read($config, $paperless, $this->configService->knownView(), documentIds: is_numeric($document['id'] ?? null) ? [(int)$document['id']] : []);
+		$reason = SyncService::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox'], $view)->reason($document);
 		$tag = $reason[1] ?? '';
 
 		return match ($reason[0] ?? '') {
 			ExportFilter::INBOX => new RunError('It has the inbox tag %s in Paperless, and "Skip Paperless inbox documents" keeps such a document out until someone takes the tag away.', [$tag], 'skip_inbox'),
 			ExportFilter::EXCLUDED => new RunError('It has the tag %s, which "Additional excluded Paperless tags" names, so it stays out.', [$tag], 'excluded_tags'),
 			ExportFilter::NOT_INCLUDED => new RunError('It has none of the tags that "Only mirror documents with these tags" names, so it stays out.', [], 'included_tags'),
+			ExportFilter::NOT_IN_VIEW => new RunError('The saved view %s of Paperless, whose documents the archive mirrors, does not show it, so it stays out.', [$tag], 'saved_view'),
 			default => null,
 		};
 	}
@@ -161,6 +163,7 @@ final class DocumentLookup {
 					: new RunError('%1$s has no copy yet, and the next run writes it: %2$s', [$user, $path]),
 				SyncReport::TYPE_MOVE => new RunError('The next run moves the copy of %1$s: %2$s', [$user, $path]),
 				SyncReport::TYPE_REMOVE_EXCLUDED, SyncReport::TYPE_REMOVE_REASSIGNED => new RunError('The next run removes the copy of %1$s: %2$s', [$user, $path]),
+				SyncReport::TYPE_VIEW_COPIES_STAY => new RunError('Its copy stays for now, as the answer of Paperless about the saved view is not sure enough to remove it.'),
 				default => null,
 			};
 			if ($text !== null) {

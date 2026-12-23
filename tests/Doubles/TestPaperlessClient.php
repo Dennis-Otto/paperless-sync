@@ -15,11 +15,13 @@ use OCA\PaperlessSync\Model\DocumentFingerprint;
 use OCA\PaperlessSync\Model\DocumentMatch;
 use OCA\PaperlessSync\Model\PaperlessConnection;
 use OCA\PaperlessSync\Model\PaperlessScan;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SplitUpload;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\ChangedFileException;
 use OCA\PaperlessSync\Service\PaperlessClientFactoryInterface;
 use OCA\PaperlessSync\Service\PaperlessClientInterface;
+use OCA\PaperlessSync\Service\SavedViewQuery;
 
 /**
  * Paperless-ngx in memory: documents, trash, metadata, uploads and their tasks. It is its own
@@ -40,6 +42,20 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	 *                that shift while a run reads them can: one document deleted and another one added
 	 */
 	public array $leftOut = [];
+	/** @var array<int, SavedView> the saved views that Paperless shows the account, by their IDs */
+	public array $savedViews = [];
+	/** @var array<int, list<int>> the IDs of the documents that each saved view shows, by its ID */
+	public array $viewed = [];
+	/** The number of documents that Paperless lists in a saved view, when the run receives fewer. */
+	public ?int $viewedListed = null;
+	/** @var list<int> the documents that the search index of Paperless doesn't hold, such as all of them while it builds the index anew */
+	public array $unindexed = [];
+	/** @var list<list<int>|null> the documents that each request for those of a saved view asked for, null for all of them */
+	public array $viewsAsked = [];
+	/** @var list<list<int>> the documents that each request asked the search index for */
+	public array $searchesAsked = [];
+	/** The failure of every request for the saved views, as for a token without the permission to view them. */
+	public ?\Throwable $savedViewsException = null;
 	/** @var array<string, string> */
 	public array $correspondents = [];
 	/** @var array<string, string> */
@@ -114,6 +130,10 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	public array $uploadAttempts = [];
 	/** @var array<string, list<int>> the IDs of the tags of each upload, by the name of its file */
 	public array $uploadTags = [];
+	/** @var array<string, array{correspondent: int|null, documentType: int|null}> the correspondent and the document type of each upload, by the name of its file */
+	public array $uploadFields = [];
+	/** The failure of the list of the document types, as for a token without the permission to view them. */
+	public ?\Throwable $documentTypesException = null;
 	/** @var list<string> the names of the tags that a run created, which $tagInfo lists from then on */
 	public array $createdTags = [];
 	/** The failure of the list of the tags, as for a token without the permission View for Tags. */
@@ -238,6 +258,46 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		return self::scan($this->trash, $this->trashListed);
 	}
 
+	public function savedViews(): array {
+		if ($this->savedViewsException !== null) {
+			throw $this->savedViewsException;
+		}
+
+		return array_map(static fn (SavedView $view): string => $view->name, $this->savedViews);
+	}
+
+	public function savedView(int $id): ?SavedView {
+		if ($this->savedViewsException !== null) {
+			throw $this->savedViewsException;
+		}
+
+		return $this->savedViews[$id] ?? null;
+	}
+
+	public function viewedDocuments(SavedView $view, ?array $documentIds = null): PaperlessScan {
+		$this->viewsAsked[] = $documentIds;
+		$shown = $this->viewed[$view->id] ?? [];
+		if (SavedViewQuery::searches($view)) {
+			$shown = array_diff($shown, $this->unindexed);
+		}
+
+		return self::scan(self::idsOf($documentIds === null ? $shown : array_intersect($shown, $documentIds)), $this->viewedListed);
+	}
+
+	public function searchableDocuments(array $documentIds): PaperlessScan {
+		$this->searchesAsked[] = $documentIds;
+
+		return self::scan(self::idsOf(array_diff($documentIds, $this->unindexed)), null);
+	}
+
+	/**
+	 * @param array<array-key, int> $ids
+	 * @return list<array<string, mixed>>
+	 */
+	private static function idsOf(array $ids): array {
+		return array_map(static fn (int $id): array => ['id' => $id], array_values($ids));
+	}
+
 	/** The active document with the ID, as Paperless answers for /api/documents/<id>/. */
 	public function document(int $documentId, bool $notes = false, bool $permissions = false): ?array {
 		$this->documentReads[] = $documentId;
@@ -261,6 +321,10 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 	}
 
 	public function documentTypes(): array {
+		if ($this->documentTypesException !== null) {
+			throw $this->documentTypesException;
+		}
+
 		return $this->documentTypes;
 	}
 
@@ -455,7 +519,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		return null;
 	}
 
-	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null): string {
+	public function uploadDocument($source, string $filename, array $tags = [], ?DocumentFingerprint $content = null, ?int $correspondent = null, ?int $documentType = null): string {
 		$this->uploadAttempts[] = $filename;
 		$failure = $this->uploadFailures[$filename] ?? $this->uploadException;
 		if ($failure !== null) {
@@ -468,6 +532,7 @@ final class TestPaperlessClient implements PaperlessClientInterface, PaperlessCl
 		}
 		$this->uploads[$filename] = $sent;
 		$this->uploadTags[$filename] = $tags;
+		$this->uploadFields[$filename] = ['correspondent' => $correspondent, 'documentType' => $documentType];
 		$taskId = 'task-' . ++$this->accepted;
 
 		return $taskId;

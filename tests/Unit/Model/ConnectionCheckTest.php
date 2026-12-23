@@ -37,6 +37,7 @@ final class ConnectionCheckTest extends TestCase {
 			'owner of imported documents' => [ConnectionCheck::UPLOAD_OWNER, 'Eigentümer importierter Dokumente'],
 			'folder' => [ConnectionCheck::FOLDER, 'Nextcloud-Ordner'],
 			'tags that a user may see' => [ConnectionCheck::USER_TAGS, 'Tags, die ein Benutzer sehen darf'],
+			'saved view' => [ConnectionCheck::SAVED_VIEW, 'Gespeicherte Ansicht'],
 			'shares of the archive' => [ConnectionCheck::TAG_SHARES, 'Freigaben des Archivs'],
 			'a line that the page doesn\'t know' => ['webhooks', 'webhooks'],
 		];

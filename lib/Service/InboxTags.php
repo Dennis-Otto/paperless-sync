@@ -19,15 +19,25 @@ use OCA\PaperlessSync\Model\SyncReport;
  * matches the tag of Paperless with that name whatever its case. With "Create missing tags", a
  * name that Paperless has no tag of becomes a new tag, and otherwise the file goes without it and
  * the run reports the name, so that no name is lost without a word. A name whose tag someone
- * renamed in Paperless goes on giving that tag, as UploadTags finds it.
+ * renamed in Paperless goes on giving that tag, as UploadNames finds it.
  *
- * UploadTags reads the tags of Paperless once, when the first file needs them; a dry-run reports
+ * With "Subfolders become tags", a folder such as Type=Invoice or Correspondent=Example GmbH gives
+ * its files that document type or correspondent of Paperless instead of a tag (InboxFolderField); of
+ * two in one path, the deeper one counts. The app creates none, and the run reports one that
+ * Paperless doesn't have, whose files go without it.
+ *
+ * UploadLists reads each list of Paperless once, when the first file needs it; a dry-run reports
  * the tags that a run would create and creates none.
+ *
+ * @psalm-type FileTags = array{ids: list<int>, names: list<string>, missing: list<string>, correspondent: array{id: int, name: string}|null, documentType: array{id: int, name: string}|null}
  */
 final class InboxTags {
 	/** @var list<string> the names of "Tags for every import" */
 	private array $defaultNames;
-	private UploadTags $tags;
+	private UploadNames $tags;
+	private UploadLists $lists;
+	/** @var array<string, string> the folders whose correspondent or document type Paperless doesn't have, by their names in lower case */
+	private array $unknownFields = [];
 	/** @var array<string, \Throwable> the failed creation of a tag, by its name in lower case, which every file that needs it meets in this run */
 	private array $creationFailures = [];
 	/** @var array<string, string> the names that Paperless has no tag of, by their names in lower case */
@@ -35,14 +45,15 @@ final class InboxTags {
 	/** @var array<string, array{from: string, to: string}> the tags that a folder or a rule of Flow names by a former name, which this run found first under their new name, by the former one in lower case */
 	private array $renamed = [];
 
-	/** @param UploadTags|null $tags the tags of the whole run, which its inboxes share */
+	/** @param UploadLists|null $lists the lists of the whole run, which its inboxes share */
 	public function __construct(
 		private PaperlessClientInterface $paperless,
 		private SyncConfig $config,
 		private SyncReport $report,
-		?UploadTags $tags = null,
+		?UploadLists $lists = null,
 	) {
-		$this->tags = $tags ?? new UploadTags($paperless);
+		$this->lists = $lists ?? new UploadLists($paperless);
+		$this->tags = $this->lists->names[UploadLists::TAGS];
 		$this->defaultNames = self::names($config->inboxTags);
 	}
 
@@ -60,12 +71,12 @@ final class InboxTags {
 	 * The tags of a file in $folder, the path of its folder below the inbox, such as Taxes/2026, or
 	 * '' for a file in the inbox itself, and with the names of $more, the tags of a rule of Flow that
 	 * sends it: the IDs to upload it with, the names of the tags as Paperless writes them, for
-	 * the report, and the names that the file goes without, as they were written. The tags of a rule
-	 * follow the settings of the inbox as well: one that Paperless doesn't have is created with
-	 * "Create missing tags", and else left out.
+	 * the report, the names that the file goes without, as they were written, and the correspondent
+	 * and the document type of its folders. The tags of a rule follow the settings of the inbox as
+	 * well: one that Paperless doesn't have is created with "Create missing tags", and else left out.
 	 *
 	 * @param list<string> $more
-	 * @return array{ids: list<int>, names: list<string>, missing: list<string>}
+	 * @return FileTags
 	 * @throws \Throwable when Paperless can't list its tags or create one that the file needs, so that the file waits
 	 */
 	public function forFolder(string $folder, array $more = []): array {
@@ -86,12 +97,51 @@ final class InboxTags {
 			}
 		}
 
-		return ['ids' => $ids, 'names' => $found, 'missing' => $missing];
+		$fields = [UploadLists::CORRESPONDENTS => null, UploadLists::DOCUMENT_TYPES => null];
+		foreach ($this->fieldsOf($folder) as $list => $field) {
+			$entry = $this->lists->names[$list]->find($field->name);
+			if ($entry === null || $entry['id'] === null) {
+				$missing[] = $field->folder;
+				$this->unknownFields[mb_strtolower($field->folder)] ??= $field->folder;
+				continue;
+			}
+			$fields[$list] = ['id' => $entry['id'], 'name' => $entry['name']];
+		}
+
+		return [
+			'ids' => $ids,
+			'names' => $found,
+			'missing' => $missing,
+			'correspondent' => $fields[UploadLists::CORRESPONDENTS],
+			'documentType' => $fields[UploadLists::DOCUMENT_TYPES],
+		];
+	}
+
+	/**
+	 * The folders that name a correspondent or a document type, the deepest one for each.
+	 *
+	 * @return array<UploadLists::CORRESPONDENTS|UploadLists::DOCUMENT_TYPES, InboxFolderField>
+	 */
+	private function fieldsOf(string $folder): array {
+		$fields = [];
+		foreach ($this->foldersOf($folder) as $name) {
+			$field = InboxFolderField::of($name);
+			if ($field !== null) {
+				$fields[$field->list] = $field;
+			}
+		}
+
+		return $fields;
+	}
+
+	/** @return list<string> the folders below the inbox that hold a file, with "Subfolders become tags", and none otherwise */
+	private function foldersOf(string $folder): array {
+		return $this->config->inboxFolderTags && $folder !== '' ? explode('/', $folder) : [];
 	}
 
 	/** @return list<string> the names of the tags of a file in $folder: those for every import, and with "Subfolders become tags" its folders */
 	private function namesFor(string $folder): array {
-		return $this->config->inboxFolderTags && $folder !== '' ? [...$this->defaultNames, ...explode('/', $folder)] : $this->defaultNames;
+		return [...$this->defaultNames, ...array_values(array_filter($this->foldersOf($folder), static fn (string $name): bool => InboxFolderField::of($name) === null))];
 	}
 
 	/** Whether the files of the inbox get tags at all. */
@@ -99,14 +149,20 @@ final class InboxTags {
 		return $this->config->inboxFolderTags || $this->defaultNames !== [];
 	}
 
-	/** Whether Paperless couldn't list its tags in this run, so that no file that needs them can go. */
+	/** Whether Paperless couldn't give one of the lists in this run, so that no file that needs it can go. */
 	public function unavailable(): bool {
-		return $this->tags->unavailable();
+		return array_filter($this->lists->names, static fn (UploadNames $names): bool => $names->unavailable()) !== [];
 	}
 
 	/** Whether a file in $folder, as forFolder() takes it, can't go in this run for that reason; one that gets no tag can. */
 	public function unavailableFor(string $folder): bool {
-		return $this->unavailable() && $this->namesFor($folder) !== [];
+		return ($this->tags->unavailable() && $this->namesFor($folder) !== [])
+			|| array_filter($this->fieldsOf($folder), fn (InboxFolderField $field): bool => $this->lists->names[$field->list]->unavailable()) !== [];
+	}
+
+	/** @return list<string> the folders whose correspondent or document type Paperless doesn't have, each once, as it was written first */
+	public function unknownFields(): array {
+		return array_values($this->unknownFields);
 	}
 
 	/**

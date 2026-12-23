@@ -15,8 +15,9 @@
 # of a list, the tasks of an upload, a failed and a refused upload, and the checksums of
 # the metadata against those of the downloads, and on 3.x the versions of a document. Then the
 # app runs against it in Nextcloud: the export, with the metadata next to the archive, a new
-# title, the trash of Paperless and back, on 3.x a new version of another type, and the inbox,
-# with a file that Paperless takes and one that it can't read.
+# title, the trash of Paperless and back, a saved view, on 3.x a new version of another type, and
+# the inbox, with a file that Paperless takes, in a folder that names its document type and its
+# correspondent, and one that it can't read.
 #
 # The answers of Paperless become the fixtures of the unit tests in
 # tests/fixtures/paperless-ngx-<line>/, the same bytes in every run of one image: contract.py
@@ -187,6 +188,7 @@ nextcloud_request --request POST \
 	--data-urlencode 'settings[delete_inbox_after_success]=1' \
 	--data-urlencode 'settings[inbox_tags]=contract, Nextcloud' \
 	--data-urlencode 'settings[inbox_create_tags]=1' \
+	--data-urlencode 'settings[inbox_folder_tags]=1' \
 	--data-urlencode 'settings[conflict_mode]=replace' \
 	--data-urlencode 'settings[write_metadata]=1' \
 	--data-urlencode "token=$(contract token)" \
@@ -228,6 +230,25 @@ assert_missing "${TRASHED}"
 assert_content invoice "${RESTORED}"
 echo "The export, the move and the trash pass after ${SECONDS} s."
 
+# The archive of a saved view of the invoices: the copy of the statement goes. Once someone deletes
+# the view, no run changes a copy, which the lookup says without a line in the log, that of a run
+# that fails. Without the view, the statement comes back.
+occ config:app:set paperless_sync saved_view --value="$(contract view)" --type=integer --lazy >/dev/null
+sync_run view
+assert_content invoice "${RESTORED}"
+assert_missing "${EXPORTED[1]}"
+contract view-gone
+occ paperless_sync:explain "P$(contract id invoice)" > "${TMP_DIR}/view-gone.txt" 2>&1 || true
+if ! grep --fixed-strings 'Paperless does not show the account of the app the saved view Contract invoices' "${TMP_DIR}/view-gone.txt" >/dev/null; then
+	echo "The lookup does not say that the saved view is gone: $(cat "${TMP_DIR}/view-gone.txt")" >&2
+	exit 1
+fi
+nextcloud_request --request POST --data-urlencode 'settings[saved_view]=0' \
+	--output "${TMP_DIR}/view-off-settings.json" "${BASE_URL}/apps/paperless_sync/settings"
+sync_run view-off
+assert_content statement "${PATHS[0]}"
+echo "The archive of a saved view passes after ${SECONDS} s."
+
 # Paperless-ngx 3.x keeps versions of a document and serves the newest: a text as the newest
 # version of the invoice, without an archived version, gives the copy its content and its
 # extension, and the copy keeps its ID through the move.
@@ -246,14 +267,19 @@ fi
 
 # The inbox: a PDF that Paperless takes, and one that it can't read. The first run uploads
 # both, with the tag Contract, which contract.py made, and the tag Nextcloud, which the run
-# creates; the second reads their tasks once Paperless has ended them.
-contract pdf receipt.pdf | dav_put 'Documents/Paperless/Inbox/receipt.pdf'
+# creates, and the first one in folders that name its document type and its correspondent; the
+# second reads their tasks once Paperless has ended them.
+FIELDS='Documents/Paperless/Inbox/Type%3DInvoice/Correspondent%3DExample%20GmbH'
+for folder in "${FIELDS%/*}" "${FIELDS}"; do
+	dav_status MKCOL "${folder}" >/dev/null
+done
+contract pdf receipt.pdf | dav_put "${FIELDS}/receipt.pdf"
 printf '%%PDF-1.4 Synthetic broken contract test file.\n' | dav_put 'Documents/Paperless/Inbox/broken.pdf'
 sync_run import-submitted
 contract wait
 sync_run import-ended
 contract imported receipt.pdf "${PATHS[0]}"
-assert_missing 'Documents/Paperless/Inbox/receipt.pdf'
+assert_missing "${FIELDS}/receipt.pdf"
 assert_missing 'Documents/Paperless/Inbox/broken.pdf'
 # The reason of Paperless next to the file in the error folder.
 if ! dav_get "${PATHS[1]}.error.txt" | grep --fixed-strings 'broken.pdf: Error occurred while consuming document broken.pdf' >/dev/null; then

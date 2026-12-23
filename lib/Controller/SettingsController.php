@@ -39,7 +39,7 @@ final class SettingsController extends Controller {
 
 	/** The settings of the page that decide the path of a document or whether a run skips it; the preview takes the others as saved. */
 	private const PREVIEW_SETTINGS = [
-		'path_template', 'follow_storage_paths', 'prefer_archive', 'skip_inbox', 'excluded_tags', 'included_tags',
+		'path_template', 'follow_storage_paths', 'prefer_archive', 'skip_inbox', 'excluded_tags', 'included_tags', 'saved_view',
 		'empty_correspondent', 'empty_document_type', 'empty_date', 'untitled',
 	];
 
@@ -136,7 +136,7 @@ final class SettingsController extends Controller {
 			$tested = $config->enabled || $tokenEntered;
 			if ($tested) {
 				$onlyForTheSchedule = !$tokenEntered;
-				$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers());
+				$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers(), $this->configService->knownView());
 				foreach ($checks as $check) {
 					if ($check->blocks()) {
 						return $this->refusal($check, $checks, $onlyForTheSchedule);
@@ -146,7 +146,7 @@ final class SettingsController extends Controller {
 				$onlyForTheSchedule = false;
 			}
 
-			$saved = $this->configService->save($settings, $token, $tested ? $this->checklist->listedTags : null);
+			$saved = $this->configService->save($settings, $token, $tested ? $this->checklist->listedTags : null, $tested ? $this->checklist->listedView : null);
 			if ($tested) {
 				$this->status->checkedConnection($saved->paperlessUrl, self::passed($checks));
 			}
@@ -187,7 +187,7 @@ final class SettingsController extends Controller {
 	public function test(array $settings = [], #[\SensitiveParameter] string $token = ''): JSONResponse {
 		try {
 			$config = $this->configService->validate($settings, $token);
-			$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers());
+			$checks = $this->checklist->checks($config, $this->configService->resolveToken($token, $config->paperlessUrl), $this->configService->knownTags(), $this->configService->knownUsers(), $this->configService->knownView());
 		} catch (InvalidArgumentException $exception) {
 			return $this->invalid($exception);
 		}
@@ -270,6 +270,39 @@ final class SettingsController extends Controller {
 	}
 
 	/**
+	 * The saved views that Paperless shows the account of the app, for the page to offer for the
+	 * archive, in the order of their names, read with the stored URL and token as tags() reads the
+	 * tags. Two views may have one name, as of two owners, so each comes with its ID.
+	 */
+	#[FrontpageRoute(verb: 'GET', url: '/settings/paperless/views')]
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function views(): JSONResponse {
+		[$config, $connection] = $this->configService->snapshot();
+		if ($config->paperlessUrl === '' || !$config->tokenConfigured) {
+			return new JSONResponse(['message' => $this->l10n->t('Save the connection to Paperless first; then its saved views appear here.')], Http::STATUS_CONFLICT);
+		}
+		try {
+			$names = $this->clients->connect($connection)->savedViews();
+		} catch (PaperlessLocalNetworkException $exception) {
+			return new JSONResponse(
+				['message' => $exception->translated($this->l10n), 'setting' => PaperlessLocalNetworkException::SETTING],
+				Http::STATUS_BAD_GATEWAY,
+			);
+		} catch (\Throwable $exception) {
+			return new JSONResponse(['message' => $exception->getCode() === Http::STATUS_FORBIDDEN
+				? $this->l10n->t('To choose a saved view, give the account of the app the permission View for Saved Views in Paperless, under Users & Groups.')
+				: $this->l10n->t('Paperless did not list its saved views: %s', [$exception->getMessage()])], Http::STATUS_BAD_GATEWAY);
+		}
+		uasort($names, strnatcasecmp(...));
+		$views = [];
+		foreach ($names as $id => $name) {
+			$views[] = ['id' => (int)$id, 'name' => $name];
+		}
+
+		return new JSONResponse(['views' => $views]);
+	}
+
+	/**
 	 * Disconnecting deletes the token, also only with the password confirmed. The answer is the
 	 * configuration that stays, for the page to show.
 	 */
@@ -335,7 +368,7 @@ final class SettingsController extends Controller {
 			return new JSONResponse(['message' => $this->l10n->t('Paperless did not set up the account: %s', [$exception->getMessage()])], Http::STATUS_BAD_GATEWAY);
 		}
 		try {
-			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags(), $this->configService->knownUsers());
+			$checks = $this->checklist->checks($config, $account['token'], $this->configService->knownTags(), $this->configService->knownUsers(), $this->configService->knownView());
 			foreach ($checks as $check) {
 				if ($check->blocks()) {
 					$refusal = $this->refusal($check, $checks, false);
@@ -347,7 +380,7 @@ final class SettingsController extends Controller {
 				}
 			}
 
-			$saved = $this->configService->save($settings, $account['token'], $this->checklist->listedTags);
+			$saved = $this->configService->save($settings, $account['token'], $this->checklist->listedTags, $this->checklist->listedView);
 			$this->status->checkedConnection($saved->paperlessUrl, self::passed($checks));
 
 			return new JSONResponse([

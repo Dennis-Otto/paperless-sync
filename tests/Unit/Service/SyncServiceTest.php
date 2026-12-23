@@ -3256,6 +3256,53 @@ final class SyncServiceTest extends TestCase {
 		self::assertSame(1, $this->paperless->tagReads, 'A run reads the tags of Paperless once.');
 	}
 
+	/** A folder that names a document type or a correspondent of Paperless gives its files that one instead of a tag, also after a rename there; one that Paperless doesn't have is said once, and the file goes without it. */
+	public function testAFolderOfTheInboxSetsTheDocumentTypeAndTheCorrespondent(): void {
+		$this->configService->save(['export_enabled' => false, 'inbox_folder_tags' => true]);
+		$this->paperless->tagInfo = ['names' => ['5' => 'Steuer'], 'inbox' => []];
+		$this->paperless->documentTypes = ['7' => 'Rechnung'];
+		$this->paperless->correspondents = ['4' => 'Example GmbH'];
+		$inbox = 'Dokumente/Paperless/Eingang/';
+		$this->storage->files[$inbox . 'Dokumenttyp=Rechnung/Steuer/Korrespondent=Example GmbH/a.pdf'] = '%PDF-a';
+		$this->storage->files[$inbox . 'Dokumenttyp=Rechnugn/b.pdf'] = '%PDF-b';
+		$this->logger->expects(self::once())->method('warning')->with('Paperless shows the account of Paperless Sync no document type or correspondent for the folders {names} of the inbox, so their files went to Paperless without it. Create it in Paperless, or share it with the account.', ['names' => 'Dokumenttyp=Rechnugn']);
+		$lines = [
+			"IMPORT: {$inbox}Dokumenttyp=Rechnugn/b.pdf",
+			"IMPORT: {$inbox}Dokumenttyp=Rechnung/Steuer/Korrespondent=Example GmbH/a.pdf (tags: Steuer; document type: Rechnung; correspondent: Example GmbH)",
+			'FOLDERS UNKNOWN: Paperless shows the account no document type or correspondent for Dokumenttyp=Rechnugn, so the files of the inbox go to Paperless without it. Create it in Paperless, or share it with the account.',
+		];
+
+		self::assertSame($lines, $this->service->run(true)->actions);
+		$report = $this->service->run();
+
+		self::assertSame($lines, $report->actions);
+		self::assertSame(['tags' => 'Steuer', 'documentType' => 'Rechnung', 'correspondent' => 'Example GmbH'], $report->entries[1]['values'] ?? null);
+		self::assertSame(['type' => 'fields-unknown', 'values' => ['names' => 'Dokumenttyp=Rechnugn', 'count' => 1]], $report->entries[2]);
+		self::assertSame(['a.pdf' => [5], 'b.pdf' => []], array_replace(['a.pdf' => null], $this->paperless->uploadTags));
+		self::assertSame(['correspondent' => 4, 'documentType' => 7], $this->paperless->uploadFields['a.pdf']);
+		self::assertSame(['correspondent' => null, 'documentType' => null], $this->paperless->uploadFields['b.pdf']);
+
+		$this->paperless->documentTypes = ['7' => 'Beleg'];
+		$this->storage->files[$inbox . 'Dokumenttyp=Rechnung/c.pdf'] = '%PDF-c';
+		$this->service->run();
+		self::assertSame(['correspondent' => null, 'documentType' => 7], $this->paperless->uploadFields['c.pdf']);
+	}
+
+	/** The files of a folder that names a document type wait while Paperless refuses the list, as those that need a tag do; the others go. */
+	public function testWithoutTheListOfTheDocumentTypesOnlyItsFilesWait(): void {
+		$this->configService->save(['export_enabled' => false, 'inbox_folder_tags' => true]);
+		$this->paperless->documentTypesException = new RuntimeException('Paperless could not read /api/document_types/: HTTP 403.');
+		$inbox = 'Dokumente/Paperless/Eingang/';
+		$this->storage->files[$inbox . 'Typ=Rechnung/a.pdf'] = '%PDF-a';
+		$this->storage->files[$inbox . 'Typ=Rechnung/b.pdf'] = '%PDF-b';
+		$this->storage->files[$inbox . 'z.pdf'] = '%PDF-z';
+
+		$report = $this->service->run();
+
+		self::assertSame(['z.pdf'], array_keys($this->paperless->uploads));
+		self::assertSame([1, 1], [$report->errors, $report->skipped], 'The failure is named once.');
+	}
+
 	public function testEveryImportGetsTheTagsForEveryImport(): void {
 		$this->configService->save(['export_enabled' => false, 'inbox_tags' => 'scanned, Steuer']);
 		// Two tags whose names differ in their case alone, such as of two owners: the oldest.

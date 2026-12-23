@@ -131,6 +131,7 @@ A run without either variable runs everything, which is what the CI does: `scrip
 | `status` | the status after all of the above, and what the mock saw of them |
 | `restore` | a document that comes back, after its deletion and from the trash of Paperless |
 | `conflicts` | a file of the user at the path of a document, with `skip` and `replace` |
+| `saved-view` | the archive of a saved view of Paperless, set with `occ`: a new name, an empty view and a search index that Paperless builds anew, which remove no copy, and a view that shows other documents |
 | `left-out` | pages that shift during a run and leave out a document that Paperless still has |
 | `vanished` | a document that vanishes without the trash, through its grace runs |
 | `names` | titles and long names that the path template keeps as text and shortens |
@@ -141,7 +142,7 @@ A run without either variable runs everything, which is what the CI does: `scrip
 | `account` | the setup of the account of the app with the token of a superuser |
 | `clean-log` | no error of the app and no token in the log of Nextcloud |
 | `old-paperless` | a Paperless-ngx 2.15 without version 9 of the API |
-| `unknown-tag` | a tag to mirror that Paperless doesn't have |
+| `unknown-tag` | a tag to mirror that Paperless doesn't have, and a saved view that is gone |
 | `unreachable` | a run without Paperless, which keeps the token out of the log |
 | `repointed-url` | a Paperless URL changed past the settings page, which doesn't get the token |
 | `failing-mirror` | a mirror that keeps failing and recovers: notifications, setup check, status API and the health check with its token |

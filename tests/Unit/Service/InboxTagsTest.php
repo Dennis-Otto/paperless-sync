@@ -65,7 +65,7 @@ final class InboxTagsTest extends TestCase {
 	public function testAFileInTheInboxItselfNeedsNoListOfTheTags(): void {
 		$tags = $this->tags(['inbox_folder_tags' => true]);
 
-		self::assertSame(['ids' => [], 'names' => [], 'missing' => []], $tags->forFolder(''));
+		self::assertSame(self::fileTags(), $tags->forFolder(''));
 		self::assertSame(0, $this->paperless->tagReads);
 	}
 
@@ -108,10 +108,77 @@ final class InboxTagsTest extends TestCase {
 	public function testANameWithoutATagIsReportedOnceAsItWasWrittenFirst(): void {
 		$tags = $this->tags(['inbox_folder_tags' => true]);
 
-		self::assertSame(['ids' => [], 'names' => [], 'missing' => ['Steuer', '2026']], $tags->forFolder('Steuer/2026'));
-		self::assertSame(['ids' => [], 'names' => [], 'missing' => ['steuer']], $tags->forFolder('steuer'));
+		self::assertSame(self::fileTags(['missing' => ['Steuer', '2026']]), $tags->forFolder('Steuer/2026'));
+		self::assertSame(self::fileTags(['missing' => ['steuer']]), $tags->forFolder('steuer'));
 
 		self::assertSame(['Steuer', '2026'], $tags->unknown());
+	}
+
+	/** @return iterable<string, array{string, array<string, mixed>}> the folder of a file and what the file gets */
+	public static function fields(): iterable {
+		$invoice = ['id' => 7, 'name' => 'Invoice'];
+		$example = ['id' => 4, 'name' => 'Example GmbH'];
+		yield 'a document type' => ['Type=Invoice', ['documentType' => $invoice]];
+		yield 'a correspondent' => ['Correspondent=Example GmbH', ['correspondent' => $example]];
+		yield 'both, and a tag' => ['Steuer/Type=Invoice/Correspondent=Example GmbH', ['ids' => [5], 'names' => ['Steuer'], 'correspondent' => $example, 'documentType' => $invoice]];
+		yield 'in German, in another case and with spaces' => [' dokumenttyp = invoice /KORRESPONDENT=example gmbh', ['correspondent' => $example, 'documentType' => $invoice]];
+		yield 'in Spanish, French and Dutch' => ['Tipo=Invoice/Correspondant=Example GmbH', ['correspondent' => $example, 'documentType' => $invoice]];
+		yield 'in Chinese, with the sign of its keyboard' => ['文档类型＝Invoice/聯絡人＝Example GmbH', ['correspondent' => $example, 'documentType' => $invoice]];
+		yield 'the deeper of two' => ['Type=Letter/Type=Invoice', ['documentType' => $invoice]];
+		yield 'a name with an equals sign' => ['Type=A=B', ['documentType' => ['id' => 9, 'name' => 'A=B']]];
+		yield 'one that Paperless does not have' => ['Type=Invoce', ['missing' => ['Type=Invoce']]];
+		yield 'no name' => ['Type=', ['missing' => ['Type=']]];
+		yield 'another word, which is a tag' => ['Year=2026', ['missing' => ['Year=2026']]];
+	}
+
+	/** @param array<string, mixed> $expected */
+	#[DataProvider('fields')]
+	public function testAFolderMayNameTheDocumentTypeOrTheCorrespondent(string $folder, array $expected): void {
+		$this->paperless->tagInfo = ['names' => ['5' => 'Steuer'], 'inbox' => []];
+		$this->paperless->documentTypes = ['7' => 'Invoice', '8' => 'Letter', '9' => 'A=B'];
+		$this->paperless->correspondents = ['4' => 'Example GmbH'];
+
+		self::assertSame(self::fileTags($expected), $this->tags(['inbox_folder_tags' => true])->forFolder($folder));
+		self::assertSame(self::fileTags(), $this->tags(['inbox_folder_tags' => false])->forFolder($folder), 'Without "Subfolders become tags", a folder is a folder.');
+	}
+
+	/** Each folder that names something Paperless doesn't have, once; "Create missing tags" makes no type or correspondent. */
+	public function testAnUnknownDocumentTypeIsReportedOnce(): void {
+		$tags = $this->tags(['inbox_folder_tags' => true, 'inbox_create_tags' => true]);
+
+		$tags->forFolder('Type=Invoce');
+		$tags->forFolder('type=invoce/Correspondent=Nobody');
+
+		self::assertSame(['Type=Invoce', 'Correspondent=Nobody'], $tags->unknownFields());
+		self::assertSame([], $tags->unknown());
+		self::assertSame([], $this->paperless->createdTags);
+	}
+
+	/** Without the list of the document types, only the files that need it wait. */
+	public function testAListOfTheDocumentTypesThatFailedHoldsOnlyTheFilesThatNeedIt(): void {
+		$failure = $this->paperless->documentTypesException = new RuntimeException('Paperless could not read /api/document_types/: HTTP 403.');
+		$tags = $this->tags(['inbox_folder_tags' => true]);
+		try {
+			$tags->forFolder('Type=Invoice');
+			self::fail('A file that needs a document type must wait for it.');
+		} catch (RuntimeException $exception) {
+			self::assertSame($failure, $exception);
+		}
+
+		self::assertTrue($tags->unavailable());
+		self::assertTrue($tags->unavailableFor('Type=Letter'));
+		self::assertFalse($tags->unavailableFor('Correspondent=Example GmbH'));
+		self::assertFalse($tags->unavailableFor('Steuer'));
+	}
+
+	/**
+	 * What a file gets, nothing but $values.
+	 *
+	 * @param array<string, mixed> $values
+	 * @return array<string, mixed>
+	 */
+	private static function fileTags(array $values = []): array {
+		return array_replace(['ids' => [], 'names' => [], 'missing' => [], 'correspondent' => null, 'documentType' => null], $values);
 	}
 
 	/** @param array<string, mixed> $settings */

@@ -59,7 +59,7 @@ def account(user_id, username, permissions):
 
 
 ACCOUNTS = {
-    TOKEN: account(OWNER_ID, "nextcloud", [*RUN_PERMISSIONS, "view_uisettings", "view_group"]),
+    TOKEN: account(OWNER_ID, "nextcloud", [*RUN_PERMISSIONS, "view_uisettings", "view_group", "view_savedview"]),
     VIEW_ONLY_TOKEN: account(
         2,
         "nextcloud-view-only",
@@ -86,6 +86,7 @@ VIEW_PERMISSIONS = {
     "/api/tasks/": "view_paperlesstask",
     "/api/ui_settings/": "view_uisettings",
     "/api/groups/": "view_group",
+    "/api/saved_views/": "view_savedview",
 }
 # The tags of the household of the tests; insurance is in lower case, as the folders of the
 # inbox may name it in another case. No document has Private or Draft, which the settings page
@@ -98,8 +99,21 @@ TAGS = [
     {"id": 12, "name": "Draft", "is_inbox_tag": False},
     {"id": 13, "name": "Tax, 2026", "is_inbox_tag": False},
 ]
-# A form field tags of an upload, as Guzzle writes it: its headers, an empty line and the ID.
-TAG_FIELD = re.compile(rb'name="tags"\r\n(?:[^\r\n]+\r\n)*\r\n(\d+)\r\n')
+# A form field of an upload that names a tag, the correspondent or the document type, as Guzzle
+# writes it: its headers, an empty line and the ID.
+ID_FIELD = re.compile(rb'name="(tags|correspondent|document_type)"\r\n(?:[^\r\n]+\r\n)*\r\n(\d+)\r\n')
+# The saved view of the household, by what someone in Paperless makes of it (/control/view/<state>):
+# its name and its rules, by the numbers of Paperless. 4 is a document type, 0 a part of the title,
+# 6 a tag, here one that no document has, and 20 a search, which the search index answers.
+VIEW_ID = 3
+VIEW_STATES = {
+    "invoices": ("Household invoices", [{"rule_type": 4, "value": "7"}]),
+    "renamed": ("Invoices of the household", [{"rule_type": 4, "value": "7"}]),
+    "statements": ("Household invoices", [{"rule_type": 0, "value": "statement"}]),
+    "empty": ("Household invoices", [{"rule_type": 6, "value": "10"}]),
+    "search": ("Household invoices", [{"rule_type": 20, "value": "statement"}]),
+    "deleted": None,
+}
 # The content of P123 after /control/content/revised, as after a new scan in Paperless.
 REVISED_CONTENT = b"%PDF-1.4\nSynthetic Paperless archive document P123, revised.\n%%EOF\n"
 # The newest version of P123 after /control/version/text, as Paperless-ngx 3.x keeps versions of a
@@ -185,6 +199,10 @@ def reset_state():
                 "createdTags": [],
                 # The names that someone in Paperless gave its tags since, by their IDs.
                 "tagNames": {},
+                # What someone in Paperless made of the saved view, and whether the search index holds
+                # the documents, or none, as while Paperless builds it anew (/control/search-index/empty).
+                "savedView": "invoices",
+                "searchIndex": True,
                 "tasks": {},
                 "paperless": "3.3.0",
                 # The API version that each request asked for, "none" without one.
@@ -417,6 +435,38 @@ def versioned(item):
     return {**item, "modified": VERSION_MODIFIED, "versions": [newest, first]}
 
 
+def saved_views():
+    """The saved views that Paperless shows the account of the app."""
+    with LOCK:
+        state = VIEW_STATES[STATE["savedView"]]
+        views = showcase.VIEWS if STATE["scenario"] in showcase.SCENARIOS else [] if state is None else [(VIEW_ID, *state)]
+    return [
+        {"id": view_id, "name": name, "icon": "funnel", "sort_field": "created", "sort_reverse": True, "filter_rules": rules, "owner": OWNER_ID}
+        for view_id, name, rules in views
+    ]
+
+
+def filtered(documents, query):
+    """The documents that the filters of a request leave, as those of the rules of a saved view. A
+    search finds what the index holds: a word in a title, or every document that was added at some
+    time, by which the app asks what the index holds at all."""
+    wanted = {key: values[0] for key, values in query.items()}
+    if "id__in" in wanted:
+        documents = [item for item in documents if str(item["id"]) in wanted["id__in"].split(",")]
+    if "document_type__id" in wanted:
+        documents = [item for item in documents if str(item["document_type"]) == wanted["document_type__id"]]
+    if "tags__id__all" in wanted:
+        documents = [item for item in documents if set(wanted["tags__id__all"].split(",")) <= {str(tag) for tag in item["tags"]}]
+    title = wanted.get("title_search", "").lower()
+    documents = [item for item in documents if title in item["title"].lower()]
+    if "query" in wanted or "title_search" in wanted:
+        with LOCK:
+            indexed = STATE["searchIndex"]
+        word = "" if wanted.get("query", "").startswith("added:[") else wanted.get("query", "").lower()
+        documents = [item for item in documents if indexed and word in item["title"].lower()]
+    return documents
+
+
 def restored():
     # Paperless writes the time of the restore into the document, so the app compares
     # its checksum before it moves the copy back.
@@ -618,8 +668,10 @@ class Handler(BaseHTTPRequestHandler):
                 found.sort(key=lambda item: item["id"], reverse=True)
             self._page(found)
         elif parsed.path == "/api/documents/":
+            # The documents that a saved view shows come with their IDs alone, and are no scan of a run.
+            documents = filtered(documents, query)
             # Paperless-ngx sends only the fields that a request names, and the scan of a run names them.
-            if "ordering" in query:
+            if "ordering" in query and query.get("fields") != ["id"]:
                 with LOCK:
                     STATE["documentScans"].append(
                         {"ordering": query["ordering"][0], "fields": query.get("fields", [""])[0], "fullPerms": query.get("full_perms", [""])[0]}
@@ -653,6 +705,16 @@ class Handler(BaseHTTPRequestHandler):
             self._page(showcase.TAGS if self._showcase() else tags)
         elif parsed.path == "/api/groups/":
             self._page(GROUPS)
+        elif parsed.path == "/api/saved_views/":
+            self._page(saved_views())
+        elif match := re.fullmatch(r"/api/saved_views/(\d+)/", parsed.path):
+            view = next((view for view in saved_views() if view["id"] == int(match.group(1))), None)
+            if "view_savedview" not in account_of(token)["permissions"]:
+                self._json(403, FORBIDDEN)
+            elif view is None:
+                self._json(404, {"detail": "No SavedView matches the given query."})
+            else:
+                self._json(200, view)
         elif parsed.path == "/api/users/" and superuser(token):
             # As a superuser sees them, with the filter of their username.
             username = query.get("username__iexact", [None])[0]
@@ -756,6 +818,19 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 STATE["scenario"] = scenario
             self._json(200, {"scenario": scenario})
+            return
+        if match := re.fullmatch(r"/control/view/(\w+)", parsed.path):
+            if match.group(1) not in VIEW_STATES:
+                self._json(400, {"detail": "Unknown state of the saved view"})
+                return
+            with LOCK:
+                STATE["savedView"] = match.group(1)
+            self._json(200, {"savedView": match.group(1)})
+            return
+        if match := re.fullmatch(r"/control/search-index/(empty|built)", parsed.path):
+            with LOCK:
+                STATE["searchIndex"] = match.group(1) == "built"
+            self._json(200, {"searchIndex": match.group(1)})
             return
         if parsed.path.startswith("/control/content/"):
             content = parsed.path.rsplit("/", 1)[-1]
@@ -918,8 +993,10 @@ class Handler(BaseHTTPRequestHandler):
                     "taskId": task_id,
                     "filename": filename,
                     "containsFixture": b"Synthetic inbox PDF" in body,
-                    # The IDs of the tags of the new document: one form field tags for each.
-                    "tags": [int(tag) for tag in TAG_FIELD.findall(body)],
+                    # The IDs of the tags of the new document, one form field tags for each, and
+                    # those of its correspondent and its document type.
+                    "tags": [int(value) for name, value in ID_FIELD.findall(body) if name == b"tags"],
+                    "fields": {name.decode(): int(value) for name, value in ID_FIELD.findall(body) if name != b"tags"},
                 }
             )
             STATE["tasks"][task_id] = {"id": number, "filename": filename, "status": "pending", "result_data": None}

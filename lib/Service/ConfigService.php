@@ -13,6 +13,7 @@ use Exception;
 use OCA\PaperlessSync\AppInfo\AppConstants;
 use OCA\PaperlessSync\Model\Owners;
 use OCA\PaperlessSync\Model\PaperlessConnection;
+use OCA\PaperlessSync\Model\SavedView;
 use OCA\PaperlessSync\Model\SyncConfig;
 use OCP\DB\Exception as DatabaseException;
 use OCP\IAppConfig;
@@ -31,6 +32,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type Known from FollowedTags
  * @psalm-import-type KnownFields from FollowedFields
  * @psalm-import-type KnownUsers from FollowedUsers
+ * @psalm-import-type KnownView from MirroredView
  */
 final class ConfigService {
 	/**
@@ -53,10 +55,12 @@ final class ConfigService {
 	private const KNOWN_FIELDS_KEY = 'known_custom_fields';
 	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
 	private const KNOWN_TAGS_KEY = 'known_tags';
-	/** The IDs of the tags that uploads found, see uploadTags(); no setting. */
-	private const UPLOAD_TAGS_KEY = 'upload_tags';
+	/** The IDs of the tags, correspondents and document types that uploads found, see uploadNames(); no settings. */
+	private const UPLOAD_KEYS = [UploadLists::TAGS, UploadLists::CORRESPONDENTS, UploadLists::DOCUMENT_TYPES];
 	/** The user of Nextcloud of each user of Paperless, see knownUsers(); no setting. */
 	private const KNOWN_USERS_KEY = 'known_users';
+	/** The saved view that the archive mirrors, with its last name, see knownView(); no setting. */
+	private const KNOWN_VIEW_KEY = 'known_saved_view';
 
 	private const DEFAULTS = [
 		'paperless_url' => '',
@@ -94,6 +98,7 @@ final class ConfigService {
 		'follow_storage_paths' => false,
 		'user_tags' => '',
 		'upload_owner' => SyncConfig::UPLOAD_OWNER_ACCOUNT,
+		'saved_view' => 0,
 	];
 
 	/**
@@ -340,13 +345,15 @@ final class ConfigService {
 	 * Saves the settings. With $listedTags, the names of the tags of Paperless by their IDs as the
 	 * checklist of the save read them, it keeps the IDs of the tags that the settings name at once,
 	 * so that a tag that is renamed before the next run goes on doing what it did as well.
+	 * $listedView is the saved view of the settings as that checklist read it.
 	 *
 	 * @param array<string, mixed> $settings
 	 * @param array<string, string>|null $listedTags
 	 */
-	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = '', ?array $listedTags = null): SyncConfig {
+	public function save(array $settings, #[\SensitiveParameter] string $tokenCandidate = '', ?array $listedTags = null, ?SavedView $listedView = null): SyncConfig {
 		$config = $this->validate($settings, $tokenCandidate);
 		$token = $this->resolveToken($tokenCandidate, $config->paperlessUrl);
+		$sameConnection = $this->storedToken() === ['url' => $config->paperlessUrl, 'token' => $token];
 		$values = $config->jsonSerialize();
 
 		$mapping = [
@@ -364,7 +371,7 @@ final class ConfigService {
 			'ownership' => 'ownership', 'user_map' => 'userMap', 'user_group' => 'userGroup', 'follow_storage_paths' => 'followStoragePaths',
 			'user_tags' => 'userTags', 'empty_correspondent' => 'emptyCorrespondent', 'empty_document_type' => 'emptyDocumentType',
 			'empty_date' => 'emptyDate', 'untitled' => 'untitled', 'paperless_public_url' => 'paperlessPublicUrl',
-			'upload_owner' => 'uploadOwner',
+			'upload_owner' => 'uploadOwner', 'saved_view' => 'savedView',
 		];
 
 		foreach ($mapping as $key => $property) {
@@ -386,8 +393,24 @@ final class ConfigService {
 		} else {
 			$this->storeKnownTags($known);
 		}
+		$this->saveView($config->savedView, $listedView, $sameConnection);
 
 		return $this->get();
+	}
+
+	/**
+	 * Keeps the saved view that an administrator saved. With the connection that was stored before,
+	 * its ID is that of the page, which showed the view by its name; a view that was chosen with
+	 * another connection waits for a run or for another save to find it under the same name.
+	 */
+	private function saveView(int $id, ?SavedView $listed, bool $sameConnection): void {
+		$known = $this->knownView();
+		if ($id === 0) {
+			$this->storeKnownView(null);
+		} elseif ($sameConnection || $known === null || $known['id'] !== $id) {
+			$name = $listed !== null ? $listed->name : ($known !== null && $known['id'] === $id ? $known['name'] : '');
+			$this->storeKnownView(['id' => $id, 'name' => $name, 'other' => false]);
+		}
 	}
 
 	/**
@@ -461,9 +484,11 @@ final class ConfigService {
 	private function storeToken(string $url, #[\SensitiveParameter] string $token): void {
 		if ($this->storedToken() !== ['url' => $url, 'token' => $token]) {
 			$this->storeKnownTags(FollowedTags::ofAnotherConnection($this->knownTags()));
-			foreach ([self::UPLOAD_TAGS_KEY, self::KNOWN_FIELDS_KEY, self::KNOWN_USERS_KEY, SystemTagService::SOURCES] as $key) {
+			foreach ([...self::UPLOAD_KEYS, self::KNOWN_FIELDS_KEY, self::KNOWN_USERS_KEY, SystemTagService::SOURCES] as $key) {
 				$this->appConfig->deleteKey(AppConstants::APP_ID, $key);
 			}
+			$view = $this->knownView();
+			$this->storeKnownView($view !== null ? ['other' => true] + $view : null);
 		}
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, ['url' => $url, 'token' => $token]);
 		$this->rememberTokenUrl($url);
@@ -717,6 +742,11 @@ final class ConfigService {
 		$values['excluded_tags'] = implode(', ', InboxTags::names((string)$values['excluded_tags']));
 		$values['included_tags'] = implode(', ', InboxTags::names((string)$values['included_tags']));
 		$values['inbox_tags'] = implode(', ', InboxTags::names((string)$values['inbox_tags']));
+		$view = trim(self::scalarString($values['saved_view']));
+		if (preg_match('/^\d{1,18}$/', $view) !== 1) {
+			throw new InvalidSettingException('Choose a saved view of Paperless from the list, or every document.', [], 'saved_view');
+		}
+		$values['saved_view'] = (int)$view;
 		// Its members send files with the token of the app, so a typo must not leave the action to a
 		// group that someone could create later under that name.
 		$values['send_group'] = trim((string)$values['send_group']);
@@ -832,29 +862,36 @@ final class ConfigService {
 	}
 
 	/**
-	 * The tags of Paperless that uploads found by the name of a folder, of a rule of Flow or of the
-	 * tags for every import, each by its ID with the names that it had, the last one first, so that
-	 * such a name goes on giving its tag once someone renamed it in Paperless (UploadTags).
+	 * What uploads found in Paperless by the name of a folder, of a rule of Flow or of the tags for
+	 * every import, by the list of UploadLists: each by its ID with the names that it had, the last
+	 * one first, so that such a name goes on finding it once someone renamed it in Paperless
+	 * (UploadNames).
 	 *
-	 * @return array<int, list<string>>
+	 * @return array<UploadLists::*, array<int, list<string>>>
 	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
 	 */
-	public function uploadTags(): array {
+	public function uploadNames(): array {
 		$kept = [];
-		foreach ($this->storedList(self::UPLOAD_TAGS_KEY) as $id => $names) {
-			$names = self::texts($names);
-			if ($names !== []) {
-				$kept[(int)$id] = $names;
+		foreach (self::UPLOAD_KEYS as $key) {
+			$kept[$key] = [];
+			foreach ($this->storedList($key) as $id => $names) {
+				$names = self::texts($names);
+				if ($names !== []) {
+					$kept[$key][(int)$id] = $names;
+				}
 			}
 		}
 
 		return $kept;
 	}
 
-	/** Keeps the tags that the uploads of a run or of a round found. */
-	public function keepUploadTags(UploadTags $tags): void {
-		if ($tags->kept() !== $this->uploadTags()) {
-			$this->storeList(self::UPLOAD_TAGS_KEY, $tags->kept());
+	/** Keeps what the uploads of a run or of a round found. */
+	public function keepUploadNames(UploadLists $lists): void {
+		$before = $this->uploadNames();
+		foreach ($lists->names as $key => $names) {
+			if ($names->kept() !== ($before[$key] ?? [])) {
+				$this->storeList($key, $names->kept());
+			}
 		}
 	}
 
@@ -1012,6 +1049,45 @@ final class ConfigService {
 		}
 	}
 
+	/**
+	 * The saved view of the settings as the last run or save knew it: its ID, its name, by which the
+	 * page and the messages name it, and whether the connection to Paperless changed since, so that
+	 * the ID may be that of another view (MirroredView). A value that is no such view, such as one
+	 * that someone changed by hand, counts as none.
+	 *
+	 * @return KnownView|null
+	 * @psalm-suppress MixedAssignment the value of the config is checked before it is used
+	 */
+	public function knownView(): ?array {
+		$stored = $this->storedList(self::KNOWN_VIEW_KEY);
+		$id = $stored['id'] ?? null;
+		$name = $stored['name'] ?? null;
+
+		return is_int($id) && $id > 0 && is_string($name) ? ['id' => $id, 'name' => $name, 'other' => ($stored['other'] ?? null) === true] : null;
+	}
+
+	/** Keeps the saved view as a run read it, unless an administrator chose another one meanwhile; the log says a new name. */
+	public function keepView(SavedView $view): void {
+		$known = $this->knownView();
+		$this->appConfig->clearCache();
+		if ($this->appConfig->getValueInt(AppConstants::APP_ID, 'saved_view', 0, lazy: true) !== $view->id) {
+			return;
+		}
+		if ($known !== null && $known['id'] === $view->id && !in_array($known['name'], ['', $view->name], true)) {
+			$this->logger->warning('Paperless renamed the saved view {from} to {to}, whose documents the archive of Paperless Sync mirrors as before.', ['app' => AppConstants::APP_ID, 'from' => $known['name'], 'to' => $view->name]);
+		}
+		$this->storeKnownView(['id' => $view->id, 'name' => $view->name, 'other' => false]);
+	}
+
+	/** @param KnownView|null $view */
+	private function storeKnownView(?array $view): void {
+		if ($view === null) {
+			$this->appConfig->deleteKey(AppConstants::APP_ID, self::KNOWN_VIEW_KEY);
+		} elseif ($view !== $this->knownView()) {
+			$this->storeList(self::KNOWN_VIEW_KEY, $view);
+		}
+	}
+
 	/** @param KnownFields $known */
 	private function storeKnownFields(array $known): void {
 		if ($known !== $this->knownFields()) {
@@ -1105,7 +1181,7 @@ final class ConfigService {
 			(bool)$values['write_metadata'], (string)$values['send_group'], (string)$values['included_tags'],
 			(bool)$values['nextcloud_tags'], (string)$values['ownership'], (string)$values['user_map'],
 			(string)$values['user_group'], (bool)$values['follow_storage_paths'], (string)$values['user_tags'],
-			(string)$values['paperless_public_url'], (string)$values['upload_owner'],
+			(string)$values['paperless_public_url'], (string)$values['upload_owner'], (int)$values['saved_view'],
 		);
 	}
 }

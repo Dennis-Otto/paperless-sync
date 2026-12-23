@@ -47,6 +47,8 @@ final class ConnectionCheck {
 	public const EXCLUDED_TAGS = 'excluded_tags';
 	/** Whether Paperless has every tag that the lines of "Tags that a user may see" name. */
 	public const USER_TAGS = 'user_tags';
+	/** Whether the runs can follow the saved view that the archive mirrors, and how many documents it shows. */
+	public const SAVED_VIEW = 'saved_view';
 	/** Whether a share of the target user shows a user with tags more than their tags. */
 	public const TAG_SHARES = 'tag_shares';
 
@@ -148,6 +150,7 @@ final class ConnectionCheck {
 			self::OWNERS => $l10n->t('Users of Paperless'),
 			self::EXCLUDED_TAGS => $l10n->t('Excluded tags'),
 			self::USER_TAGS => $l10n->t('Tags that a user may see'),
+			self::SAVED_VIEW => $l10n->t('Saved view'),
 			self::TAG_SHARES => $l10n->t('Shares of the archive'),
 			default => $this->id,
 		};
