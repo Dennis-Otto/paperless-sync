@@ -6,15 +6,17 @@ All notable changes to this project are documented in this file.
 
 ## [1.12.0](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.1...v1.12.0) (2026-12-23)
 
-
 ### Features
 
-* look up where the copies of a document are, and monitor the mirror from a shell ([#729](https://github.com/Dennis-Otto/paperless-sync/issues/729)) ([5455107](https://github.com/Dennis-Otto/paperless-sync/commit/5455107b7c95b66a17f2d6a1f8a0c39f7b7ff51e))
+- **Look up a document:** someone misses a document in Nextcloud? Enter its ID on the settings page, and it says where its copies are, what the next run does with it, or which setting keeps it out, one click away. A click on the ID of a document in the report of a run does the same. On the server, `occ paperless_sync:explain 123` says the same.
+- **Monitoring from a shell:** `occ paperless_sync:status --health` tells by its exit code whether the mirror works, also when its runs have stopped although the last one ended well. The status and its JSON name the health and since when the runs fail. `occ paperless_sync:forget` has `--output=json`.
+- **No document twice:** a file with the content of one that Paperless still imports waits until that import has ended, also when it comes later, from another folder or with *Send to Paperless*.
 
+### Changes
 
-### Bug fixes
-
-* **i18n:** call the custom fields of Paperless Zusatzfelder in German, as Paperless does ([#730](https://github.com/Dennis-Otto/paperless-sync/issues/730)) ([5455107](https://github.com/Dennis-Otto/paperless-sync/commit/5455107b7c95b66a17f2d6a1f8a0c39f7b7ff51e))
+- **Send to Paperless:** when Paperless doesn't say within a day what became of a sent file, the app looks for a document with its content, and the sender hears either way how it ended. A folder with too many files is refused at once, instead of after Nextcloud has listed all of them.
+- **Settings page:** the lists of users and groups say when nobody matches what you type, and a refused folder name leads to its field.
+- **German:** the app calls the custom fields of Paperless *Zusatzfelder*, as Paperless itself does, in the settings, the messages, the documentation and the App Store.
 
 ## [1.11.1](https://github.com/Dennis-Otto/paperless-sync/compare/v1.11.0...v1.11.1) (2026-12-23)
 
