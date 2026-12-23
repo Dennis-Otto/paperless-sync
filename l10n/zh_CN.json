@@ -902,7 +902,8 @@
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流在添加或更改文档时会调用此 Webhook，文档的副本会在几秒内更新，而不必等待下次定时运行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前为止 %n 个文件"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless 已将自定义字段 {from} 重命名为 {to}：归档路径模板采用新名称，文件保留在原处。"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }

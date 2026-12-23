@@ -84,6 +84,7 @@ const EVERY_KIND = [
 	['TAGS UNKNOWN: Paperless shows the account no tag named 2026, so the files of the inbox go to Paperless without it. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".', { type: 'tags-unknown', values: { names: '2026', count: 1 } }],
 	['TAGS TAKEN: Nextcloud has tags named Invoice that Paperless Sync did not make, so the copies go without them. Rename the tag in Nextcloud or in Paperless.', { type: 'tags-taken', values: { names: 'Invoice', count: 1 } }],
 	['TAGS NOT CREATED: Nextcloud lets only users and the command line create tags, so the copies get the tags named Paid, Tax 2026 with the next run of the background jobs by cron or of occ paperless_sync:run.', { type: 'tags-not-created', values: { names: 'Paid, Tax 2026', count: 2 } }],
+	['FIELD RENAMED: Paperless renamed the custom field Nr to Invoice number, the archive path template takes the new name, and the files stay where they are.', { type: 'field-renamed', values: { from: 'Nr', to: 'Invoice number' } }],
 	['NEW TAG: Insurance', { type: 'new-tag', detail: 'Insurance' }],
 	['IMPORT: Documents/Paperless/Inbox/Insurance/policy.pdf (tags: Insurance)', { type: 'import', path: 'Documents/Paperless/Inbox/Insurance/policy.pdf', values: { tags: 'Insurance' } }],
 	['EXPORT P1: Documents/Paperless/Archive/invoice.pdf', { type: 'export', document: 1, path: 'Documents/Paperless/Archive/invoice.pdf' }],

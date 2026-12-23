@@ -29,6 +29,7 @@ use Psr\Log\LoggerInterface;
  * every request of every user.
  *
  * @psalm-import-type Known from FollowedTags
+ * @psalm-import-type KnownFields from FollowedFields
  * @psalm-import-type KnownUsers from FollowedUsers
  */
 final class ConfigService {
@@ -48,6 +49,8 @@ final class ConfigService {
 	private const TOKEN_URL_KEY = 'token_url';
 	/** The users whose archives the tags filled, see tagArchives(); no setting. */
 	private const TAG_ARCHIVES_KEY = 'tag_archives';
+	/** The IDs of the custom fields that the path template names, see knownFields(); no setting. */
+	private const KNOWN_FIELDS_KEY = 'known_custom_fields';
 	/** The IDs of the tags that the settings name, see knownTags(); no setting. */
 	private const KNOWN_TAGS_KEY = 'known_tags';
 	/** The IDs of the tags that uploads found, see uploadTags(); no setting. */
@@ -376,6 +379,7 @@ final class ConfigService {
 			}
 		}
 		$this->storeToken($config->paperlessUrl, $token);
+		$this->storeKnownFields(FollowedFields::stillNamed($this->pathTemplate, $config->pathTemplate, $this->knownFields()));
 		$known = FollowedTags::stillNamed($config, $this->knownTags());
 		if ($listedTags !== null) {
 			$this->keepTags(FollowedTags::of($config, $known, $listedTags));
@@ -457,7 +461,7 @@ final class ConfigService {
 	private function storeToken(string $url, #[\SensitiveParameter] string $token): void {
 		if ($this->storedToken() !== ['url' => $url, 'token' => $token]) {
 			$this->storeKnownTags(FollowedTags::ofAnotherConnection($this->knownTags()));
-			foreach ([self::UPLOAD_TAGS_KEY, self::KNOWN_USERS_KEY, SystemTagService::SOURCES] as $key) {
+			foreach ([self::UPLOAD_TAGS_KEY, self::KNOWN_FIELDS_KEY, self::KNOWN_USERS_KEY, SystemTagService::SOURCES] as $key) {
 				$this->appConfig->deleteKey(AppConstants::APP_ID, $key);
 			}
 		}
@@ -972,6 +976,46 @@ final class ConfigService {
 			if ($renamed !== $value) {
 				$this->appConfig->setValueString(AppConstants::APP_ID, $setting, $renamed, lazy: true);
 			}
+		}
+	}
+
+	/**
+	 * The custom fields of Paperless that the path template names, the names of each by its ID, as
+	 * the last run kept them, so that a renamed field stays in the template (FollowedFields). A value
+	 * that is no such list, such as one that someone changed by hand, counts as none.
+	 *
+	 * @return KnownFields
+	 */
+	public function knownFields(): array {
+		return array_filter(array_map(self::texts(...), $this->storedList(self::KNOWN_FIELDS_KEY)), static fn (array $names): bool => $names !== []);
+	}
+
+	/**
+	 * Keeps the custom fields as Paperless has them now, and gives the path template the new names of
+	 * the renamed ones, which the log says. An administrator may have saved the settings since
+	 * $followed read them, so the template is read anew, and only the names of the renamed fields
+	 * change.
+	 */
+	public function keepFields(FollowedFields $followed): void {
+		$this->storeKnownFields($followed->known);
+		if ($followed->renamed === []) {
+			return;
+		}
+		foreach ($followed->renamed as $from => $to) {
+			$this->logger->warning('Paperless renamed the custom field {from} to {to}, so Paperless Sync names it by its new name in the archive path template, and the files stay where they are.', ['app' => AppConstants::APP_ID, 'from' => $from, 'to' => $to]);
+		}
+		$this->appConfig->clearCache();
+		$template = $this->appConfig->getValueString(AppConstants::APP_ID, 'path_template', '', lazy: true);
+		$renamed = $this->pathTemplate->renameCustomFields($template, $followed->renamed);
+		if ($renamed !== $template) {
+			$this->appConfig->setValueString(AppConstants::APP_ID, 'path_template', $renamed, lazy: true);
+		}
+	}
+
+	/** @param KnownFields $known */
+	private function storeKnownFields(array $known): void {
+		if ($known !== $this->knownFields()) {
+			$this->storeList(self::KNOWN_FIELDS_KEY, $known);
 		}
 	}
 

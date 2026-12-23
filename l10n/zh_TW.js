@@ -903,7 +903,8 @@ OC.L10N.register(
 		"A workflow of Paperless calls this webhook when it adds or changes a document, and the copy of the document changes within seconds instead of with the next scheduled run.": "Paperless 的工作流程在新增或變更文件時會呼叫此 Webhook，文件的副本會在幾秒內更新，而不必等待下次排程執行。",
 		"_%n file so far_::_%n files so far_": [
 			"目前為止 %n 個檔案"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless 已將自訂欄位 {from} 重新命名為 {to}：封存路徑範本採用新名稱，檔案保留在原處。"
 	},
 	"nplurals=1; plural=0;"
 )

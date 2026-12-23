@@ -995,7 +995,8 @@ OC.L10N.register(
 			"%n fichero hasta ahora",
 			"%n ficheros hasta ahora",
 			"%n ficheros hasta ahora"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless cambió el nombre del campo personalizado {from} a {to}: la plantilla de ruta del archivo toma el nuevo nombre y los ficheros se quedan donde están."
 	},
 	"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 )

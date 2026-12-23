@@ -1091,6 +1091,7 @@
 			'trash-empty': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'field-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'user-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'excluded-tags-missing': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tags-taken': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1162,6 +1163,8 @@
 					values.added ? translate('Tags in Nextcloud added: {tags}', { tags: values.added }) : '',
 					values.removed ? translate('Tags in Nextcloud removed: {tags}', { tags: values.removed }) : '',
 				].filter(Boolean).join(' · ')
+			case 'field-renamed':
+				return translate('Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.', { from: values.from, to: values.to })
 			case 'user-renamed':
 				return translate('Paperless renamed the user {from} to {to}: "Paperless users with another Nextcloud ID" takes the new name, and their documents go to {user} as before.', { from: values.from, to: values.to, user: values.user })
 			case 'tag-renamed': {

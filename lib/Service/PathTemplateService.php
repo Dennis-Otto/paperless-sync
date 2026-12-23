@@ -233,8 +233,41 @@ final class PathTemplateService {
 	}
 
 	/**
+	 * The template with other names of its custom fields, such as those that renamed fields have now
+	 * (FollowedFields). A placeholder in quotes takes the other kind of quotes for a name that holds
+	 * its own; one that can't hold the new name, with a slash, a brace or both kinds of quotes, stays.
+	 *
+	 * @param array<string, string> $names the new names by those before
+	 */
+	public function renameCustomFields(string $template, array $names): string {
+		return preg_replace_callback(
+			self::PLACEHOLDER,
+			/** @param array<array-key, ?string> $match */
+			static function (array $match) use ($names): string {
+				$placeholder = (string)$match[0];
+				$new = $names[self::field($match) ?? ''] ?? null;
+				if ($new === null || preg_match('/[{}\/]/', $new) === 1) {
+					return $placeholder;
+				}
+				if ($match['name'] === null) {
+					return self::spelling(['field' => $new] + $match);
+				}
+				foreach ([$match['quote'], '"', "'"] as $quote) {
+					if (!str_contains($new, (string)$quote)) {
+						return self::spelling(['name' => $new, 'quote' => $quote] + $match);
+					}
+				}
+
+				return $placeholder;
+			},
+			$template,
+			flags: PREG_UNMATCHED_AS_NULL,
+		) ?? $template;
+	}
+
+	/**
 	 * Fails when the template uses a custom field that Paperless doesn't have, such as one with a
-	 * typo or one that was renamed: its value would be empty in the path of every document, which
+	 * typo, one that is gone or one that was renamed before a run knew it: its value would be empty in the path of every document, which
 	 * would move all of them.
 	 *
 	 * @param array<string, CustomField> $customFields the custom fields of Paperless, by their IDs

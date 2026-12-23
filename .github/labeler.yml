@@ -191,6 +191,7 @@
           - lib/Service/ExportPlanner.php
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
+          - lib/Service/FollowedFields.php
           - lib/Service/FollowedTags.php
           - lib/Service/FollowedUsers.php
           - lib/Service/UploadTags.php
@@ -218,6 +219,7 @@
           - tests/Unit/Notification/**
           - tests/Unit/SetupChecks/**
           - tests/Unit/Service/SyncServiceTest.php
+          - tests/Unit/Service/FollowedFieldsTest.php
           - tests/Unit/Service/FollowedTagsTest.php
           - tests/Unit/Service/UploadTagsTest.php
           - tests/Unit/Service/PerUserOwnershipTest.php

@@ -994,7 +994,8 @@
 			"%n fichier jusqu’ici",
 			"%n fichiers jusqu’ici",
 			"%n fichiers jusqu’ici"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless a renommé le champ personnalisé {from} en {to} : le modèle de chemin de l’archive prend le nouveau nom, et les fichiers restent où ils sont."
 	},
 	"pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

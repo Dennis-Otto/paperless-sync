@@ -948,7 +948,8 @@
 		"_%n file so far_::_%n files so far_": [
 			"%n Datei bisher",
 			"%n Dateien bisher"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless hat das Zusatzfeld {from} in {to} umbenannt: Die Archiv-Pfadvorlage übernimmt den neuen Namen, und die Dateien bleiben, wo sie sind."
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

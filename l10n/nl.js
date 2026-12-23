@@ -949,7 +949,8 @@ OC.L10N.register(
 		"_%n file so far_::_%n files so far_": [
 			"%n bestand tot nu toe",
 			"%n bestanden tot nu toe"
-		]
+		],
+		"Paperless renamed the custom field {from} to {to}: the archive path template takes the new name, and the files stay where they are.": "Paperless heeft het aangepaste veld {from} hernoemd naar {to}: het archiefpadsjabloon krijgt de nieuwe naam, en de bestanden blijven waar ze zijn."
 	},
 	"nplurals=2; plural=(n != 1);"
 )
