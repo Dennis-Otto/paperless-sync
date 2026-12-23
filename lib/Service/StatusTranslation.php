@@ -21,7 +21,8 @@ use OCP\IL10N;
  */
 final class StatusTranslation {
 	/**
-	 * The status, as StatusService::overview() gives it, with its error and its report translated.
+	 * The status, as StatusService::overview() gives it, with its error and its report translated,
+	 * and the setting that the error names as the way out, or ''.
 	 *
 	 * @param array{error: string, errorRecord: array<string, mixed>, report: array<string, mixed>, ...<string, mixed>} $status
 	 * @return array<string, mixed>
@@ -29,6 +30,7 @@ final class StatusTranslation {
 	public static function status(array $status, IL10N $l10n): array {
 		$error = RunError::stored($status['errorRecord']);
 		unset($status['errorRecord']);
+		$status['errorSetting'] = $error->setting ?? '';
 		if ($error !== null) {
 			$status['error'] = $error->translated($l10n);
 		}

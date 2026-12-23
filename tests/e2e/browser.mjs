@@ -33,6 +33,15 @@ import { join } from 'node:path'
 // as /custom_apps/paperless_sync/js/settings.js?v=0c1e5a…, and its path in the repository.
 const APP_SCRIPT = /\/(?:custom_)?apps\/paperless_sync\/(js\/[^/?#]+\.js)(?:[?#]|$)/
 
+// Opens every group of the settings, with the button of the page, and its report, for a check that
+// works with fields all over the page: each load of the page folds them again.
+export async function showEverySetting(page) {
+	await page.locator('#paperless-sync-open-all').click()
+	await page.locator('#paperless-sync-report').evaluate((report) => {
+		report.open = true
+	})
+}
+
 // The path of a script of the app in the repository, such as js/settings.js, or null for any
 // other script of the page.
 export function appScript(url) {

@@ -51,9 +51,11 @@ final class FolderInfo {
 
 	/**
 	 * What the note needs for the user: nextRun as StatusService::nextRun() has it, null when
-	 * scheduled runs are off, and lastSuccess 0 before the first run that succeeded.
+	 * scheduled runs are off, and lastSuccess 0 before the first run that succeeded; and, for whoever
+	 * misses a document, whether the runs fail or stopped, whether a document waits in the inbox of
+	 * Paperless until it is filed, and whether a file leaves the inbox once Paperless has it.
 	 *
-	 * @return array{folders: list<Folder>, lastSuccess: int, nextRun: int|null, dismissed: list<Kind>}
+	 * @return array{folders: list<Folder>, lastSuccess: int, nextRun: int|null, dismissed: list<Kind>, stopped?: bool, waits?: bool, leaves?: bool}
 	 */
 	public function of(string $userId): array {
 		// Files asks with every load of a folder: the settings come without a read of the token.
@@ -67,6 +69,10 @@ final class FolderInfo {
 			'folders' => $folders,
 			'lastSuccess' => $this->statusService->lastSuccess(),
 			'nextRun' => $this->statusService->nextRun($config),
+			// A run that completed with errors of single documents brought all others.
+			'stopped' => in_array($this->statusService->health($config), ['failed', 'stale'], true),
+			'waits' => $config->skipInbox,
+			'leaves' => $config->deleteInboxAfterSuccess,
 			'dismissed' => array_values(array_filter(self::KINDS, fn (string $kind): bool => $this->userConfig->getValueBool($userId, AppConstants::APP_ID, self::DISMISSED . $kind, lazy: true))),
 		];
 	}

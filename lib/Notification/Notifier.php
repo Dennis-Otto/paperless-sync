@@ -105,9 +105,9 @@ final class Notifier implements INotifier {
 
 	/**
 	 * "Paperless Sync failed 3 times in a row", with the error of the last run below it, in the
-	 * language of the reader when the app wrote it, and a link to the settings. It names the row as
-	 * it is when the reader opens it, and goes away once a run succeeded, also when the success
-	 * could not remove it.
+	 * language of the reader when the app wrote it, and a link to the settings, at the setting that
+	 * the error names as the way out, if any. It names the row as it is when the reader opens it, and
+	 * goes away once a run succeeded, also when the success could not remove it.
 	 */
 	private function failing(IL10N $l, INotification $notification): void {
 		$failures = $this->status->failures();
@@ -117,9 +117,9 @@ final class Notifier implements INotifier {
 		$subject = $failures['failed']
 			? $l->n('Paperless Sync failed %n time in a row', 'Paperless Sync failed %n times in a row', $failures['runs'])
 			: $l->n('Paperless Sync completed with errors %n time in a row', 'Paperless Sync completed with errors %n times in a row', $failures['runs']);
-		$notification->setParsedSubject($subject)
-			->setLink($this->urlGenerator->linkToRouteAbsolute('settings.AdminSettings.index', ['section' => AppConstants::APP_ID]));
-		$error = mb_substr($this->status->lastFailure()?->translated($l) ?? $failures['error'], 0, NotificationPublisher::ERROR_LIMIT);
+		$failure = $this->status->lastFailure();
+		$notification->setParsedSubject($subject)->setLink($this->settings($failure->setting ?? ''));
+		$error = mb_substr($failure?->translated($l) ?? $failures['error'], 0, NotificationPublisher::ERROR_LIMIT);
 		if ($error !== '') {
 			// The error is text, never a template, so it is the plain message: a brace in it stays as it is.
 			$notification->setParsedMessage($error);
@@ -145,7 +145,12 @@ final class Notifier implements INotifier {
 		}
 		$notification->setParsedSubject($l->t('Nextcloud deleted %s, the target user of Paperless Sync', [$user]))
 			->setParsedMessage($l->t('Every run fails until you choose another target user. A new account with the ID %s would get every document.', [$user]))
-			->setLink($this->urlGenerator->linkToRouteAbsolute('settings.AdminSettings.index', ['section' => AppConstants::APP_ID]));
+			->setLink($this->settings('target_user'));
+	}
+
+	/** The settings page, which js/settings.js opens at the setting with that name, or at its top for ''. */
+	private function settings(string $setting): string {
+		return $this->urlGenerator->linkToRouteAbsolute('settings.AdminSettings.index', ['section' => AppConstants::APP_ID]) . ($setting === '' ? '' : '#' . $setting);
 	}
 
 	/**

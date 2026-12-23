@@ -88,7 +88,9 @@ final class NotifierTest extends TestCase {
 	public function testTheErrorOfAFailingMirrorIsInTheLanguageOfTheReader(): void {
 		$this->status->failed(new InvalidSettingException('Nextcloud user %s does not exist.', ['paperless'], 'target_user'));
 
-		self::assertSame('Den Nextcloud-Benutzer paperless gibt es nicht.', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'de')->getParsedMessage());
+		$german = $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'de');
+		self::assertSame('Den Nextcloud-Benutzer paperless gibt es nicht.', $german->getParsedMessage());
+		self::assertSame('https://cloud.example.test/settings.AdminSettings.index?section=paperless_sync#target_user', $german->getLink(), 'The link leads to the setting that the error names.');
 		self::assertSame('Nextcloud user paperless does not exist.', $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_FAILING), 'en')->getParsedMessage());
 
 		$this->settings['status_failures'] = '{"runs":3,"since":1000,"failed":true,"errors":0,"error":"Paperless is down."}';
@@ -299,7 +301,7 @@ final class NotifierTest extends TestCase {
 
 		self::assertSame('Nextcloud deleted paperless, the target user of Paperless Sync', $notification->getParsedSubject());
 		self::assertSame('Every run fails until you choose another target user. A new account with the ID paperless would get every document.', $notification->getParsedMessage());
-		self::assertSame('https://cloud.example.test/settings.AdminSettings.index?section=paperless_sync', $notification->getLink());
+		self::assertSame('https://cloud.example.test/settings.AdminSettings.index?section=paperless_sync#target_user', $notification->getLink());
 		self::assertSame('https://cloud.example.test/apps/paperless_sync/img/app-dark.svg', $notification->getIcon());
 		$german = $this->notifier->prepare($this->notification(NotificationPublisher::SUBJECT_TARGET_USER_DELETED, ['user' => 'paperless']), 'de_DE');
 		self::assertSame('Nextcloud hat paperless gelöscht, den Zielbenutzer von Paperless Sync', $german->getParsedSubject());

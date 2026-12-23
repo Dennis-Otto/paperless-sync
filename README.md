@@ -246,7 +246,7 @@ The settings of the app in the administration settings of Nextcloud:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="The administration settings of Paperless Sync: the status of the last run, the connection to Paperless and the owner of the archive" src="docs/images/settings-light.png">
+  <img alt="The settings of Paperless Sync after the first synchronization: the status Completed with a check mark and the times of the runs, the report of the last run and Look up a document, and below them the groups of the settings, each folded, with its title and what it is set to" src="docs/images/settings-light.png">
 </picture>
 
 Three more animations show the app at work in Files: [the inbox](https://dennis-otto.github.io/paperless-sync/guide.html#nextcloud-inbox), [a document that moves to another folder](https://dennis-otto.github.io/paperless-sync/guide.html#usage) and [the trash](https://dennis-otto.github.io/paperless-sync/guide.html#deletion-safety).
@@ -277,7 +277,7 @@ Each person can hide the note, and *What is this folder?* brings it back. A shar
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/folder-note-dark.png">
-  <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, and a button hides the note. Below it, the folders of the correspondents" src="docs/images/folder-note-light.png">
+  <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, Is a document missing? says why one isn't there, and a button hides the note. Below it, the folders of the correspondents" src="docs/images/folder-note-light.png">
 </picture>
 
 ## Configuration

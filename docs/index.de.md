@@ -118,8 +118,8 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
     ---
 
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-connection-dark.png">
-      <img alt="Der Abschnitt Verbindung und Eigentümer: Paperless-Adresse, Paperless-API-Token, Nextcloud-Zielbenutzer-ID, Basisordner, die Auswahl Wer die Dokumente erhält mit dem, was jede ihrer Optionen tut, der Schalter Paperless läuft in meinem lokalen Netzwerk und der Knopf Verbindung testen" src="images/de/settings-connection-light.png">
+      <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-owner-dark.png">
+      <img alt="Die Gruppe Wer die Dokumente erhält: die Nextcloud-Zielbenutzer-ID, der Basisordner und die Auswahl Wer die Dokumente erhält mit dem, was Jeder Benutzer bedeutet" src="images/de/settings-owner-light.png">
     </picture>
 
     Ein Benutzer kann das Archiv besitzen und teilen. Oder jeder Benutzer von Nextcloud erhält die Dokumente, die ihm in Paperless gehören, in seinen eigenen Dateien, über die eine Verbindung der App, und auf Wunsch auch die, die Paperless mit ihm teilt.
@@ -177,7 +177,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/de/folder-note-dark.png">
-      <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="images/de/folder-note-light.png">
+      <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, Fehlt ein Dokument? sagt, warum eines nicht da ist, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="images/de/folder-note-light.png">
     </picture>
 
     Ein Hinweis über der Liste sagt, dass das Archiv ein Spiegel ist, wann der Eingang seine Dateien sendet und wo die Gründe fehlgeschlagener Importe liegen, auch für Menschen, die den Ordner über eine Freigabe erreichen.
@@ -196,7 +196,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-webhook-dark.png">
-      <img alt="Der Abschnitt Änderungen in Sekunden direkt nach Geheimnis erstellen: die Webhook-URL und das neue Geheimnis, jeweils mit einem Knopf Kopieren, der Hinweis, das Geheimnis jetzt zu kopieren, weil es nur dieses eine Mal angezeigt wird, die Knöpfe Neues Geheimnis erstellen und Webhook ausschalten, der Schalter Dokument während des Aufrufs spiegeln, der an ist, und die eingeklappten Schritte in Paperless" src="images/de/settings-webhook-light.png">
+      <img alt="Der aufgeklappte Teil Änderungen in Sekunden direkt nach Geheimnis erstellen: die Webhook-URL und das neue Geheimnis, jeweils mit einem Knopf Kopieren, der Hinweis, das Geheimnis jetzt zu kopieren, weil es nur dieses eine Mal angezeigt wird, die Knöpfe Neues Geheimnis erstellen und Webhook ausschalten, der Schalter Dokument während des Aufrufs spiegeln, der an ist, und die eingeklappten Schritte in Paperless" src="images/de/settings-webhook-light.png">
     </picture>
 
     Ein Arbeitsablauf von Paperless ruft den Webhook der App auf, wenn er ein Dokument hinzufügt oder ändert, und seine Kopie ändert sich sofort, ohne einen Container neben Paperless, seinen Medienordner oder ein Passwort von Nextcloud.
@@ -235,7 +235,7 @@ Paperless Sync ist eine Nextcloud-App. Sie kopiert deine fertigen Dokumente aus 
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/de/settings-schedule-dark.png">
-      <img alt="Der Abschnitt Zeitplan und Module: Schalter für die geplante Synchronisation, den Archivexport und den Import aus dem Eingang, das Intervall in Minuten und die maximalen Änderungen je Modul und Lauf" src="images/de/settings-schedule-light.png">
+      <img alt="Die Gruppe Wann synchronisiert wird: der Schalter für die geplante Synchronisation, das Intervall in Minuten, die maximalen Änderungen je Modul und Lauf und der zugeklappte Teil Änderungen in Sekunden" src="images/de/settings-schedule-light.png">
     </picture>
 
     Der Cron von Nextcloud führt die App in dem Intervall aus, das du einstellst, und die Batchgröße begrenzt die Änderungen eines Laufs. Ein Lauf startet auch aus den Einstellungen, und `occ`-Befehle dienen Skripten, Cron-Jobs und der Überwachung, mit JSON-Ausgabe und Exit-Codes.

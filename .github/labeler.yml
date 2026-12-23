@@ -143,6 +143,7 @@
           - js/files.js
           - css/files.css
           - lib/Service/FolderInfo.php
+          - lib/Service/MissingDocument.php
           - lib/Controller/FolderInfoController.php
           - js/flow.js
           - img/flow.svg
@@ -154,6 +155,7 @@
           - tests/Unit/Service/SendServiceTest.php
           - tests/Unit/Controller/FileActionControllerTest.php
           - tests/Unit/Service/FolderInfoTest.php
+          - tests/Unit/Service/MissingDocumentTest.php
           - tests/Unit/Controller/FolderInfoControllerTest.php
           - tests/Unit/Listener/**
           - tests/Unit/Migration/Version000140*
@@ -191,6 +193,7 @@
           - lib/Service/ExportPlanner.php
           - lib/Service/ExportExecutor.php
           - lib/Service/ExportFilter.php
+          - lib/Service/FollowedFields.php
           - lib/Service/FollowedTags.php
           - lib/Service/FollowedUsers.php
           - lib/Service/UploadTags.php
@@ -218,6 +221,7 @@
           - tests/Unit/Notification/**
           - tests/Unit/SetupChecks/**
           - tests/Unit/Service/SyncServiceTest.php
+          - tests/Unit/Service/FollowedFieldsTest.php
           - tests/Unit/Service/FollowedTagsTest.php
           - tests/Unit/Service/UploadTagsTest.php
           - tests/Unit/Service/PerUserOwnershipTest.php

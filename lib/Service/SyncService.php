@@ -75,6 +75,7 @@ final class SyncService {
 		}
 		$this->start($dryRun);
 		$report = new SyncReport($dryRun, $this->now(), unsavedSettings: $settings !== null);
+		$this->status->follow($report->changes(...));
 		$config = null;
 		$separate = false;
 		try {
@@ -357,7 +358,8 @@ final class SyncService {
 		$documentTypes = $paperless->documentTypes();
 		$storagePathList = $paperless->storagePaths();
 		$tags = $paperless->tags();
-		[$users, $customFields, $writesMetadata] = $this->templateLists($paperless, $config, $writesMetadata ? $report : null, $users, $storagePathList['templates']);
+		[$users, $customFields, $writesMetadata, $followedFields] = $this->templateLists($paperless, $config, $writesMetadata ? $report : null, $users, $storagePathList['templates']);
+		$config = $config->withPathTemplate($followedFields->template);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
 		$followed = FollowedTags::of($config, $this->configService->knownTags(), $tags['names']);
 		$filter = self::filter($followed, $tags['inbox']);
@@ -370,6 +372,7 @@ final class SyncService {
 				$followed = $followed->withoutGoneExcludedTags();
 			}
 		}
+		$this->followRenamedFields($followedFields, $report);
 		$this->followTags($followed, $report, $single, count($held));
 		$userTags = UserTags::of($followed->config);
 		$report->activeDocuments = count($documentScan->documents);
@@ -486,6 +489,17 @@ final class SyncService {
 		$archives = [];
 		/** @var array<array-key, SyncReport> $reports */
 		$reports = [];
+		if ($document === null) {
+			// The report of the run takes over those of the users at its end only.
+			$this->status->follow(static function () use (&$reports): int {
+				$changes = 0;
+				foreach ($reports as $userReport) {
+					$changes += $userReport->changes();
+				}
+
+				return $changes;
+			});
+		}
 		try {
 			foreach ([...$receiving, ...array_diff($former, $receiving)] as $user) {
 				$gets = in_array($user, $receiving, true);
@@ -917,7 +931,8 @@ final class SyncService {
 		$documentTypes = $paperless->documentTypes();
 		$storagePathList = $paperless->storagePaths();
 		$tags = $paperless->tags();
-		[$users, $customFields] = $this->templateLists($paperless, $config, null, null, $storagePathList['templates']);
+		[$users, $customFields, , $followedFields] = $this->templateLists($paperless, $config, null, null, $storagePathList['templates']);
+		$config = $config->withPathTemplate($followedFields->template);
 		$storagePaths = $this->pathTemplate->storagePaths($config, $storagePathList['names'], $storagePathList['templates'], $customFields);
 		$filter = self::filter(FollowedTags::of($config, $this->configService->knownTags(), $tags['names']), $tags['inbox']);
 		// The path of a document that has versions takes the extension of the newest one, as in a run.
@@ -954,7 +969,9 @@ final class SyncService {
 	 * before a path changes: the paths of every document would change without them. The metadata
 	 * alone doesn't fail the run: it is an error of the run, which exports its documents and
 	 * leaves the metadata to a run with the permission. The third value says whether the run
-	 * writes the metadata. A run of per-user ownership has read the users already, in $users.
+	 * writes the metadata, and the last one has the path template with the names that its custom
+	 * fields have now, which a rename in Paperless changes. A run of per-user ownership has read the
+	 * users already, in $users.
 	 *
 	 * With "Use the storage path of a document in Paperless", the templates of the storage paths
 	 * that the archive may follow, of $storagePathTemplates, need these lists as the path template
@@ -962,7 +979,7 @@ final class SyncService {
 	 *
 	 * @param array<string, string>|null $users
 	 * @param array<string, string> $storagePathTemplates the templates of the storage paths of Paperless, by their IDs
-	 * @return array{array<string, string>, array<string, array{name: string, type: string, options: array<string, string>}>, bool}
+	 * @return array{array<string, string>, array<string, array{name: string, type: string, options: array<string, string>}>, bool, FollowedFields}
 	 */
 	private function templateLists(PaperlessClientInterface $paperless, SyncConfig $config, ?SyncReport $metadata = null, ?array $users = null, array $storagePathTemplates = []): array {
 		$customFields = [];
@@ -994,9 +1011,10 @@ final class SyncService {
 			$metadata->error(new RunError('Metadata: Paperless did not list its custom fields, which the metadata next to the archive names, so the run writes no metadata; the user of the API token needs the permission to view custom fields: %s', [RunError::of($exception)]));
 			$writesMetadata = false;
 		}
-		$this->pathTemplate->requireCustomFields($config->pathTemplate, $customFields);
+		$followedFields = FollowedFields::of($this->pathTemplate, $config->pathTemplate, $this->configService->knownFields(), array_map(static fn (array $field): string => $field['name'], $customFields));
+		$this->pathTemplate->requireCustomFields($followedFields->template, $customFields);
 
-		return [$users, $customFields, $writesMetadata];
+		return [$users, $customFields, $writesMetadata, $followedFields];
 	}
 
 	/**
@@ -1065,6 +1083,16 @@ final class SyncService {
 				'names' => $names,
 				'count' => count($followed->missing),
 			]);
+		}
+	}
+
+	/** Keeps the custom fields of the path template by their IDs, and gives it the new names of the renamed ones, which the report says. A dry-run says it and keeps nothing. */
+	private function followRenamedFields(FollowedFields $followed, SyncReport $report): void {
+		foreach ($followed->renamed as $from => $to) {
+			$report->notice(SyncReport::TYPE_FIELD_RENAMED, "FIELD RENAMED: Paperless renamed the custom field {$from} to {$to}, the archive path template takes the new name, and the files stay where they are.", ['from' => (string)$from, 'to' => $to]);
+		}
+		if (!$report->dryRun) {
+			$this->configService->keepFields($followed);
 		}
 	}
 

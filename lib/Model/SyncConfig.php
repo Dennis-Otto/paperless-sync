@@ -166,7 +166,7 @@ final class SyncConfig implements \JsonSerializable {
 		return new self(...$values);
 	}
 
-	/** The same settings with another path template, such as that of a storage path of Paperless that a document follows. */
+	/** The same settings with another path template, such as that of a storage path of Paperless that a document follows, or one with the new name of a renamed custom field. */
 	public function withPathTemplate(string $pathTemplate): self {
 		$values = get_object_vars($this);
 		$values['pathTemplate'] = $pathTemplate;

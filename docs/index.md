@@ -118,8 +118,8 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
     ---
 
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="images/settings-connection-dark.png">
-      <img alt="The section Connection and ownership: Paperless URL, Paperless API token, Nextcloud target user ID, base folder, the choice Who gets the documents with what each of its options does, the switch Paperless runs in my local network and the button Test connection" src="images/settings-connection-light.png">
+      <source media="(prefers-color-scheme: dark)" srcset="images/settings-owner-dark.png">
+      <img alt="The group Who gets the documents: the Nextcloud target user ID, the base folder and the choice Who gets the documents with what Each user means" src="images/settings-owner-light.png">
     </picture>
 
     One user can own the archive and share it. Or each user of Nextcloud gets the documents they own in Paperless in their own files, through the one connection of the app, and, if you choose, those that Paperless shares with them.
@@ -177,7 +177,7 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/folder-note-dark.png">
-      <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
+      <img alt="Nextcloud Files in the folder Archive with a note above the list: Mirror of Paperless, updated 5 minutes ago. Changes here don't reach Paperless, and the next runs may undo them. Edit the document in Paperless. A link opens Paperless, Is a document missing? says why one isn't there, and a button hides the note. Below it, the folders of the correspondents" src="images/folder-note-light.png">
     </picture>
 
     A note above the list says that the archive is a mirror, when the inbox sends its files and where the reasons of failed imports are, also for people who reach the folder through a share.
@@ -196,7 +196,7 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/settings-webhook-dark.png">
-      <img alt="The section Changes within seconds right after Create secret: the webhook URL and the new secret, each with a button Copy, the note to copy the secret now because it is shown only this once, the buttons Create a new secret and Turn the webhook off, the switch Mirror the document during the call, which is on, and the folded steps in Paperless" src="images/settings-webhook-light.png">
+      <img alt="The fold Changes within seconds right after Create secret: the webhook URL and the new secret, each with a button Copy, the note to copy the secret now because it is shown only this once, the buttons Create a new secret and Turn the webhook off, the switch Mirror the document during the call, which is on, and the folded steps in Paperless" src="images/settings-webhook-light.png">
     </picture>
 
     A workflow of Paperless calls the webhook of the app when it adds or changes a document, and its copy changes at once, without a container next to Paperless, its media folder or a password of Nextcloud.
@@ -235,7 +235,7 @@ Paperless Sync is a Nextcloud app. It copies your finished documents from Paperl
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/settings-schedule-dark.png">
-      <img alt="The section Schedule and modules: switches for the scheduled synchronization, the archive export and the inbox import, the interval in minutes and the maximum changes per module and run" src="images/settings-schedule-light.png">
+      <img alt="The group When it synchronizes: the switch for the scheduled synchronization, the interval in minutes, the maximum changes per module and run, and the fold Changes within seconds" src="images/settings-schedule-light.png">
     </picture>
 
     Nextcloud's cron runs it at the interval that you set, and the batch size limits the changes of one run. A run also starts from the settings, and `occ` commands serve scripts, cron jobs and monitoring, with JSON output and exit codes.

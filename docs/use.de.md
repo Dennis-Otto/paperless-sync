@@ -41,6 +41,18 @@ Mit der Standard-Pfadvorlage liegt eine Kopie unter einem Pfad wie `Archiv/Examp
 - **Nach ihren Tags:** Wenn deine Administration die [Tags in Nextcloud](guide.de.md#tags-in-nextcloud) eingeschaltet hat, trägt jede Kopie die Tags ihres Dokuments, wie *Steuer 2026*. Die Ansicht *Schlagworte* von Dateien listet jede Datei mit einem Tag, und die Suche von Nextcloud findet sie.
 - **Als Favorit:** Der Stern einer Kopie markiert sie als Favorit, und *Favoriten* in Dateien listet sie. Der Favorit bleibt, wenn die Kopie nach einer Änderung in Paperless wandert.
 
+### Fehlt ein Dokument?
+
+Der Hinweis über dem Archiv in Dateien fragt es für dich: **Fehlt ein Dokument?** sagt, worauf jedes Dokument wartet, etwa auf den nächsten Lauf und wann er kommt, oder darauf, dass es zuerst jemand in Paperless ablegt. Wenn die Aktualisierungen stehen, sagt er, seit wann, damit du es deiner Administration sagen kannst.
+
+Kennst du die Nummer des Dokuments in Paperless, etwa 123? Gib sie dort ein:
+
+- **Du siehst eine Kopie, in einem anderen Ordner:** Ein Link führt dorthin. Ein neuer Titel, Typ oder Korrespondent in Paperless verschiebt die Kopie, sie ist also vielleicht nicht mehr, wo sie war.
+- **Das Dokument gehört dir in Paperless,** oder es ist mit dir geteilt, und du hast ein [eigenes Archiv](guide.de.md#eigentum-je-benutzer): Die Antwort nennt den Grund, etwa einen Tag, der es aus Nextcloud heraushält.
+- **Alles andere** hat ein und dieselbe Antwort, dass du hier keine Kopie davon hast. So erfährt niemand daraus, dass es ein Dokument gibt, das nicht für ihn bestimmt ist. Deine Administration kann es [nachschlagen](guide.de.md#ein-dokument-nachschlagen).
+
+Eine Datei von dir ist aus dem Eingang verschwunden? Paperless hat sie: Sobald sie dort abgelegt ist, kommt ihr Dokument im Archiv zurück, und der Hinweis über dem Eingang verlinkt es.
+
 ### Ein Dokument in Paperless öffnen
 
 *In Paperless öffnen* im Menü einer Kopie öffnet ihr Dokument in Paperless, unter der Adresse, die deine Administration eingestellt hat: Dort siehst du seine Notizen, seinen Verlauf und seine Felder und änderst es, wenn dein Konto von Paperless das darf. Paperless fragt nach seiner eigenen Anmeldung und zeigt das Dokument nur, wem es das erlaubt; eine Kopie braucht kein Konto von Paperless.
@@ -175,7 +187,7 @@ Dateien sagt das auch: Ein Hinweis über der Liste im Archiv und darunter, auch 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/de/folder-note-dark.png">
-  <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="images/de/folder-note-light.png">
+  <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, Fehlt ein Dokument? sagt, warum eines nicht da ist, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="images/de/folder-note-light.png">
 </picture>
 
 Erhält ein Dokument in Paperless etwa einen neuen Typ und einen neuen Titel, verschiebt der nächste Lauf seine Kopie und benennt sie um:

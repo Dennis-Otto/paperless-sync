@@ -251,7 +251,7 @@ Die Einstellungen der App in den Administrationseinstellungen von Nextcloud:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/de/settings-dark.png">
-  <img alt="Die Administrationseinstellungen von Paperless Sync: der Status des letzten Laufs, die Verbindung zu Paperless und der Eigentümer des Archivs" src="docs/images/de/settings-light.png">
+  <img alt="Die Einstellungen von Paperless Sync nach der ersten Synchronisation: der Status Abgeschlossen mit einem Haken und den Zeiten der Läufe, der Bericht des letzten Laufs und Ein Dokument nachschlagen, darunter die Gruppen der Einstellungen, jede zugeklappt, mit ihrem Titel und dem, worauf sie eingestellt ist" src="docs/images/de/settings-light.png">
 </picture>
 
 Drei weitere Animationen zeigen die App in Dateien bei der Arbeit: [den Eingang](https://dennis-otto.github.io/paperless-sync/de/guide.html#nextcloud-inbox), [ein Dokument, das in einen anderen Ordner wandert](https://dennis-otto.github.io/paperless-sync/de/guide.html#verwendung), und [den Papierkorb](https://dennis-otto.github.io/paperless-sync/de/guide.html#deletion-safety).
@@ -282,7 +282,7 @@ Jede Person kann den Hinweis ausblenden, und *Was ist das für ein Ordner?* holt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/de/folder-note-dark.png">
-  <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="docs/images/de/folder-note-light.png">
+  <img alt="Nextcloud Dateien im Ordner Archiv mit einem Hinweis über der Liste: Spiegel von Paperless, aktualisiert vor 5 Minuten. Änderungen hier erreichen Paperless nicht, und die nächsten Läufe können sie rückgängig machen. Bearbeite das Dokument in Paperless. Ein Link öffnet Paperless, Fehlt ein Dokument? sagt, warum eines nicht da ist, und ein Knopf blendet den Hinweis aus. Darunter die Ordner der Korrespondenten" src="docs/images/de/folder-note-light.png">
 </picture>
 
 ## Konfiguration

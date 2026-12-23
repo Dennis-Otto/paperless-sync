@@ -49,6 +49,7 @@ final class StatusServiceTest extends TestCase {
 			'lastEnded' => 0,
 			'lastSuccess' => 0,
 			'state' => 'never-run',
+			'progress' => 0,
 			'summary' => [],
 			'error' => '',
 			'errorRecord' => [],
@@ -625,13 +626,37 @@ final class StatusServiceTest extends TestCase {
 		self::assertSame([], array_values(array_filter(array_keys($this->lazyReads), static fn (string $key): bool => !str_ends_with($key, '_started') && !str_ends_with($key, '_ended') && !str_ends_with($key, '_completed'))), 'The background job asks for the next run in every check.');
 	}
 
+	/** The settings page shows how far a run is, as of its last sign of life, only while it works; the next run starts at none. */
+	public function testASignOfLifeKeepsHowFarTheRunIs(): void {
+		$changes = 0;
+		$this->service->started(false);
+		$this->service->follow(static function () use (&$changes): int {
+			return $changes;
+		});
+		$changes = 250;
+		$this->clock->time += StatusService::HEARTBEAT_INTERVAL;
+		$this->service->heartbeat();
+		self::assertSame(250, $this->service->get()['progress']);
+
+		$this->service->completed(new SyncReport(false, 10_000, $this->clock->time));
+		self::assertSame(0, $this->service->get()['progress']);
+		$this->service->started(false);
+		$this->clock->time += StatusService::HEARTBEAT_INTERVAL;
+		$this->service->heartbeat();
+		self::assertSame(0, $this->service->get()['progress'], 'The run of a worker that goes on counts anew.');
+	}
+
 	public function testOverviewHasTheStatusAndTheNextScheduledRun(): void {
 		$this->service->completed(new SyncReport(false, 10_000, 10_060));
 
 		$overview = $this->service->overview($this->config(true));
 
-		self::assertSame($this->service->get() + ['nextRun' => 10_060 + 15 * 60], $overview);
+		self::assertSame($this->service->get() + ['nextRun' => 10_060 + 15 * 60, 'failedRuns' => 0], $overview);
 		self::assertNull($this->service->overview($this->config(false))['nextRun']);
+
+		$this->service->failed(new RuntimeException('Paperless was unavailable'));
+		$this->service->failed(new RuntimeException('Paperless was unavailable'));
+		self::assertSame(2, $this->service->overview($this->config(true))['failedRuns'], 'The page says how many runs failed in a row.');
 	}
 
 	/** The error of the last run that did not succeed comes with its text and parameters for a reader whose language is known, as the English one is for the log. */

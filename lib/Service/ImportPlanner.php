@@ -157,7 +157,7 @@ final class ImportPlanner {
 			// Every upload takes its place in the batch, also one that fails. After a failure that may
 			// pass, Paperless is down or overloaded, and the other files wait for the next run.
 			if (!$this->batch->fits(SyncBatch::WRITE)) {
-				yield new Skipped();
+				yield new Skipped(postponed: true);
 				continue;
 			}
 			yield new Upload($path, $file['name'], $file['etag'], $attempts[$path] ?? 0, $this->folderBelow($path), $file['id']);

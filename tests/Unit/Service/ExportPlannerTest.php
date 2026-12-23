@@ -107,7 +107,7 @@ final class ExportPlannerTest extends TestCase {
 			],
 			'the newest documents go first, and the others wait for the batch of a later run' => [
 				['documents' => [[1, 'A'], [3, 'C'], [2, 'B']], 'settings' => ['batchSize' => 2]],
-				['export P3: ' . self::path('C', 3), 'export P2: ' . self::path('B', 2), 'skipped P1'],
+				['export P3: ' . self::path('C', 3), 'export P2: ' . self::path('B', 2), 'postponed P1'],
 			],
 			'a document whose last change failed follows the others' => [
 				['exported' => [[3, 'C', 'm1', ['last_error' => 'locked']]], 'gone' => [self::path('C', 3)], 'documents' => [[3, 'C'], [1, 'A']]],
@@ -131,7 +131,7 @@ final class ExportPlannerTest extends TestCase {
 			],
 			'a file of the user at the path is a conflict when conflicts are skipped, which takes its place in the batch' => [
 				['files' => [self::path('A', 2) => 'a file of the user'], 'documents' => [[2, 'A'], [1, 'B']], 'settings' => ['conflictMode' => 'skip', 'batchSize' => 1]],
-				['failed P2: Nextcloud file conflict at ' . self::path('A', 2) . '. (attempt)', 'skipped P1'],
+				['failed P2: Nextcloud file conflict at ' . self::path('A', 2) . '. (attempt)', 'postponed P1'],
 			],
 			'the copy of the app is written in place when conflicts are skipped' => [
 				['exported' => [[1, 'A']], 'documents' => [[1, 'A', 'm2']], 'contents' => [1 => '%PDF-new'], 'settings' => ['conflictMode' => 'skip']],
@@ -205,7 +205,7 @@ final class ExportPlannerTest extends TestCase {
 			],
 			'the move waits while the batch is full' => [
 				['exported' => [[1, 'A']], 'trash' => [1], 'documents' => [[2, 'B']], 'settings' => ['batchSize' => 1]],
-				['export P2: ' . self::path('B', 2), 'skipped'],
+				['export P2: ' . self::path('B', 2), 'postponed'],
 			],
 		];
 	}
@@ -269,12 +269,12 @@ final class ExportPlannerTest extends TestCase {
 			],
 			'the deletion waits while the batch is full' => [
 				['exported' => [[1, 'A', 'm1', ['state' => 'trash', 'missing_runs' => 2]]], 'documents' => [[2, 'B']], 'settings' => ['permanentDelete' => true, 'batchSize' => 1]],
-				['export P2: ' . self::path('B', 2), 'skipped'],
+				['export P2: ' . self::path('B', 2), 'postponed'],
 				0,
 			],
 			'the move waits while the batch is full' => [
 				['exported' => [[1, 'A', 'm1', ['missing_runs' => 2]]], 'documents' => [[2, 'B']], 'settings' => ['batchSize' => 1]],
-				['export P2: ' . self::path('B', 2), 'skipped'],
+				['export P2: ' . self::path('B', 2), 'postponed'],
 				1,
 			],
 			'the keep policy only marks the document' => [
@@ -386,7 +386,7 @@ final class ExportPlannerTest extends TestCase {
 		$documents = $this->arrange(['exported' => [[1, 'A', 'm1', ['missing_runs' => 2]], [2, 'B', 'm1', ['state' => 'missing', 'missing_runs' => 3]]], 'documents' => [[3, 'C']]]);
 
 		self::assertSame(['export P3: ' . self::path('C', 3)], $this->plan($documents, [], false));
-		self::assertSame(['export P3: ' . self::path('C', 3), 'skipped', 'save P2: state=missing, missing_runs=3'], $this->plan($documents, [], true, ['batchSize' => 1]));
+		self::assertSame(['export P3: ' . self::path('C', 3), 'postponed', 'save P2: state=missing, missing_runs=3'], $this->plan($documents, [], true, ['batchSize' => 1]));
 		self::assertSame([], $this->paperless->documentReads);
 	}
 
@@ -469,7 +469,7 @@ final class ExportPlannerTest extends TestCase {
 	public function testADocumentThatWaitsForALaterRunCostsNoQuestionToPaperless(): void {
 		$documents = $this->arrange(['exported' => [[1, 'A']], 'documents' => [[1, 'B', 'm2'], [2, 'C']]]);
 
-		self::assertSame(['export P2: ' . self::path('C', 2), 'skipped'], $this->plan($documents, [], false, ['batchSize' => 1]));
+		self::assertSame(['export P2: ' . self::path('C', 2), 'postponed'], $this->plan($documents, [], false, ['batchSize' => 1]));
 		self::assertSame(0, $this->paperless->checksumRequests);
 		self::assertSame([], $this->storage->reads);
 	}
@@ -480,7 +480,7 @@ final class ExportPlannerTest extends TestCase {
 
 		$plan = $this->plan($documents, [], false, ['batchSize' => 1]);
 
-		self::assertSame(['export P2: ' . self::path('C', 2), 'skipped P1 with remote_checksum, remote_revision, fingerprint'], $plan);
+		self::assertSame(['export P2: ' . self::path('C', 2), 'postponed P1 with remote_checksum, remote_revision, fingerprint'], $plan);
 		self::assertSame(1, $this->paperless->checksumRequests);
 	}
 
@@ -759,7 +759,7 @@ final class ExportPlannerTest extends TestCase {
 			$action instanceof RemoveCopy => "{$action->type} P{$action->context->document}: {$action->path}",
 			$action instanceof Unchanged => 'unchanged' . ($action->document !== null ? " P{$action->document}" : '')
 				. (isset($action->values['remote_checksum']) ? ' with checksum' : ''),
-			$action instanceof Skipped => 'skipped' . ($action->document !== null ? " P{$action->document}" : '')
+			$action instanceof Skipped => ($action->postponed ? 'postponed' : 'skipped') . ($action->document !== null ? " P{$action->document}" : '')
 				. ($action->values !== [] ? ' with ' . implode(', ', array_keys($action->values)) : ''),
 			$action instanceof SaveState => "save P{$action->document}: " . implode(', ', array_map(
 				static fn (string $key): string => $key . '=' . (string)$action->values[$key],

@@ -212,6 +212,83 @@ async function checkHidingTheNote(page, files) {
 	console.log('Files: when the choice can\'t be saved, a message says so, and the note comes back.')
 }
 
+// "Is a document missing?" below the note of the archive: what every document waits for, in words
+// for everyone, and the answer for one by its number, with a link to its copy when the user sees it.
+async function askFor(page, id, answer) {
+	await page.locator('#paperless-sync-missing-id').fill(id)
+	await page.locator('#paperless-sync-missing-id').press('Enter')
+	const line = page.locator('.paperless-sync-folder-note__answer').filter({ hasText: answer })
+	await line.waitFor()
+	return line
+}
+
+const NO_COPY = 'You have no copy of this document here.'
+
+async function checkAMissingDocument(page, files) {
+	const moments = [
+		[{ nextRun: null, stopped: false }, 'Scheduled synchronization is off, so an administrator starts it.'],
+		[{ nextRun: secondsFromNow(-60), stopped: false }, 'come with the next run, with the next background job.'],
+		[{ nextRun: secondsFromNow(10 * 60), stopped: false }, 'come with the next run, in about 10 minutes.'],
+		[{ lastSuccess: secondsFromNow(-3 * 24 * 3600), stopped: true }, 'The last update was 3 days ago, and something stops the next one.'],
+		[{ lastSuccess: 0, stopped: true, waits: false }, 'Something stops the updates.'],
+	]
+	for (const [changes, words] of moments) {
+		await changeFolderInfo(page, changes)
+		await openFolder(page, files, ARCHIVE)
+		const note = await expectNote(page, 'archive')
+		const question = note.getByRole('button', { name: 'Is a document missing?' })
+		expect(await question.getAttribute('aria-expanded') === 'false' && await note.locator('#paperless-sync-missing').isHidden(), 'The answer waits until someone asks.')
+		await question.click()
+		const reasons = await note.locator('#paperless-sync-missing li').allTextContents()
+		expect(await question.getAttribute('aria-expanded') === 'true' && reasons[0].includes(words), `The first reason must say ${words}: ${reasons.join(' | ')}`)
+		const waits = reasons.some((reason) => reason.startsWith('A document comes once someone has filed it in Paperless'))
+		expect(waits === (changes.waits !== false) && reasons.length === (waits ? 4 : 3), `The reasons must follow the settings: ${reasons.join(' | ')}`)
+		await page.unroute(FOLDER_INFO)
+	}
+	// The answer stays open from folder to folder. Files draws the note anew with each, and also when
+	// the folder itself changes: what someone typed stays, and so does an answer that is on its way.
+	const MISSING = '**/apps/paperless_sync/api/v1/missing-document?*'
+	const drawn = page.locator('.paperless-sync-folder-note')
+	await drawn.evaluate((note) => {
+		note.dataset.before = ''
+	})
+	let release
+	const held = new Promise((resolve) => {
+		release = resolve
+	})
+	await page.route(MISSING, async (route) => {
+		await held
+		await route.continue()
+	})
+	await askFor(page, 'P123', 'Reading Paperless')
+	await page.locator(`[data-cy-files-list-row-name="${BELOW}"] [data-cy-files-list-row-name-link]`).click()
+	await page.waitForURL((url) => url.searchParams.get('dir') === `${ARCHIVE}/${BELOW}`)
+	await page.locator('.paperless-sync-folder-note:not([data-before])').waitFor()
+	expect(await page.locator('#paperless-sync-missing').isVisible() && await page.locator('#paperless-sync-missing-id').inputValue() === 'P123', 'The question stays open in the next folder, with the number that someone typed.')
+	release()
+	await page.locator('.paperless-sync-folder-note__answer').filter({ hasText: 'Here is the copy of the document:' }).waitFor()
+	await page.unroute(MISSING)
+
+	const copy = await askFor(page, 'P123', 'Here is the copy of the document:')
+	const link = copy.getByRole('link')
+	expect((await link.textContent()).startsWith('Documents/Paperless/Archive/') && /\/f\/\d+$/.test(await link.getAttribute('href')), `The answer must lead to the copy: ${await link.textContent()} ${await link.getAttribute('href')}`)
+	expect(await page.evaluate(() => document.activeElement?.id) === 'paperless-sync-missing-id', 'The focus stays in the field for the next number.')
+	await askFor(page, '999999', NO_COPY)
+	await askFor(page, 'letter', 'Enter the number of the document in Paperless, such as 123, or its address there.')
+	for (const [answer, words] of [
+		[(route) => route.abort(), 'Nextcloud could not be reached.'],
+		[(route) => route.fulfill({ status: 429, body: '' }), 'You looked up many documents in a short time.'],
+		[(route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad Gateway</h1>' }), 'The document could not be looked up.'],
+	]) {
+		await page.route(MISSING, answer)
+		await askFor(page, '123', words)
+		await page.unroute(MISSING)
+	}
+	await page.getByRole('button', { name: 'Is a document missing?' }).click()
+	expect(await page.locator('#paperless-sync-missing').isHidden(), 'The question folds its answer again.')
+	console.log('Files: "Is a document missing?" says what a document waits for, leads to a copy and says when there is none.')
+}
+
 async function checkTheFoldersOfTheTarget(browser) {
 	const { context, page } = await signIn(browser, TARGET)
 	const files = await filesAddress(page)
@@ -234,6 +311,8 @@ async function checkTheFoldersOfTheTarget(browser) {
 		expect(await link.getAttribute('target') === '_blank' && /^https?:\/\//.test(await link.getAttribute('href')), 'Open Paperless opens the address of the settings in a window of its own.')
 		console.log('Files: the note follows into the archive and below it.')
 
+		await checkAMissingDocument(page, files)
+
 		await changeFolderInfo(page, () => ({ lastSuccess: secondsFromNow(-5 * 60) }))
 		await openFolder(page, files, ARCHIVE)
 		await expectNote(page, 'archive', 'Updated 5 minutes ago')
@@ -253,6 +332,9 @@ async function checkTheFoldersOfTheTarget(browser) {
 
 		await checkTheNextRun(page, files)
 		const inbox = await expectNote(page, 'inbox')
+		// Whoever looks for a file that is gone from the inbox finds the archive, where its document comes back.
+		const gone = inbox.locator('p', { hasText: 'Once Paperless has a file, it leaves this folder, and its document comes back in another one:' })
+		expect(await gone.getByRole('link', { name: 'Archive' }).count() === 1, 'The inbox must link the archive, where the document of a file that is gone comes back.')
 		await inbox.getByRole('link', { name: 'Errors' }).click()
 		await page.waitForURL((url) => url.searchParams.get('dir') === ERRORS)
 		await expectNote(page, 'errors', 'These files did not reach Paperless.', 'The reason of each failure is in the .error.txt next to the file.')
@@ -301,6 +383,17 @@ async function checkAnotherUser(browser) {
 		const paths = folders.map(({ kind, path }) => `${kind}: /${path}`).join(', ')
 		expect(paths === `archive: ${share.path}`, `The answer names the archive at the path of the share, and nothing else: ${paths}`)
 		console.log(`Files: another user finds the note in the archive shared with them, at ${share.path}.`)
+
+		// Their copy is where the share shows it; a document that Paperless has but they don't see has the
+		// answer of one that doesn't exist.
+		await page.getByRole('button', { name: 'Is a document missing?' }).click()
+		const seen = await askFor(page, '123', 'Here is the copy of the document:')
+		expect((await seen.getByRole('link').textContent()).startsWith(`${share.path.slice(1)}/`), `The answer must name the copy at the path of the share: ${await seen.textContent()}`)
+		const none = await (await askFor(page, '999999', NO_COPY)).textContent()
+		await asUser(TARGET, `/ocs/v2.php/apps/files_sharing/api/v1/shares/${share.id}`, { method: 'DELETE' })
+		const refused = await asUser(OTHER, '/index.php/apps/paperless_sync/api/v1/missing-document?id=123', {})
+		expect(refused.status === 403, `Without the share, there is nothing to ask for: HTTP ${refused.status}`)
+		console.log(`Files: another user finds the copy at its path of the share, and hears nothing of another document: ${none}`)
 	} finally {
 		await asUser(TARGET, `/ocs/v2.php/apps/files_sharing/api/v1/shares/${share.id}`, { method: 'DELETE' })
 		await context.close()

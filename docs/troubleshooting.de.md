@@ -93,7 +93,7 @@ Die Meldungen der Einstellungsseite stehen hier so, wie ein Nextcloud auf Deutsc
 
 ### Ein Paperless in deinem Netzwerk
 
-Nextcloud lehnt Verbindungen zu Adressen des lokalen Netzwerks ab, etwa `http://paperless:8000` in Docker oder `http://192.168.1.20:8000`, zum Schutz gegen Server-Side Request Forgery. Schalte **Paperless läuft in meinem lokalen Netzwerk** im Abschnitt *Verbindung und Eigentümer* ein und speichere: Nextcloud erlaubt dann eine solche Adresse für die Anfragen von Paperless Sync an die gespeicherte Paperless-Adresse, und nur für sie. Schalte für diese App nicht den Systemschalter `allow_local_remote_servers` ein, der den Schutz für jede App aufhebt; hast du es getan, schalte die Einstellung ein, speichere und schalte den Schalter mit `occ config:system:delete allow_local_remote_servers` wieder aus. Die [Anleitung](guide.de.md#paperless-im-lokalen-netzwerk) erklärt die Einstellung.
+Nextcloud lehnt Verbindungen zu Adressen des lokalen Netzwerks ab, etwa `http://paperless:8000` in Docker oder `http://192.168.1.20:8000`, zum Schutz gegen Server-Side Request Forgery. Schalte **Paperless läuft in meinem lokalen Netzwerk** unter *Verbindung zu Paperless* ein und speichere: Nextcloud erlaubt dann eine solche Adresse für die Anfragen von Paperless Sync an die gespeicherte Paperless-Adresse, und nur für sie. Schalte für diese App nicht den Systemschalter `allow_local_remote_servers` ein, der den Schutz für jede App aufhebt; hast du es getan, schalte die Einstellung ein, speichere und schalte den Schalter mit `occ config:system:delete allow_local_remote_servers` wieder aus. Die [Anleitung](guide.de.md#paperless-im-lokalen-netzwerk) erklärt die Einstellung.
 
 ### Paperless in Docker
 
@@ -122,7 +122,7 @@ Gib die Adresse ein, unter der du Paperless im Browser öffnest, mit seinem Unte
 
 Nach einer Wiederherstellung von Nextcloud aus einer Sicherung, oder einem Umzug auf einen anderen Server, mit einer `config.php`, deren `secret` sich von dem vorherigen unterscheidet, kann Nextcloud nicht entschlüsseln, was sein Speicher für Zugangsdaten hält: das API-Token von Paperless und das Geheimnis des Webhooks. Eine beschädigte Zeile seiner Tabelle `oc_storage_credentials` tut dasselbe. Paperless Sync zählt das Token dann als keines und macht als App weiter, die nicht verbunden ist: Dateien funktioniert für jeden Benutzer, die Läufe warten, und die Einstellungen öffnen sich mit einer Warnung oben, die auch *Administration → Übersicht* zeigt. `occ paperless_sync:status` sagt es in seiner ersten Zeile, und mit `--output json` in `tokenUnreadable`; das [Protokoll](#das-protokoll-lesen) hat eine Warnung mit der Meldung von Nextcloud, etwa `HMAC does not match.`.
 
-**Lösung:** Gib das API-Token im Abschnitt *Verbindung und Eigentümer* erneut ein und speichere: Der Speicher verschlüsselt es mit dem Geheimnis dieses Nextcloud. Hatte der Webhook ein Geheimnis, erstelle in *Änderungen in Sekunden* ein neues und trage es im Workflow von Paperless ein, wie [Eine Änderung in Paperless kommt nicht in Sekunden an](#eine-änderung-in-paperless-kommt-nicht-in-sekunden-an) zeigt. Hat die Wiederherstellung eine andere `config.php` als ihre eigene genommen, macht die mit dem `secret` von vorher alles wieder lesbar, auch was andere Apps verschlüsselt halten.
+**Lösung:** Gib das API-Token unter *Verbindung zu Paperless* erneut ein und speichere: Der Speicher verschlüsselt es mit dem Geheimnis dieses Nextcloud. Hatte der Webhook ein Geheimnis, erstelle in *Änderungen in Sekunden* ein neues und trage es im Workflow von Paperless ein, wie [Eine Änderung in Paperless kommt nicht in Sekunden an](#eine-änderung-in-paperless-kommt-nicht-in-sekunden-an) zeigt. Hat die Wiederherstellung eine andere `config.php` als ihre eigene genommen, macht die mit dem `secret` von vorher alles wieder lesbar, auch was andere Apps verschlüsselt halten.
 
 ## Läufe
 
@@ -168,7 +168,7 @@ Die Einträge gehen allein an den Zielbenutzer, also sieht ein anderes Konto, et
 
 Der Link einer importierten Datei in der App Aktivität, die Benachrichtigung einer aus Dateien gesendeten Datei, *In Paperless öffnen* in Dateien und die `url` der Metadaten neben dem Archiv beginnen mit der Einstellung **Paperless-Adresse im Browser**, oder, solange sie leer ist, mit der Paperless-Adresse, also der Adresse, unter der der Nextcloud-Server Paperless erreicht.
 
-Ein Name oder eine Adresse, die nur der Server kennt, etwa `http://paperless:8000` in einem Docker-Netzwerk, führt den Browser ins Leere: Gib die Adresse, die Browser öffnen, etwa die öffentliche Adresse von Paperless hinter seinem Reverse Proxy, unter **Paperless-Adresse im Browser** in *1 · Verbindung und Eigentümer* ein und speichere, wie [die Anleitung](guide.de.md#the-address-of-paperless-in-the-browser) beschreibt. Die Anfragen von Nextcloud behalten die Paperless-Adresse. Eine Benachrichtigung, die schon gesendet wurde, behält ihren alten Link; öffne ihr Dokument in Paperless über seine Nummer, etwa *P123*.
+Ein Name oder eine Adresse, die nur der Server kennt, etwa `http://paperless:8000` in einem Docker-Netzwerk, führt den Browser ins Leere: Gib die Adresse, die Browser öffnen, etwa die öffentliche Adresse von Paperless hinter seinem Reverse Proxy, unter **Paperless-Adresse im Browser** in *Verbindung zu Paperless* ein und speichere, wie [die Anleitung](guide.de.md#the-address-of-paperless-in-the-browser) beschreibt. Die Anfragen von Nextcloud behalten die Paperless-Adresse. Eine Benachrichtigung, die schon gesendet wurde, behält ihren alten Link; öffne ihr Dokument in Paperless über seine Nummer, etwa *P123*.
 
 ### Dokumente des Papierkorbs kommen spät
 
@@ -178,7 +178,7 @@ Der Papierkorb von Paperless zeigt einem Konto nur die Dokumente, die ihm gehör
 
 ### Eine Änderung in Paperless kommt nicht in Sekunden an
 
-Abschnitt 6 der Einstellungen, *Änderungen in Sekunden*, zeigt den letzten Aufruf des Webhooks und was daraus wurde. Ohne letzten Aufruf hat Paperless die App nicht erreicht; das Protokoll von Paperless hat eine Zeile `Failed attempt sending webhook to …` mit dem Grund:
+*Änderungen in Sekunden* in den Einstellungen, unter *Wann synchronisiert wird*, zeigt den letzten Aufruf des Webhooks und was daraus wurde. Ohne letzten Aufruf hat Paperless die App nicht erreicht; das Protokoll von Paperless hat eine Zeile `Failed attempt sending webhook to …` mit dem Grund:
 
 | Was du siehst | Ursache und Lösung |
 | --- | --- |
@@ -212,7 +212,7 @@ Eine Kopie, die ein Lauf löscht, und eine Datei im Weg einer Kopie, die wandert
 
 ### An Paperless senden fehlt im Menü einer Datei
 
-Dateien bietet *An Paperless senden* den Mitgliedern der Gruppe in *Gruppe, die Dateien senden darf*, in *4 · Nextcloud-Eingang*, an, standardmäßig den Administratoren. Lade Dateien nach einer Änderung neu. Die Aktion fehlt
+Dateien bietet *An Paperless senden* den Mitgliedern der Gruppe in *Gruppe, die Dateien senden darf*, in *Dateien an Paperless senden*, an, standardmäßig den Administratoren. Lade Dateien nach einer Änderung neu. Die Aktion fehlt
 
 - solange die App kein API-Token hat, etwa nach *Trennen*, oder solange das Feld der Gruppe leer ist,
 - für einen Benutzer, der nicht Mitglied dieser Gruppe ist,

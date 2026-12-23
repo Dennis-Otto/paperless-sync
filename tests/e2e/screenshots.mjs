@@ -65,7 +65,7 @@ const ARCHIVE = `/${L.base}/${L.archive}`
 // The two scans of the inbox, named as a scanner names them, in both languages: the Paperless
 // mock takes the name of a file in the path of /control/task-of/, as it comes, without spaces.
 const SCANS = { imported: 'Scan_20261025_0815.pdf', failed: 'Scan_20261025_0816.pdf' }
-const CARDS = ['connection', 'schedule', 'archive', 'inbox', 'deletion', 'webhook']
+const GROUPS = { connection: 'connection', owner: 'owner', schedule: 'schedule', documents: 'documents', archive: 'folders', inbox: 'send', deletion: 'deletion' }
 // How long a run that "Synchronize now" queued may take: a background job of Nextcloud runs
 // it, and the page asks for its status every few seconds.
 const QUEUED_RUN = { timeout: 120_000 }
@@ -97,6 +97,11 @@ function saveScreenshot(name, data) {
 	}
 	save(`screenshots/${name}.png`, data)
 	save(`screenshots/${name}-small.png`, PNG.sync.write(thumbnail(PNG.sync.read(data)), { colorType: 2 }))
+}
+
+// Opens every group and fold of the settings, as its button does.
+async function showEverySetting(page) {
+	await page.locator('#paperless-sync-open-all').click()
 }
 
 // Switches the scenario or the tasks of the Paperless mock.
@@ -660,7 +665,7 @@ try {
 		await animation.click(page.locator('#paperless-sync-dry-run'))
 		await animation.until(page.locator('#paperless-sync-report').waitFor({ state: 'visible' }))
 		await animation.until(page.locator('#paperless-sync-dry-run:enabled').waitFor())
-		// The page scrolls the report into view.
+		// The page opens the report and scrolls to it.
 		await animation.glide()
 		await animation.hold(3500)
 		// A minute later, the first synchronization. The button asks first, in a dialog of the
@@ -691,6 +696,16 @@ try {
 		}
 		// The bar of the buttons sticks to the bottom of the window and would cover a section.
 		await page.addStyleTag({ content: '.paperless-sync-actions { visibility: hidden; }' })
+		// Each group of the settings, open alone, with the rare settings still folded.
+		for (const [name, group] of Object.entries(GROUPS)) {
+			const settings = page.locator(`#paperless-sync-group-${group}`)
+			await settings.locator('> summary').click()
+			await page.mouse.move(0, 0)
+			await settle(page)
+			save(`${IMAGES}/settings-${name}-${theme}.png`, await shot(page, settings))
+			await settings.locator('> summary').click()
+		}
+		await showEverySetting(page)
 		// The secret of the webhook, as the page shows it once, right after its creation.
 		if (theme === THEMES[1]) {
 			page.once('dialog', (dialog) => dialog.accept())
@@ -699,17 +714,13 @@ try {
 		await page.locator('#paperless-sync-webhook-secret-field').waitFor()
 		await page.locator('#paperless-sync-webhook-create:enabled').waitFor()
 		await page.locator('#paperless-sync-webhook-secret').evaluate((input) => input.blur())
-		for (const [index, card] of CARDS.entries()) {
-			save(`${IMAGES}/settings-${card}-${theme}.png`, await shot(page, page.locator('section.paperless-sync-card').nth(index)))
-		}
+		save(`${IMAGES}/settings-webhook-${theme}.png`, await shot(page, page.locator('#paperless-sync-webhook')))
 		// The setup of the account of the app in Paperless, open, with the token of a superuser
 		// typed, as before the click that creates the account; then it folds away again.
 		const account = page.locator('#paperless-sync-account')
-		await account.locator('summary').click()
 		await page.locator('#paperless-sync-account-token').fill('synthetic-superuser-token')
 		await page.locator('#paperless-sync-account-token').evaluate((input) => input.blur())
 		save(`${IMAGES}/settings-account-${theme}.png`, await shot(page, account))
-		await account.locator('summary').click()
 		// The connection checklist of an account that lacks three permissions, below the
 		// connection settings: lines that passed, failed and have a note.
 		// It is taller than the window of the other pictures, so the window grows for it.
@@ -718,7 +729,7 @@ try {
 		await page.locator('#paperless-sync-test').click()
 		await page.locator('.paperless-sync-check--failed').first().waitFor()
 		await page.locator('#paperless-sync-test:enabled').waitFor()
-		save(`${IMAGES}/settings-checklist-${theme}.png`, await shotFromTo(page, page.locator('.paperless-sync-test'), page.locator('#paperless-sync-checks')))
+		save(`${IMAGES}/settings-checklist-${theme}.png`, await shotFromTo(page, page.locator('.paperless-sync-test:has(#paperless-sync-test)'), page.locator('#paperless-sync-checks')))
 		await context.close()
 	}
 
@@ -727,7 +738,7 @@ try {
 	for (const theme of THEMES) {
 		const { context, page } = await open(browser, admin, theme, SETTINGS)
 		const template = page.locator('#paperless-sync-path-template')
-		await template.waitFor()
+		await showEverySetting(page)
 		await template.fill('{{ correspondent }}/{{ created_year }}/{{ created_month_name }}/{{ created_day }} {{ title }} [P{{ id }}]{{ extension }}')
 		// The start of the template in view, as after typing it and going back to its start.
 		await template.press('Home')
@@ -744,6 +755,7 @@ try {
 		const { context, page } = await open(browser, admin, theme, SETTINGS)
 		await page.locator('#paperless-sync-settings').waitFor()
 		await settle(page)
+		await showEverySetting(page)
 		await page.addStyleTag({ content: '.paperless-sync-actions { visibility: hidden; }' })
 		// The excluded tags while a name is typed: a typo that Paperless has no tag of, and the
 		// tags of Paperless that hold the letters typed, in the list below the field.

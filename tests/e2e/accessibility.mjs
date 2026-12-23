@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { NARROW, WCAG_TAGS, WIDE, describeViolations, failing, horizontalOverflow } from './a11y.mjs'
-import { launch } from './browser.mjs'
+import { launch, showEverySetting } from './browser.mjs'
 import { openMenu as openFileMenu } from './file-menu.mjs'
 import { filesAddress, folderAddress } from './files-address.mjs'
 
@@ -54,6 +54,8 @@ const FAILED_STATUS = {
 	state: 'failed',
 	summary: {},
 	error: 'Paperless could not list documents: HTTP 502.',
+	errorSetting: 'paperless_url',
+	failedRuns: 3,
 	report: {
 		dryRun: false,
 		completedAt: 0,
@@ -82,6 +84,7 @@ const EVERY_KIND = [
 	['TAGS UNKNOWN: Paperless shows the account no tag named 2026, so the files of the inbox go to Paperless without it. Create the tags in Paperless or share them with the account, or turn on "Create missing tags".', { type: 'tags-unknown', values: { names: '2026', count: 1 } }],
 	['TAGS TAKEN: Nextcloud has tags named Invoice that Paperless Sync did not make, so the copies go without them. Rename the tag in Nextcloud or in Paperless.', { type: 'tags-taken', values: { names: 'Invoice', count: 1 } }],
 	['TAGS NOT CREATED: Nextcloud lets only users and the command line create tags, so the copies get the tags named Paid, Tax 2026 with the next run of the background jobs by cron or of occ paperless_sync:run.', { type: 'tags-not-created', values: { names: 'Paid, Tax 2026', count: 2 } }],
+	['FIELD RENAMED: Paperless renamed the custom field Nr to Invoice number, the archive path template takes the new name, and the files stay where they are.', { type: 'field-renamed', values: { from: 'Nr', to: 'Invoice number' } }],
 	['NEW TAG: Insurance', { type: 'new-tag', detail: 'Insurance' }],
 	['IMPORT: Documents/Paperless/Inbox/Insurance/policy.pdf (tags: Insurance)', { type: 'import', path: 'Documents/Paperless/Inbox/Insurance/policy.pdf', values: { tags: 'Insurance' } }],
 	['EXPORT P1: Documents/Paperless/Archive/invoice.pdf', { type: 'export', document: 1, path: 'Documents/Paperless/Archive/invoice.pdf' }],
@@ -138,13 +141,21 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
-			// Every fold of the page, such as "Look up a document" with a line of each status and
-			// the way to a setting, which the page gets as the answer to its search.
-			for (const fold of await page.locator('#paperless-sync-settings summary:visible').all()) {
-				await fold.click()
-			}
+			await page.locator('#paperless-sync-group-connection:not([open])').waitFor()
+		},
+	},
+	{
+		// The same with every group and fold open, and "Look up a document" with a line of each
+		// status and the way to a setting, which the page gets as the answer to its search.
+		name: 'every setting',
+		path: SETTINGS,
+		reflow: true,
+		scope: '#paperless-sync-settings',
+		async prepare(page) {
+			await showEverySetting(page)
 			await page.route('**/apps/paperless_sync/settings/document?*', (route) => route.fulfill({ json: LOOKED_UP }))
 			const lookup = page.locator('#paperless-sync-lookup')
+			await lookup.locator('summary').click()
 			await lookup.locator('input').fill('P123')
 			await lookup.locator('input').press('Enter')
 			await lookup.locator('.paperless-sync-text-button').first().waitFor()
@@ -198,6 +209,7 @@ const PAGES = [
 		async prepare(page) {
 			await page.route('**/apps/paperless_sync/sync/status', (route) => route.fulfill({ json: REPORT_STATUS }))
 			await page.locator('#paperless-sync-refresh-status').click()
+			await showEverySetting(page)
 			await page.locator('#paperless-sync-report-filters button[data-filter="error"]').click()
 			await page.locator('#paperless-sync-report-filters button[aria-pressed="true"][data-filter="error"]').waitFor()
 		},
@@ -210,6 +222,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			await page.locator('#paperless-sync-token').fill(VIEW_ONLY_TOKEN)
 			await page.locator('#paperless-sync-test').click()
 			await page.locator('.paperless-sync-check--failed').first().waitFor()
@@ -224,6 +237,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			await page.locator('[data-setting="batch_size"]').fill('7')
 			await page.locator('#paperless-sync-unsaved').waitFor({ state: 'visible' })
 			await page.route('**/apps/paperless_sync/sync/status', (route) => route.fulfill({ status: 412, json: { message: 'CSRF check failed' } }))
@@ -240,6 +254,7 @@ const PAGES = [
 		reflow: true,
 		scope: '#paperless-sync-settings',
 		async prepare(page) {
+			await showEverySetting(page)
 			const user = page.locator('#paperless-sync-target-user')
 			await user.fill('nobody-here')
 			await user.press('Tab')
@@ -270,6 +285,21 @@ const PAGES = [
 				reflow: true,
 				prepare: (page) => showFolderNote(page, kind),
 			})),
+			{
+				name: 'Answer to a missing document',
+				scope: '.paperless-sync-folder-note[data-kind="archive"]',
+				reflow: true,
+				async prepare(page) {
+					await page.route('**/apps/paperless_sync/api/v1/missing-document?*', (route) => route.fulfill({
+						json: { message: 'Here is the copy of the document:', file: { id: 1, path: 'Documents/Paperless/Archive/Letter [P123].pdf' } },
+					}))
+					await showFolderNote(page, 'archive')
+					await page.getByRole('button', { name: 'Is a document missing?' }).click()
+					await page.locator('#paperless-sync-missing-id').fill('123')
+					await page.locator('#paperless-sync-missing-id').press('Enter')
+					await page.locator('.paperless-sync-folder-note__answer a').waitFor()
+				},
+			},
 			{
 				name: 'Question of a hidden note',
 				scope: '.paperless-sync-folder-question',

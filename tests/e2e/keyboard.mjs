@@ -23,7 +23,7 @@
 
 import { PNG } from 'pngjs'
 import { NARROW, WIDE, breaksOrder, focusIndicator } from './a11y.mjs'
-import { launch } from './browser.mjs'
+import { launch, showEverySetting } from './browser.mjs'
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://nextcloud'
 const USER = process.env.E2E_USER ?? 'e2e-admin'
@@ -305,6 +305,23 @@ async function seeded(browser) {
 	}
 }
 
+// The groups of the settings with the keyboard alone: Enter on the line of a folded one opens it, Tab
+// goes on to its first field, and Enter on the line folds it again.
+async function groups(page) {
+	const line = page.locator('#paperless-sync-group-owner > summary')
+	const open = () => page.locator('#paperless-sync-group-owner').evaluate((group) => group.open)
+	await line.focus()
+	expect(!(await open()), 'The page starts with folded groups.')
+	await page.keyboard.press('Enter')
+	expect(await open(), 'Enter must open a group.')
+	await page.keyboard.press('Tab')
+	expect(await page.evaluate(() => document.activeElement?.id) === 'paperless-sync-target-user', 'Tab must go from the line of an open group to its first field.')
+	await page.keyboard.press('Shift+Tab')
+	await page.keyboard.press('Enter')
+	expect(!(await open()), 'Enter must fold the group again.')
+	console.log('Keyboard: Enter opens and folds a group of the settings, and Tab goes on into it.')
+}
+
 // The pickers with the keyboard alone: the down arrow opens the list and reaches an option,
 // Enter picks it, Escape closes the list and keeps the text; Backspace removes the last tag.
 async function pickers(page) {
@@ -404,6 +421,10 @@ try {
 	await seeded(browser)
 	const page = await openSettings(browser, await signIn(browser))
 	// One page for everything, which switches its width and its theme without loading again.
+	const folded = await walk(page, 'settings with folded groups, 1280 px')
+	await focusIndicators(page, folded, 'settings with folded groups, light theme, 1280 px')
+	await groups(page)
+	await showEverySetting(page)
 	const order = await walk(page, 'settings, 1280 px')
 	await focusIndicators(page, order, 'settings, light theme, 1280 px')
 	await page.setViewportSize(NARROW)

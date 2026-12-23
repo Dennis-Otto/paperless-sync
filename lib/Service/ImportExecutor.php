@@ -95,7 +95,7 @@ final class ImportExecutor {
 		} elseif ($action instanceof Unchanged) {
 			++$this->report->unchanged;
 		} elseif ($action instanceof Skipped) {
-			++$this->report->skipped;
+			$this->report->skipped($action->postponed);
 		} elseif ($action instanceof SetAside) {
 			$this->setAside($action);
 		} elseif ($action instanceof MoveImport) {

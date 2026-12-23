@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request } from 'playwright-core'
-import { launch } from './browser.mjs'
+import { launch, showEverySetting } from './browser.mjs'
 import { appLanguage, CATALOGS, MARKS } from './language.mjs'
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://nextcloud'
@@ -60,7 +60,7 @@ async function setLanguage(code) {
 async function speaks(page, L) {
 	const lang = await page.evaluate(() => document.documentElement.lang)
 	expect(lang === L.pageLanguage, `Nextcloud must speak ${L.name} on the page, as "${L.pageLanguage}", not "${lang}".`)
-	await page.getByRole('heading', { name: L.t('Connection and ownership'), exact: true }).waitFor({ timeout: 15000 })
+	await page.getByRole('heading', { name: L.t('Connection to Paperless'), exact: true }).waitFor({ timeout: 15000 })
 	const mark = L.t(MARKS.page)
 	const written = await page.evaluate((text) => document.body.textContent.includes(text), mark)
 	expect(written, `The page must say "${mark}", in the words of l10n/${L.code}.json.`)
@@ -79,6 +79,7 @@ async function speaks(page, L) {
 		`The plurals must follow ${L.name}, ${plurals.join(', ')}: ${one}, ${many}, ${none}`,
 	)
 
+	await showEverySetting(page)
 	await page.locator('#paperless-sync-paperless-url').fill('ftp://paperless-mock:8080')
 	await page.locator('#paperless-sync-token').fill(TOKEN)
 	await page.locator('#paperless-sync-save').click()

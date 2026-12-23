@@ -91,6 +91,27 @@ final class FolderInfoTest extends TestCase {
 		self::assertSame(1060 + $config->syncIntervalMinutes * 60, $info['nextRun']);
 	}
 
+	/** Whoever misses a document hears that the runs fail, never why, and what a document and a file of the inbox wait for. */
+	public function testTheAnswerSaysWhatADocumentWaitsFor(): void {
+		$this->foldersOf(self::TARGET);
+		$waits = function (): array {
+			$info = $this->folderInfo->of(self::TARGET);
+
+			return [$info['stopped'] ?? null, $info['waits'] ?? null, $info['leaves'] ?? null];
+		};
+		self::assertSame([false, true, true], $waits());
+
+		$report = new SyncReport(false, 1000, 1060);
+		$report->error('P7: The storage is full');
+		$this->statusService->completed($report);
+		self::assertSame([false, true, true], $waits(), 'The errors of single documents stop no other one.');
+
+		$this->configService->save(['skip_inbox' => false, 'delete_inbox_after_success' => false]);
+		$this->statusService->failed(new RuntimeException('Paperless is down'));
+
+		self::assertSame([true, false, false], $waits());
+	}
+
 	public function testWithoutASuccessAndWithScheduledRunsOffTheNoteHasNoMoments(): void {
 		$this->foldersOf(self::TARGET);
 		$this->configService->save(['enabled' => false] + self::validSettings());

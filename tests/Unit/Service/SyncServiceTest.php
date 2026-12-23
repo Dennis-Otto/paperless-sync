@@ -294,6 +294,7 @@ final class SyncServiceTest extends TestCase {
 		$signOfLife();
 
 		self::assertSame($this->clock->time, $this->settings['status_last_heartbeat']);
+		self::assertSame(1, $this->settings['status_progress'], 'A sign of life keeps how many files the run has changed.');
 	}
 
 	/** A database that fails as the run starts leaves the lock free for the next run, also in a worker that keeps running. */
@@ -579,6 +580,36 @@ final class SyncServiceTest extends TestCase {
 			self::assertSame($message, $exception->getMessage());
 		}
 		self::assertSame([self::EXPORTED_PATH], array_keys($this->storage->files), 'The file stays where it is.');
+	}
+
+	/**
+	 * A custom field that is renamed in Paperless stays in the path template: the run gives the
+	 * template the new name and says so, and no file moves or is downloaded again. A dry-run and the
+	 * preview use the new name and keep nothing.
+	 */
+	public function testARenamedCustomFieldStaysInThePathTemplateAndMovesNoFile(): void {
+		$this->configService->save(['path_template' => '{{ custom_fields.Nr }}/{{ title }} [P{{ id }}]', 'write_metadata' => true]);
+		$this->paperless->customFields = ['1' => ['name' => 'Nr', 'type' => 'string', 'options' => []]];
+		$document = ['custom_fields' => [['field' => 1, 'value' => 'INV-7']]] + $this->document();
+		$first = $this->exportDocument($document);
+		$path = self::ARCHIVE . '/INV-7/Strom August [P123].pdf';
+		self::assertSame(["EXPORT P123: {$path}"], $first->actions);
+		$downloads = $this->paperless->downloads;
+		$this->paperless->customFields = ['1' => ['name' => 'Rechnungsnummer', 'type' => 'string', 'options' => []], '2' => ['name' => 'Nr', 'type' => 'string', 'options' => []]];
+		$notice = 'FIELD RENAMED: Paperless renamed the custom field Nr to Rechnungsnummer, the archive path template takes the new name, and the files stay where they are.';
+
+		$dryRun = $this->service->run(true);
+		self::assertSame([[$notice], '{{ custom_fields.Nr }}/{{ title }} [P{{ id }}]', []], [$dryRun->actions, $this->settings['path_template'], $this->loggedWarnings]);
+		self::assertSame('INV-7/Strom August [P123].pdf', $this->service->previewPaths($this->configService->get(), 1)['paths'][0]['path']);
+
+		$report = $this->service->run();
+
+		self::assertSame([$notice], $report->actions);
+		self::assertSame([['type' => 'field-renamed', 'values' => ['from' => 'Nr', 'to' => 'Rechnungsnummer']]], $report->entries);
+		self::assertSame('{{ custom_fields.Rechnungsnummer }}/{{ title }} [P{{ id }}]', $this->settings['path_template']);
+		self::assertSame(['Paperless renamed the custom field Nr to Rechnungsnummer, so Paperless Sync names it by its new name in the archive path template, and the files stay where they are.'], $this->loggedWarnings);
+		self::assertSame([$path, $downloads], [current(preg_grep('/pdf$/', array_keys($this->storage->files)) ?: []), $this->paperless->downloads], 'The copy stays where it is.');
+		self::assertSame([], $this->service->run()->actions, 'The next run finds the field by its new name.');
 	}
 
 	public function testACustomFieldThatPaperlessDoesNotHaveFailsTheRunBeforeAFileMoves(): void {
@@ -1713,7 +1744,7 @@ final class SyncServiceTest extends TestCase {
 
 		self::assertSame(5, $this->paperless->downloads, 'A run that cannot write downloads no more documents than the batch size allows.');
 		self::assertSame(5, $first->errors);
-		self::assertSame(45, $first->skipped);
+		self::assertSame([45, 45], [$first->skipped, $first->postponed], 'Every other document waits only for its place in a batch.');
 		self::assertSame('The file name is not allowed', $this->state->exports[46]['last_error']);
 		self::assertArrayNotHasKey(45, $this->state->exports);
 
