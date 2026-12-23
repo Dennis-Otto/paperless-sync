@@ -45,7 +45,11 @@ main* still hold for that merge (decision 0157).
 The release pull request takes no place in the line, as only the release bot builds
 its branch: a merge that changes nothing that it releases, such as docs or chore,
 leaves it behind until auto-merge is turned on for it, and then the bot starts the
-release bot, which builds it anew on the default branch (decision 0175).
+release bot, which builds it anew on the default branch (decision 0175). Its checks wait
+until then as well, also where it is up to date: the last commit says so, and the release
+bot starts them with a new one (decision 1472). While its checks run on the current
+default branch, it is the one in flight all the same, as its merge leaves every other one
+behind, and a merge before it has it built anew.
 
 A pull request of Renovate whose rule turns GitHub's auto-merge off with
 platformAutomerge: false, such as an image whose test is no required check, Renovate
@@ -59,6 +63,16 @@ passed, those that no rule requires too, every required one among them, no run o
 head still runs, none of them kept fixes that a bot is to commit onto its branch, and
 the bots made every commit of it, each signed, as Renovate merges no branch that
 someone else changed (decision 1400).
+
+A pull request that only brings new pictures, that of the screenshot bot or of the
+picture bot, gives way for a day: nobody waits for its merge, but it would leave behind
+whatever is about to merge, for another round of every check. It stands at the end of the
+line, and since its bot builds its branch on the current default branch, where it could
+overtake the one in flight, the bot turns its auto-merge off while another pull request
+is in flight or the release is being rebuilt, and on again when its turn comes. After a
+day it takes its place like any other, by the time when it was opened. A person decides
+more than that: one whose auto-merge a person turned on doesn't give way, and one whose
+auto-merge a person turned off stays off (decision 1476).
 """
 
 from __future__ import annotations
@@ -69,15 +83,17 @@ import time
 import urllib.parse
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 
+from blueprint.auto_merge import switch_of, turn_off
 from blueprint.bot_health import code, default_branch
 from blueprint.coach import escape_data
 from blueprint.github import PAGE, Api, GitHubError, Json, run_gh_as
-from blueprint.outage import notice
+from blueprint.outage import catches_up, notice
 from blueprint.stale_runs import cancel_stale_runs
-from blueprint.update import LABEL, pages
+from blueprint.update import LABEL, pages, turn_on_auto_merge
 
 # The first line of the one comment of the bot on a pull request that conflicts.
 MARKER = "<!-- branch-bot: merge-conflict -->"
@@ -108,8 +124,17 @@ WORKFLOWS_AFTER = " its checks then run, and auto-merge merges it once they pass
 # other one, which the bot starts when auto-merge is turned on (decision 0175).
 RELEASE_BRANCH = "release-please--"
 RELEASE_WORKFLOW = "release.yml"
+# How long after a merge the release bot must have a run for it: GitHub makes the run of
+# a push at once, or never.
+MISSED = timedelta(minutes=10)
+# The words at which GitHub starts no run of the events push and pull_request for a
+# commit. The release bot ends the last commit of its pull request with them until the
+# release is about to merge, so that its checks run once (decision 1472).
+NO_RUNS = "[skip ci]"
 # Renovate builds a branch of its own that conflicts with the default branch anew.
 RENOVATE_BRANCH = "renovate/"
+# How Renovate ends the title of an update that fixes a vulnerability.
+SECURITY = "[security]"
 # What the description of a pull request of Renovate says of its automerge, in the
 # part about its configuration, which comes after the notes of the releases: the last
 # such line is Renovate's own. Enabled with GitHub's auto-merge off means that Renovate
@@ -131,9 +156,14 @@ REBUILT_BY = {
     "bot/pictures": "docs-pictures.yml",
     "bot/issue-assistant": "sync-issue-assistant.yml",
 }
+# The branches of the pull requests that only bring new pictures, of the screenshot bot
+# and the picture bot, and how long they give way to every other one. That of the diagram
+# bot is none of them: until it merges, the check diagrams of another one can fail.
+PICTURES = frozenset({"bot/screenshots", "bot/pictures"})
+GIVES_WAY = timedelta(days=1)
 # What the bot needs of each open pull request, in one request.
 FIELDS = (
-    "number,headRefName,headRefOid,autoMergeRequest,isCrossRepository,"
+    "number,title,headRefName,headRefOid,autoMergeRequest,isCrossRepository,"
     "maintainerCanModify,mergeable,labels,reviewDecision,statusCheckRollup,author,"
     "body,createdAt"
 )
@@ -144,8 +174,9 @@ REVIEW_REQUIRED = "REVIEW_REQUIRED"
 # the app of Mend runs it; elsewhere Renovate and every bot of the blueprint open theirs
 # and commit as the release app.
 OTHER_BOTS = frozenset({"dependabot[bot]", "renovate[bot]"})
-# The committer of the commits that GitHub makes and signs itself, such as the update of
-# a branch and the commits of Dependabot.
+# The account of the commits that GitHub makes and signs itself, such as the merge of
+# an update and the commits of Dependabot: nobody else can get a commit verified with it
+# as the committer.
 GITHUB_COMMITTER = "web-flow"
 # What a review decision that holds up the merge says about the pull request.
 REVIEWS = {
@@ -162,6 +193,8 @@ THREADS_QUERY = (
 )
 # The most pull requests that the bot looks at, as many as one page of GitHub's list.
 LIMIT = 100
+# What the summary says of the one in flight.
+MERGES_NEXT = "up to date with {base}, and its checks run: it merges next."
 # GitHub's time of a check run that hasn't started yet.
 NO_TIME = "0001-01-01T00:00:00Z"
 # The workflow of the bot, which starts the next run of the bot.
@@ -169,9 +202,6 @@ WORKFLOW = "update-branches.yml"
 # How often the bot looks at the head of a fork after an update, and the seconds between.
 HEAD_LOOKS = 5
 HEAD_PAUSE = 3
-# The account of the commits that GitHub makes and signs itself, such as the merge of
-# an update: nobody else can get a commit verified under it.
-GITHUB_COMMITTER = "web-flow"
 # The most files of a comparison that GitHub lists without pages.
 COMPARED_FILES = 300
 # A run that GitHub held for an approval runs as its second attempt; of those, what
@@ -184,7 +214,9 @@ RAN_CONCLUSIONS = frozenset({"success", "failure", "neutral", "timed_out"})
 WORKFLOW_FOLDERS = frozenset({".github", ".githooks", "scripts"})
 WORKFLOW_FILES = frozenset(
     {
+        ".npmrc",
         ".pre-commit-config.yaml",
+        ".yarnrc.yml",
         "action.yaml",
         "action.yml",
         "compose.yaml",
@@ -194,16 +226,28 @@ WORKFLOW_FILES = frozenset(
         "copier.yml",
         "docker-compose.yaml",
         "docker-compose.yml",
+        # The commands of the build of an Electron app, of the package of a Nextcloud
+        # app and of the deployment of a Worker, which run in a release.
+        "electron-builder.json",
+        "electron-builder.yaml",
+        "electron-builder.yml",
         "justfile",
+        "krankerl.toml",
         "makefile",
         "mkdocs.yml",
         "noxfile.py",
         "package-lock.json",
         "package.json",
+        "pnpm-lock.yaml",
+        "poetry.lock",
         "pyproject.toml",
         "setup.py",
         "tox.ini",
         "uv.lock",
+        "wrangler.json",
+        "wrangler.jsonc",
+        "wrangler.toml",
+        "yarn.lock",
     }
 )
 WORKFLOW_FILE_PREFIXES = ("dockerfile", "requirements")
@@ -219,6 +263,8 @@ class State(Enum):
     STOPPED = "stopped"
 
 
+# Of two checks of one name, the state that decides: the first of these.
+WORST_FIRST = (State.FAILED, State.PENDING, State.STOPPED, State.PASSED)
 PASSED_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_CONCLUSIONS = {"FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 STATUS_STATES = {
@@ -228,6 +274,11 @@ STATUS_STATES = {
     "FAILURE": State.FAILED,
     "ERROR": State.FAILED,
 }
+
+
+def checks_wait(message: str) -> bool:
+    """Whether GitHub starts no check for a commit with this message."""
+    return NO_RUNS in message
 
 
 def state_of(entry: Mapping[str, Json]) -> State:
@@ -247,16 +298,23 @@ def state_of(entry: Mapping[str, Json]) -> State:
 
 def latest_checks(rollup: Iterable[Mapping[str, Json]]) -> dict[str, State]:
     """The state of each check by its name, from its latest run: a run of the check
-    that an edit of the pull request started again replaces the one before it."""
-    latest: dict[str, tuple[str, State]] = {}
+    that an edit of the pull request started again replaces the one before it. A check
+    of another workflow, or of no workflow, is another check of that name, such as the
+    job zizmor and the check zizmor of code scanning: of those, the worst state counts,
+    so that none hides the failure of the other."""
+    latest: dict[tuple[str, str], tuple[str, State]] = {}
     for entry in rollup:
         name = str(entry.get("name") or entry.get("context") or "")
+        check = (name, str(entry.get("workflowName") or ""))
         started = str(entry.get("startedAt") or NO_TIME)
         # A run that hasn't started is the latest of all.
         when = "~" if started == NO_TIME else started
-        if name not in latest or when >= latest[name][0]:
-            latest[name] = (when, state_of(entry))
-    return {name: state for name, (_, state) in latest.items()}
+        if check not in latest or when >= latest[check][0]:
+            latest[check] = (when, state_of(entry))
+    states: dict[str, State] = {}
+    for (name, _), (_, state) in latest.items():
+        states[name] = min(states.get(name, state), state, key=WORST_FIRST.index)
+    return states
 
 
 @dataclass(frozen=True)
@@ -279,19 +337,28 @@ class Pull:
     # Whether Renovate merges it itself, with GitHub's auto-merge off: every check of
     # it counts then, not only the required ones.
     every_check: bool = False
+    # Whether it only brings new pictures and gives way to every other one, and whether
+    # its auto-merge is off, as the bot turns it off while another one is in flight.
+    gives_way: bool = False
+    off: bool = False
+    # Whether it brings the fix of a vulnerability, which goes before every other one.
+    security: bool = False
 
     @classmethod
-    def of(cls, data: Mapping[str, Json]) -> Pull:
+    def of(cls, data: Mapping[str, Json], now: datetime) -> Pull:
         auto_merge = data.get("autoMergeRequest") or {}
         itself = renovate_merges(data)
+        pictures = only_pictures(data)
+        created = str(data.get("createdAt") or "")
         return cls(
             number=int(data["number"]),
             branch=str(data["headRefName"]),
             head=str(data["headRefOid"]),
-            # One that Renovate merges itself takes its place from when it was opened.
-            enabled_at=str(
-                (data.get("createdAt") if itself else auto_merge.get("enabledAt")) or ""
-            ),
+            # One that Renovate merges itself takes its place from when it was opened,
+            # and so does one with pictures, whose auto-merge the bot turns off and on.
+            enabled_at=created
+            if itself or pictures
+            else str(auto_merge.get("enabledAt") or ""),
             mergeable=str(data.get("mergeable") or "UNKNOWN"),
             labelled=any(
                 label.get("name") == LABEL for label in data.get("labels") or []
@@ -302,6 +369,9 @@ class Pull:
             editable=bool(data.get("maintainerCanModify")),
             author=login_of(data.get("author") or {}),
             every_check=itself,
+            gives_way=pictures and now - datetime.fromisoformat(created) < GIVES_WAY,
+            off=pictures and not auto_merge,
+            security=fixes_a_vulnerability(data),
         )
 
     def counted(self, required: frozenset[str]) -> dict[str, State]:
@@ -334,6 +404,10 @@ class Pull:
         counted = self.counted(required).values()
         return not self.checks or State.PENDING in counted
 
+    def unreported(self, required: frozenset[str]) -> list[str]:
+        """The names of the required checks that GitHub doesn't list for its head."""
+        return sorted(required - set(self.checks))
+
 
 def login_of(author: Mapping[str, Json]) -> str:
     """The account of the author of a pull request, as a commit names it: gh lists an
@@ -342,6 +416,18 @@ def login_of(author: Mapping[str, Json]) -> str:
     if login.startswith("app/"):
         return f"{login.removeprefix('app/')}[bot]"
     return login
+
+
+def fixes_a_vulnerability(data: Mapping[str, Json]) -> bool:
+    """Whether a pull request, as gh lists it, is an update of Renovate that fixes a
+    vulnerability: one of its own branches of this repository, whose title it ends with
+    [security]. A title of anyone else says nothing, as it would move them up the line."""
+    return (
+        not data.get("isCrossRepository")
+        and login_of(data.get("author") or {}).endswith("[bot]")
+        and str(data.get("headRefName") or "").startswith(RENOVATE_BRANCH)
+        and str(data.get("title") or "").endswith(SECURITY)
+    )
 
 
 def renovate_merges(data: Mapping[str, Json]) -> bool:
@@ -359,10 +445,26 @@ def renovate_merges(data: Mapping[str, Json]) -> bool:
     )
 
 
-def waiting(api: Api, repo: str, base: str) -> list[Pull]:
-    """The pull requests of the repository into base that wait for auto-merge, and
-    those that Renovate merges itself, in the order in which their auto-merge was
-    turned on or they were opened: the line."""
+def only_pictures(data: Mapping[str, Json]) -> bool:
+    """Whether a pull request, as gh lists it, only brings new pictures and the bots
+    decide when it merges: one that a bot opened from a branch of PICTURES of this
+    repository, whose auto-merge no person turned on."""
+    auto_merge = data.get("autoMergeRequest")
+    turned_on_by = login_of((auto_merge or {}).get("enabledBy") or {})
+    return (
+        not data.get("isCrossRepository")
+        and data.get("headRefName") in PICTURES
+        and login_of(data.get("author") or {}).endswith("[bot]")
+        and (not auto_merge or turned_on_by.endswith("[bot]"))
+    )
+
+
+def waiting(api: Api, repo: str, base: str, now: datetime) -> list[Pull]:
+    """The pull requests of the repository into base that wait for auto-merge, those
+    that Renovate merges itself and those with pictures, whose auto-merge the bot may
+    have turned off, in the order in which their auto-merge was turned on or they were
+    opened, the fixes of vulnerabilities at the front and those that give way at the
+    end: the line."""
     listed = api.command(
         [
             "pr",
@@ -380,11 +482,19 @@ def waiting(api: Api, repo: str, base: str) -> list[Pull]:
         ]
     )
     pulls = [
-        Pull.of(data)
+        Pull.of(data, now)
         for data in json.loads(listed)
-        if data.get("autoMergeRequest") or renovate_merges(data)
+        if data.get("autoMergeRequest") or renovate_merges(data) or only_pictures(data)
     ]
-    return sorted(pulls, key=lambda pull: (pull.enabled_at, pull.number))
+    return sorted(
+        pulls,
+        key=lambda pull: (
+            not pull.security,
+            pull.gives_way,
+            pull.enabled_at,
+            pull.number,
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -510,8 +620,17 @@ class Line:
     compared: dict[int, Mapping[str, Json]] = field(default_factory=dict)
     # The runs of the head of each pull request from a fork that the bot may approve.
     approvable: dict[int, list[Mapping[str, Json]]] = field(default_factory=dict)
-    # The workflow runs of the head of each pull request that Renovate merges itself.
+    # The workflow runs of the head of each pull request that Renovate merges itself, or
+    # that a required check hasn't reported for.
     runs_of_heads: dict[int, list[Mapping[str, Json]]] = field(default_factory=dict)
+    # The release pull request on the current base, which the release bot built and which
+    # merges once its checks pass.
+    releases: list[Pull] = field(default_factory=list)
+    # The release pull request that the release bot builds anew or whose checks it starts:
+    # it is about to be the one in flight.
+    rebuilt: list[Pull] = field(default_factory=list)
+    # Whether each pull request that the bot asked about has a conversation to resolve.
+    conversations: dict[int, bool] = field(default_factory=dict)
     # Whether this run made new runs of a fork's head likely, for the next run to find.
     look_again_wanted: bool = False
 
@@ -525,9 +644,10 @@ class Line:
         self.notes.setdefault(pull.number, []).append(text)
 
     def refused(self, pull: Pull, error: GitHubError) -> None:
-        if error.unavailable:
-            # GitHub failed, not the request, as in an outage: the next run of the bot
-            # tries again, and a person has nothing to do (decision 0136).
+        if catches_up(error):
+            # GitHub failed, not the request, as in an outage, or the rate limit of a run
+            # of the schedule is used up: the next run of the bot tries again, and a
+            # person has nothing to do (decisions 0136 and 1471).
             self.note(
                 pull, f"GitHub failed: {code(str(error))}; the next run tries again."
             )
@@ -591,12 +711,19 @@ class Line:
         bots = {login, *OTHER_BOTS}
         if pull.author not in bots:
             return False
-        commits = self.comparison(pull).get("commits") or []
-        return bool(commits) and all(
-            account(commit, "author") in bots
-            and account(commit, "committer") in {*bots, GITHUB_COMMITTER}
-            and verified(commit)
-            for commit in commits
+        compared = self.comparison(pull)
+        commits = compared.get("commits") or []
+        # GitHub lists 250 commits at most: with more, the newest are missing.
+        listed = compared.get("total_commits", len(commits)) == len(commits)
+        return (
+            listed
+            and bool(commits)
+            and all(
+                account(commit, "author") in bots
+                and account(commit, "committer") in {*bots, GITHUB_COMMITTER}
+                and verified(commit)
+                for commit in commits
+            )
         )
 
     def mergeable_past_the_review(self, pull: Pull) -> bool:
@@ -681,6 +808,18 @@ class Line:
             "",
         )
 
+    def checks_run(self, pull: Pull) -> bool:
+        """Whether the checks of its head still run: one that decides its merge does,
+        or a workflow of its head does while a required check hasn't reported. GitHub
+        lists the check of a job only once the jobs that it needs ended, so the gate
+        behind a matrix is missing until then, however long the matrix takes. One that
+        Renovate merges itself waits for every workflow of its head."""
+        if pull.pending(self.required):
+            return True
+        if pull.every_check or pull.unreported(self.required):
+            return bool(self.still_runs(pull))
+        return False
+
     def fixes_kept(self, pull: Pull) -> str:
         """The name of an artifact of fixes that a run of its head kept in its latest
         attempt, or nothing: a bot commits them onto the branch, such as the fixture
@@ -717,8 +856,8 @@ class Line:
         if reason:
             self.wait(pull, reason)
             return True
-        if pull.pending(self.required) or self.still_runs(pull):
-            # Its checks run behind the one in flight.
+        if self.checks_run(pull):
+            # They run behind the one in flight.
             return False
         if not pull.passed(self.required):
             self.note(
@@ -768,6 +907,12 @@ class Line:
         return True
 
     def unresolved(self, pull: Pull) -> bool:
+        """Whether it has a conversation to resolve, asked once per run."""
+        if pull.number not in self.conversations:
+            self.conversations[pull.number] = self.has_open_thread(pull)
+        return self.conversations[pull.number]
+
+    def has_open_thread(self, pull: Pull) -> bool:
         owner, _, name = self.repo.partition("/")
         data = self.api.graphql(
             THREADS_QUERY.format(
@@ -848,43 +993,49 @@ class Line:
         bot builds its branch, anew on base, and the bot never updates it, which would
         bring in changes that its notes don't list. A merge that changes its notes
         rebuilds it at once; for any other, every run of the release bot rebuilds it
-        once auto-merge is on for it (decision 0175). Turning auto-merge on starts no
-        such run, so the bot starts one with the token of the job, unless one that was
-        created since then hasn't ended yet, such as the run for a merge. It counts
-        with the line all the same: behind base, it can't merge, and once rebuilt, its
-        checks run and it merges like any other. Outside of a job, a person starts it."""
+        once auto-merge is on for it (decision 0175), and gives one that is up to date
+        the commit that starts its checks, if they waited (decision 1472). Turning
+        auto-merge on starts no such run, so the bot starts one with the token of the
+        job, unless one that was created since then hasn't ended yet, such as the run
+        for a merge. It counts with the line all the same: behind base, it can't merge,
+        and once rebuilt, its checks run and it merges like any other, so it is in
+        flight while they do. Outside of a job, a person starts it."""
         base = code(self.base)
         behind = self.commits_behind(pull)
-        if behind == 0:
+        if behind == 0 and not self.waits_for_checks(pull):
+            self.releases.append(pull)
             self.note(
                 pull,
                 f"up to date with {base}, and the release bot keeps it so: auto-merge "
                 "merges it once its checks pass.",
             )
             return
-        was = f"{plural(behind, 'commit')} behind {base}"
+        was, does, then = "its checks waited for auto-merge", "starts them", ""
+        if behind:
+            was = f"{plural(behind, 'commit')} behind {base}"
+            does, then = f"builds it anew on {base}", ", and its checks run then"
         workflow = code(RELEASE_WORKFLOW)
         if self.job is None:
-            self.note(
-                pull, f"{was}: start {workflow} on {base}, which builds it anew on it."
-            )
+            self.note(pull, f"{was}: start {workflow} on {base}, which {does}.")
             return
+        self.rebuilt.append(pull)
         if self.release_running_since(pull.enabled_at or NO_TIME):
             self.note(
                 pull,
                 f"{was}: the run of {workflow} that started since auto-merge was "
-                f"turned on builds it anew on {base}.",
+                f"turned on {does}.",
             )
             return
         self.job.api.post(
             f"repos/{self.repo}/actions/workflows/{RELEASE_WORKFLOW}/dispatches",
             {"ref": self.base},
         )
-        self.note(
-            pull,
-            f"{was}: the bot started {workflow}, which builds it anew on {base}, and "
-            "its checks run then.",
-        )
+        self.note(pull, f"{was}: the bot started {workflow}, which {does}{then}.")
+
+    def waits_for_checks(self, pull: Pull) -> bool:
+        """Whether the last commit of the release pull request starts no check."""
+        commit = self.api.get(f"repos/{self.repo}/git/commits/{pull.head}") or {}
+        return checks_wait(str(commit.get("message") or ""))
 
     def release_running_since(self, since: str) -> bool:
         """Whether a run of the release bot that was created at since or later hasn't
@@ -898,6 +1049,33 @@ class Line:
         return any(
             run.get("status") != "completed"
             for run in (data or {}).get("workflow_runs") or []
+        )
+
+    def missed_push(self, now: datetime) -> str:
+        """Starts the release bot for the last commit of base when it never had a run
+        for it, and says so. GitHub starts no workflow for the push of a commit whose
+        message holds certain words, as for the release 1.36.0, and now and then it
+        loses one: a release then stays unpublished, and nobody hears of it (decision
+        1482). The bot looks in each of its runs, which start anyway: at the latest with
+        the next one of its schedule, every six hours."""
+        if self.job is None:
+            return ""
+        path = f"repos/{self.repo}/actions/workflows/{RELEASE_WORKFLOW}"
+        try:
+            last = self.api.get(f"repos/{self.repo}/commits/{quoted(self.base)}")
+            merged = datetime.fromisoformat(last["commit"]["committer"]["date"])
+            if now - merged < MISSED:
+                return ""
+            runs = self.actions.get(f"{path}/runs?head_sha={last['sha']}&per_page=1")
+            if runs is None or runs["total_count"]:
+                return ""
+            self.job.api.post(f"{path}/dispatches", {"ref": self.base})
+        except GitHubError as error:
+            self.notices.append(f"No look for a release that was missed: {error}")
+            return ""
+        return (
+            f"\nGitHub started no run of {code(RELEASE_WORKFLOW)} for the last commit of "
+            f"{code(self.base)}, {last['sha'][:7]}, so the bot started it.\n"
         )
 
     def sort_out(self, pulls: list[Pull]) -> list[Pull]:
@@ -914,6 +1092,13 @@ class Line:
                 )
                 continue
             try:
+                if pull.off and not self.turned_off(pull):
+                    self.note(
+                        pull,
+                        "its auto-merge is off, so it stays out of the line until it "
+                        "is on again.",
+                    )
+                    continue
                 # The name of a fork's branch says nothing about who made it.
                 if pull.branch.startswith(RELEASE_BRANCH) and not pull.fork:
                     self.release(pull)
@@ -936,6 +1121,14 @@ class Line:
                 continue
             line.append(pull)
         return line
+
+    def turned_off(self, pull: Pull) -> bool:
+        """Whether the bot itself turned the auto-merge of a pull request with pictures
+        off, which it turns on again: the release app did it last. Outside of a job, which names the app, nothing is the bot's."""
+        return (
+            self.job is not None
+            and switch_of(self.api, self.repo, pull.number).off_by == self.job.login
+        )
 
     def fork_waits(self, pull: Pull) -> bool:
         """Whether a pull request from a fork waits outside the line: for its commits
@@ -1099,23 +1292,71 @@ class Line:
 
     def in_flight(self, line: list[Pull]) -> Pull | None:
         """The pull request whose checks run while it is up to date: it merges next,
-        and its merge starts the next run of the bot."""
-        for pull in line:
-            # What waits for an approval doesn't run yet, whatever else has reported.
-            if pull.number in self.approvable:
-                continue
-            pending = pull.pending(self.required)
-            # One that Renovate merges itself waits for every workflow of its head.
-            if (not pending and not pull.every_check) or pull.failed(self.required):
+        and its merge starts the next run of the bot. The release pull request is one as
+        well, though it takes no place in the line: a merge before its own would have it
+        built anew, and its merge leaves behind whatever the bot brought up to date. One
+        that gives way is one only when no other is and no release is about to be, and
+        one without auto-merge is none."""
+        for pull in sorted((*line, *self.releases), key=lambda pull: pull.gives_way):
+            if pull.off or (pull.gives_way and self.rebuilt):
                 continue
             try:
-                if self.commits_behind(pull) or self.held(pull):
-                    continue
-                if pending or self.still_runs(pull):
+                if self.merges_next(pull):
                     return pull
             except GitHubError as error:
                 self.refused(pull, error)
         return None
+
+    def merges_next(self, pull: Pull) -> bool:
+        """Whether the checks of a pull request run that is up to date with base, and
+        nothing else holds it up."""
+        # What waits for an approval doesn't run yet, whatever else has reported.
+        if pull.number in self.approvable or pull.failed(self.required):
+            return False
+        # What passed is done, but for the workflows of what Renovate merges itself.
+        if pull.passed(self.required) and not pull.every_check:
+            return False
+        return (
+            not self.commits_behind(pull)
+            and self.checks_run(pull)
+            and not self.held(pull)
+        )
+
+    def give_way(self, pull: Pull, ahead: Pull) -> None:
+        """A pull request with pictures while another one is about to merge: up to date
+        with base, it could merge first, so its auto-merge goes off until its turn.
+        Outside of a job, whose account the next run knows, it stays on."""
+        said = (
+            f"brings only new pictures, so it gives way to #{ahead.number}, whose "
+            "merge it would delay by a round of every check, for a day at most"
+        )
+        if pull.off or self.job is None or self.commits_behind(pull):
+            self.note(pull, f"{said}.")
+            return
+        try:
+            turn_off(self.api, self.repo, pull.number)
+        except GitHubError:
+            data = self.api.get(f"repos/{self.repo}/pulls/{pull.number}") or {}
+            if data.get("state") != "closed":
+                raise
+            self.note(pull, "merged or closed since the list.")
+            return
+        self.note(
+            pull, f"{said}: the bot turned its auto-merge off until its turn comes."
+        )
+
+    def take_its_turn(self, pull: Pull) -> bool:
+        """Turn the auto-merge of a pull request with pictures on again, and whether
+        GitHub did."""
+        try:
+            turn_on_auto_merge(self.api, self.repo, pull.number)
+        except GitHubError as error:
+            self.refused(pull, error)
+            return False
+        self.note(
+            pull, "no longer gives way, so the bot turned its auto-merge on again:"
+        )
+        return True
 
     def update(self, pull: Pull) -> None:
         """Merge base into the branch of the pull request, as the button *Update
@@ -1144,15 +1385,17 @@ class Line:
             if pull.number in self.notes:
                 continue
             if pull is front:
-                self.note(
-                    pull,
-                    f"up to date with {base}, and its checks run: it merges next.",
-                )
+                self.note(pull, MERGES_NEXT.format(base=base))
+                continue
+            # What one that only brings pictures gives way to, or nothing.
+            ahead = front or next(iter(self.rebuilt), None) if pull.gives_way else None
+            if pull.off and ahead is None and not self.take_its_turn(pull):
                 continue
             failed = pull.failed(self.required)
             if failed:
                 names = ", ".join(code(name) for name in failed)
                 kind = "check" if pull.every_check else "required check"
+                kind += "" if len(failed) == 1 else "s"
                 self.note(
                     pull,
                     f"the {kind} {names} failed: it waits for a fix, and the next one "
@@ -1160,6 +1403,13 @@ class Line:
                 )
                 continue
             try:
+                if ahead is not None:
+                    self.give_way(pull, ahead)
+                    continue
+                if pull.off and front is None and self.merges_next(pull):
+                    front = pull
+                    self.note(pull, MERGES_NEXT.format(base=base))
+                    continue
                 if self.mergeable_past_the_review(pull):
                     # As auto-merge would, also while another one is in flight.
                     self.merge_past_the_review(pull)
@@ -1176,12 +1426,11 @@ class Line:
             try:
                 behind = self.commits_behind(pull)
                 if behind == 0 and pull.number not in self.approvable:
-                    self.note(
-                        pull,
-                        f"up to date with {base}, and its checks ended: auto-merge "
-                        "merges it once nothing else holds it up, such as a "
-                        "conversation to resolve or a check that was cancelled.",
-                    )
+                    # One whose checks run is in flight but for what holds it up.
+                    if self.checks_run(pull) and (reason := self.held(pull)):
+                        self.wait(pull, reason)
+                    else:
+                        self.note(pull, self.ended(pull))
                     continue
                 reason = self.held(pull)
                 if reason:
@@ -1237,6 +1486,26 @@ class Line:
                 f"was {plural(behind, 'commit')} behind {base}: brought up to date, "
                 "its checks run now.",
             )
+
+    def ended(self, pull: Pull) -> str:
+        """What holds up a pull request that is up to date and whose checks ended, as
+        far as the bot knows: a required check that never reported, such as one whose
+        workflow has another name now, keeps it from merging for good."""
+        unreported = pull.unreported(self.required)
+        if unreported:
+            names = ", ".join(code(name) for name in unreported)
+            return (
+                f"up to date with {code(self.base)}, and its workflows ended, but the "
+                f"required {'check' if len(unreported) == 1 else 'checks'} {names} never "
+                "reported: it merges once they pass, so run their workflow again, or "
+                "correct their names in the rules of the branch, and the next one takes "
+                "its place."
+            )
+        return (
+            f"up to date with {code(self.base)}, and its checks ended: auto-merge merges "
+            "it once nothing else holds it up, such as a conversation to resolve or a "
+            "check that was cancelled."
+        )
 
     def workflows_refused(self, pull: Pull, error: GitHubError) -> None:
         """GitHub refused the update, since it would write a change of a workflow into
@@ -1377,7 +1646,11 @@ class Outcome:
 
 
 def next_branch(
-    api: Api, repo: str, job: Job | None = None, root: Path | None = None
+    api: Api,
+    repo: str,
+    job: Job | None = None,
+    root: Path | None = None,
+    now: datetime | None = None,
 ) -> Outcome:
     """One run of the branch bot: the labels of the conflicts, the next pull request of
     the line brought up to date, unless one is in flight, and in a job with the checkout
@@ -1386,10 +1659,11 @@ def next_branch(
     base = default_branch(api, repo)
     rules = rules_of(api, repo, base)
     line = Line(api, repo, base, rules.checks, rules.threads, rules.signatures, job)
-    pulls = waiting(api, repo, base)
+    now = now or datetime.now(UTC)
+    pulls = waiting(api, repo, base, now)
     line.move_on(line.sort_out(pulls))
     line.look_again()
-    summary = line.summary(pulls)
+    summary = line.summary(pulls) + line.missed_push(now)
     if job is None or root is None:
         return Outcome(summary, line.warnings, line.notices)
     stale = cancel_stale_runs(job.api, repo, root)

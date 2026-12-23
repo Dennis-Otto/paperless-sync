@@ -14,6 +14,8 @@ alerts of the repository, and
   advisory of its version of the package in the lock files of its folder, which the
   lock file must pin, and one of [[IgnoredVulns]] its advisory, by its GHSA or CVE id
   or an alias, in every package there;
+- closes an alert anew whose comment names another end than its acceptance, such as one
+  that was extended: GitHub keeps the comment of the day on which it closed;
 - opens again each alert that it dismissed, by the MARKER of its comment, once no
   acceptance covers it: the date has passed, the entry is gone, or an update moved the
   version, so that no alert stays hidden.
@@ -37,6 +39,8 @@ from blueprint.github import Json
 # The start of the comment of every alert that the command dismisses, by which it finds
 # them again; a person who dismisses an alert writes something else.
 MARKER = "Accepted in "
+# The end of the acceptance in such a comment.
+ENDS = re.compile(rf"{MARKER}.*? until (?P<until>\d{{4}}-\d{{2}}-\d{{2}}):")
 # GitHub takes a dismissed_comment of at most 280 characters.
 COMMENT_LIMIT = 280
 # The ecosystem of Dependabot for each ecosystem of OSV that an osv-scanner.toml names.
@@ -54,8 +58,9 @@ ECOSYSTEMS = {
 PIN = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*===?\s*([^\s;\\#]+)", re.M
 )
-# The lock files of TOML whose [[package]] tables name each version.
-TOML_LOCKS = ("uv.lock", "poetry.lock", "pylock.toml")
+# The lock files of TOML, by the name of their tables that name each version: that of
+# uv and Poetry, and the one of PEP 751.
+TOML_LOCKS = {"uv.lock": "package", "poetry.lock": "package", "pylock.toml": "packages"}
 
 
 class Client(Protocol):
@@ -151,14 +156,21 @@ class Alert:
         """Whether this command dismissed it."""
         return self.state == "dismissed" and self.comment.startswith(MARKER)
 
+    @property
+    def until(self) -> str:
+        """The end of the acceptance that the comment of this command names, or
+        nothing."""
+        found = ENDS.match(self.comment) if self.ours else None
+        return found["until"] if found else ""
+
 
 def requirement_pins(text: str) -> list[tuple[str, str]]:
     return [(name, version) for name, version in PIN.findall(text)]
 
 
-def toml_pins(text: str) -> list[tuple[str, str]]:
+def toml_pins(text: str, table: str) -> list[tuple[str, str]]:
     try:
-        packages = tomllib.loads(text).get("package")
+        packages = tomllib.loads(text).get(table)
     except tomllib.TOMLDecodeError:
         return []
     if not isinstance(packages, list):
@@ -228,7 +240,7 @@ def pinned(root: Path, manifest: str, ecosystem: str) -> dict[str, set[str]]:
     if name.endswith(".txt"):
         pairs = requirement_pins(text)
     elif name in TOML_LOCKS:
-        pairs = toml_pins(text)
+        pairs = toml_pins(text, TOML_LOCKS[name])
     elif name in ("package-lock.json", "composer.lock"):
         pairs = json_pins(text, composer=name == "composer.lock")
     else:
@@ -352,6 +364,11 @@ class Change:
     alert: Alert
     acceptance: Acceptance | None
 
+    @property
+    def renews(self) -> bool:
+        """Whether the alert is closed already and only its comment is out of date."""
+        return self.acceptance is not None and self.alert.state == "dismissed"
+
     def body(self) -> Json:
         if self.acceptance is None:
             return {"state": "open"}
@@ -367,10 +384,11 @@ class Change:
             verb = "would open again" if dry_run else "opened again"
             return f"- {verb} {where}: no acceptance covers it any more"
         verb = "would close" if dry_run else "closed"
-        return (
+        line = (
             f"- {verb} {where}: accepted in {self.acceptance.config} until "
             f"{self.acceptance.until.isoformat()}"
         )
+        return f"{line}, no longer {self.alert.until}" if self.renews else line
 
 
 @dataclass(frozen=True)
@@ -432,13 +450,19 @@ def sync(client: Client, repo: str, root: Path, *, dry_run: bool = False) -> Out
         )
         if alert.state == "open" and cover is None:
             uncovered += 1
-        elif alert.state == "open" or cover is None:
+        elif (
+            alert.state == "open"
+            or cover is None
+            or alert.until not in ("", cover.until.isoformat())
+        ):
             changes.append(Change(alert, cover))
         else:
             kept += 1
     if not dry_run:
         for change in changes:
-            client.patch(
-                f"repos/{repo}/dependabot/alerts/{change.alert.number}", change.body()
-            )
+            path = f"repos/{repo}/dependabot/alerts/{change.alert.number}"
+            if change.renews:
+                # GitHub doesn't say that it changes the comment of a closed alert.
+                client.patch(path, {"state": "open"})
+            client.patch(path, change.body())
     return Outcome(changes, kept, uncovered, notes)

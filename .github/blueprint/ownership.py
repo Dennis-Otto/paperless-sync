@@ -16,9 +16,9 @@ project alone. reference.py of the blueprint writes the template of the list. Th
 blueprint itself has no list, so it gets no notice. The bots that bring these files
 get none either: the blueprint bot's update and the pull requests of the other bots.
 
-Two files of the list have lines of the project: an update keeps the text between each
-pair of marked lines of CONTRIBUTING.md and of SUPPORT.md, so a change that stays between
-the lines of a pair gets no notice.
+Some files of the list have lines of the project, those of PARTS, such as
+CONTRIBUTING.md: an update keeps the text between each pair of their marked lines, so a
+change that stays between the lines of a pair gets no notice.
 """
 
 from __future__ import annotations
@@ -36,33 +36,47 @@ from blueprint.update import BRANCH as UPDATE_BRANCH
 from blueprint.update import SOURCE
 
 LIST = Path(".github/blueprint/owned.txt")
+# The bot that brings the updates. A repository that deleted it has left the blueprint,
+# so nothing conflicts with a change of these files any more, and they are its own.
+UPDATES = Path(".github/workflows/blueprint-update.yml")
 
 
-def marks(about: str) -> tuple[str, str]:
+def marks(about: str, opens: str = "<!-- ", closes: str = " -->") -> tuple[str, str]:
     """The two lines around the part of the project about something, as the template
-    writes them."""
+    writes them: comments of Markdown, or of a file with another sign for a comment."""
+    text = f"The text of this project about its {about}"
     return (
-        f"<!-- The text of this project about its {about} starts below this line, "
-        "and every update of the blueprint keeps it. -->",
-        f"<!-- The text of this project about its {about} ends above this line. -->",
+        f"{opens}{text} starts below this line, and every update of the blueprint "
+        f"keeps it.{closes}",
+        f"{opens}{text} ends above this line.{closes}",
     )
 
 
-# The parts of the project in the files of the blueprint, each in its section, as
-# template/CONTRIBUTING.md.jinja and template/SUPPORT.md.jinja write them: about its
-# requirements for changes, at the end of their list; about its checks, in ## Checks
-# before the paragraph about the dev container; about its website, at the end of
-# ## Website; about its releases, in ## Releases; about its support, below the first
-# paragraphs of SUPPORT.md; and about its issues, above the list of what happens with an
-# issue.
+# The parts of the project in the files of the blueprint, each in its section, as the
+# templates of these files write them: about its requirements for changes, at the end of
+# their list; about its checks, in ## Checks before the paragraph about the dev
+# container; about its website, at the end of ## Website; about its releases, in
+# ## Releases; about its support, below the first paragraphs of SUPPORT.md; about its
+# issues, above the list of what happens with an issue; about its security, such as what
+# a report is about, below what a report of a vulnerability holds; about its maintainers
+# beside the owner, below their table in GOVERNANCE.md, and about its decisions, in
+# ## Decisions there; and about the files that git ignores, above what only its kind of
+# project ignores.
 CONTRIBUTING = "CONTRIBUTING.md"
 SUPPORT = "SUPPORT.md"
+SECURITY = "SECURITY.md"
+GOVERNANCE = "GOVERNANCE.md"
+IGNORED = ".gitignore"
 REQUIREMENTS_START, REQUIREMENTS_END = marks("requirements for changes")
 CHECKS_START, CHECKS_END = marks("checks")
 WEBSITE_START, WEBSITE_END = marks("website")
 RELEASES_START, RELEASES_END = marks("releases")
 SUPPORT_START, SUPPORT_END = marks("support")
 ISSUES_START, ISSUES_END = marks("issues")
+SECURITY_START, SECURITY_END = marks("security")
+MAINTAINERS_START, MAINTAINERS_END = marks("maintainers")
+DECISIONS_START, DECISIONS_END = marks("decisions")
+IGNORED_START, IGNORED_END = marks("ignored files", "# ", "")
 # The pairs of each file, in their order in it.
 PARTS: dict[str, tuple[tuple[str, str], ...]] = {
     CONTRIBUTING: (
@@ -72,6 +86,12 @@ PARTS: dict[str, tuple[tuple[str, str], ...]] = {
         (RELEASES_START, RELEASES_END),
     ),
     SUPPORT: ((SUPPORT_START, SUPPORT_END), (ISSUES_START, ISSUES_END)),
+    SECURITY: ((SECURITY_START, SECURITY_END),),
+    GOVERNANCE: (
+        (MAINTAINERS_START, MAINTAINERS_END),
+        (DECISIONS_START, DECISIONS_END),
+    ),
+    IGNORED: ((IGNORED_START, IGNORED_END),),
 }
 # The line of a diff that starts a hunk, with the number of its first line in the new
 # file.
@@ -111,7 +131,12 @@ INSTEAD = (
     "the end of `## Requirements for changes`, in `## Checks`, at the end of "
     f"`## Website` or in `## Releases` of `{CONTRIBUTING}`. Text about its support "
     "or its issues goes between those below the first paragraphs or above the list "
-    f"of `{SUPPORT}`. An update keeps them.",
+    f"of `{SUPPORT}`, text about its security, such as the scope of a report, between "
+    f"those of `## Reporting a vulnerability` of `{SECURITY}`, and further maintainers "
+    f"and text about its decisions between those of `## Maintainers and access` and "
+    f"`## Decisions` of `{GOVERNANCE}`. An update keeps them.",
+    f"**Files that git ignores** in this project alone go between the two marked lines "
+    f"of `{IGNORED}`, which an update keeps as well.",
     "**A workflow** of this project alone goes into a file of its own in "
     "`.github/workflows/`.",
 )
@@ -126,6 +151,11 @@ def load(root: Path) -> frozenset[str] | None:
         return None
     lines = (line.strip() for line in text.splitlines())
     return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+def left(root: Path) -> bool:
+    """Whether the repository in root has left the blueprint, as the FAQ says how."""
+    return not (root / UPDATES).is_file()
 
 
 def exempt(branch: str, head_repo: str, repo: str, author_type: str) -> bool:
@@ -257,6 +287,12 @@ def check(
     if owned is None:
         print(f"No {LIST.as_posix()} here, so no file belongs to a blueprint.")
         return 0
+    if left(root):
+        print(
+            f"No {UPDATES.as_posix()} here: this repository has left the blueprint, so"
+            " every file is its own."
+        )
+        return 0
     if exempt(branch, head_repo, repo, author_type):
         print("A bot brings this change, so no file needs a notice.")
         return 0
@@ -356,7 +392,7 @@ def report_part(
     """The part of the report, news for a pull request whose checks all pass, from the
     list of the default branch that the coach runs on, which no pull request controls."""
     owned = load(root)
-    if owned is None:
+    if owned is None or left(root):
         return None
     head = pull["head"]
     # A pull request from a fork that its owner deleted has no repository.
