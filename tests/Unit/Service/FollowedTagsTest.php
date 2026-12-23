@@ -21,7 +21,7 @@ final class FollowedTagsTest extends TestCase {
 
 	/** Each name takes the IDs of its tags, whatever its case, also of two tags of one name, such as of two owners; a name without a tag is missing among the excluded ones. */
 	public function testTheNamesOfTheSettingsTakeTheIdsOfTheirTags(): void {
-		$followed = $this->follow(['excludedTags' => 'private, Draft', 'includedTags' => 'Cloud', 'userTags' => "katja = Katja, Private\nno line"], [], ['3' => 'Private', '5' => 'PRIVATE', '7' => 'Cloud']);
+		$followed = $this->follow(['excludedTags' => 'private, Draft', 'includedTags' => 'Cloud', 'userTags' => "robin = Robin, Private\nno line"], [], ['3' => 'Private', '5' => 'PRIVATE', '7' => 'Cloud']);
 
 		self::assertSame([
 			FollowedTags::EXCLUDED => [3 => ['Private'], 5 => ['PRIVATE']],
@@ -57,8 +57,8 @@ final class FollowedTagsTest extends TestCase {
 	public function testARenameChangesOnlyItsNameInTheLinesOfTheUsers(): void {
 		$rename = static fn (string $from, string $to): array => ['setting' => FollowedTags::USERS, 'from' => $from, 'to' => $to, 'named' => true, 'stays' => false];
 
-		self::assertSame("katja = Katja 2026, Household\nno line\nbob = Taxes", FollowedTags::rename(FollowedTags::USERS, "katja=katja,Household\nno line\nbob = Taxes", [$rename('Katja', 'Katja 2026')]));
-		self::assertSame('Katja', FollowedTags::rename(FollowedTags::EXCLUDED, 'Katja', [$rename('Katja', 'Katja 2026')]), 'Each setting has its own renames.');
+		self::assertSame("robin = Robin 2026, Household\nno line\nbob = Taxes", FollowedTags::rename(FollowedTags::USERS, "robin=robin,Household\nno line\nbob = Taxes", [$rename('Robin', 'Robin 2026')]));
+		self::assertSame('Robin', FollowedTags::rename(FollowedTags::EXCLUDED, 'Robin', [$rename('Robin', 'Robin 2026')]), 'Each setting has its own renames.');
 	}
 
 	/** A name that an administrator takes out of a setting is forgotten there, so that it counts anew once it is added again. */

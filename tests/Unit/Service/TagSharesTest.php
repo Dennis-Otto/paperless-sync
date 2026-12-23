@@ -37,8 +37,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * A share of the archive that the target user made by hand would show a user with tags every
  * document in it, whatever their tags: the checklist, the settings page and occ name each, and
  * the page removes those that it listed, and no other share, on request. The target user is
- * paperless, with the base folder Documents/Paperless; Katja may see the tag Katja, and alice,
- * who is in the group family with Katja, may see everything. Both are in the Team of the family,
+ * paperless, with the base folder Documents/Paperless; Robin may see the tag Robin, and alice,
+ * who is in the group family with Robin, may see everything. Both are in the Team of the family,
  * alice also in that of the club, and the target user is in both; the Teams, Talk and Deck are installed, unless a test takes them
  * away.
  */
@@ -53,7 +53,7 @@ final class TagSharesTest extends TestCase {
 	private ?\Throwable $listFailure = null;
 	private ?\Throwable $deleteFailure = null;
 	/** @var array<string, list<string>> the IDs of the Teams of each user */
-	private array $teamsOfUsers = ['paperless' => ['team-family', 'team-club'], 'Katja' => ['team-family'], 'alice' => ['team-family', 'team-club']];
+	private array $teamsOfUsers = ['paperless' => ['team-family', 'team-club'], 'Robin' => ['team-family'], 'alice' => ['team-family', 'team-club']];
 	private ?\Throwable $teamFailure = null;
 	/** @var list<int> the types of the shares of an app that is installed */
 	private array $providers = [IShare::TYPE_CIRCLE, IShare::TYPE_ROOM, IShare::TYPE_DECK];
@@ -61,11 +61,11 @@ final class TagSharesTest extends TestCase {
 	private TagShares $tagShares;
 
 	protected function setUp(): void {
-		$this->usersOfNextcloud = ['paperless', 'Katja', 'alice'];
+		$this->usersOfNextcloud = ['paperless', 'Robin', 'alice'];
 		$this->groupsOfNextcloud = ['admin', 'family'];
-		$this->membersOfGroups = ['family' => ['Katja', 'alice']];
+		$this->membersOfGroups = ['family' => ['Robin', 'alice']];
 		$this->configService = $this->configService();
-		$this->save('Katja = Katja');
+		$this->save('Robin = Robin');
 		$manager = $this->createStub(IManager::class);
 		$manager->method('shareProviderExists')->willReturnCallback(fn (int $type): bool => in_array($type, $this->providers, true));
 		$manager->method('getSharesBy')->willReturnCallback(function (string $user, int $type, ?Node $node, bool $reshares, int $limit): array {
@@ -97,28 +97,28 @@ final class TagSharesTest extends TestCase {
 
 	/**
 	 * A share of the base folder, of a folder or a file in it, or of a folder that holds it, with
-	 * Katja or with a group that she is in, shows her more than her tags; a share of another folder,
+	 * Robin or with a group that she is in, shows her more than her tags; a share of another folder,
 	 * one with a user without tags and one whose file is gone don't.
 	 */
 	public function testTheSharesThatShowAUserWithTagsMoreThanHerTags(): void {
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'robin');
 		$this->share(2, IShare::TYPE_GROUP, 'Documents', 'family');
-		$this->share(3, IShare::TYPE_USER, 'Documents/Paperless/Archive/Energy Ltd/bill.pdf', 'Katja');
+		$this->share(3, IShare::TYPE_USER, 'Documents/Paperless/Archive/Energy Ltd/bill.pdf', 'Robin');
 		$this->share(4, IShare::TYPE_USER, 'Documents/Paperless', 'alice');
-		$this->share(5, IShare::TYPE_USER, 'Documents/Paperless Other', 'Katja');
-		$this->share(6, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja', gone: true);
-		$this->share(7, IShare::TYPE_USER, '', 'Katja');
+		$this->share(5, IShare::TYPE_USER, 'Documents/Paperless Other', 'Robin');
+		$this->share(6, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin', gone: true);
+		$this->share(7, IShare::TYPE_USER, '', 'Robin');
 
 		self::assertSame([
-			['id' => 'ocinternal:7', 'path' => '/', 'type' => 'user', 'with' => 'Katja', 'users' => ['Katja'], 'known' => true],
-			['id' => 'ocinternal:2', 'path' => '/Documents', 'type' => 'group', 'with' => 'family', 'users' => ['Katja'], 'known' => true],
-			['id' => 'ocinternal:1', 'path' => '/Documents/Paperless/Archive', 'type' => 'user', 'with' => 'katja', 'users' => ['Katja'], 'known' => true],
-			['id' => 'ocinternal:3', 'path' => '/Documents/Paperless/Archive/Energy Ltd/bill.pdf', 'type' => 'user', 'with' => 'Katja', 'users' => ['Katja'], 'known' => true],
+			['id' => 'ocinternal:7', 'path' => '/', 'type' => 'user', 'with' => 'Robin', 'users' => ['Robin'], 'known' => true],
+			['id' => 'ocinternal:2', 'path' => '/Documents', 'type' => 'group', 'with' => 'family', 'users' => ['Robin'], 'known' => true],
+			['id' => 'ocinternal:1', 'path' => '/Documents/Paperless/Archive', 'type' => 'user', 'with' => 'robin', 'users' => ['Robin'], 'known' => true],
+			['id' => 'ocinternal:3', 'path' => '/Documents/Paperless/Archive/Energy Ltd/bill.pdf', 'type' => 'user', 'with' => 'Robin', 'users' => ['Robin'], 'known' => true],
 		], $this->tagShares->find($this->configService->get()));
 	}
 
 	/**
-	 * A share with a Team that Katja is in shows her more than her tags, as one with a group does;
+	 * A share with a Team that Robin is in shows her more than her tags, as one with a group does;
 	 * one with a Team without a user with tags doesn't. Nextcloud doesn't name the members of a
 	 * conversation of Talk or a board of Deck, so a share with one may reach her: it counts, with
 	 * its name, or its ID without one (#455).
@@ -133,12 +133,12 @@ final class TagSharesTest extends TestCase {
 		$shares = $this->tagShares->find($this->configService->get());
 		self::assertSame([
 			['id' => 'ocinternal:4', 'path' => '/Documents', 'type' => 'board', 'with' => '12', 'users' => [], 'known' => false],
-			['id' => 'ocinternal:1', 'path' => '/Documents/Paperless', 'type' => 'team', 'with' => 'Family', 'users' => ['Katja'], 'known' => true],
+			['id' => 'ocinternal:1', 'path' => '/Documents/Paperless', 'type' => 'team', 'with' => 'Family', 'users' => ['Robin'], 'known' => true],
 			['id' => 'ocinternal:3', 'path' => '/Documents/Paperless/Archive', 'type' => 'conversation', 'with' => 'Household', 'users' => [], 'known' => false],
 		], $shares);
 		self::assertSame([
 			'/Documents → the members of the Deck board 12',
-			'/Documents/Paperless → Katja (Team Family)',
+			'/Documents/Paperless → Robin (Team Family)',
 			'/Documents/Paperless/Archive → the members of the Talk conversation Household',
 		], array_map(TagShares::describe(...), $shares));
 	}
@@ -174,7 +174,7 @@ final class TagSharesTest extends TestCase {
 
 	/** Without the Teams, Talk and Deck, Nextcloud has none of their shares, and the check asks for none. */
 	public function testWithoutTheAppsOfTheSharesTheCheckAsksForNone(): void {
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless', 'Robin');
 		$this->share(2, IShare::TYPE_CIRCLE, 'Documents/Paperless', 'team-family', 'Family');
 		$this->share(3, IShare::TYPE_ROOM, 'Documents/Paperless', 'k7x2p9qe', 'Household');
 		$this->providers = [];
@@ -192,7 +192,7 @@ final class TagSharesTest extends TestCase {
 
 	/** Without a user with tags, no share shows anybody more than they may see, and nothing is asked. */
 	public function testWithoutAUserWithTagsNoShareCounts(): void {
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless', 'Robin');
 		$this->listFailure = new \RuntimeException('Not asked.');
 		$config = $this->save('');
 
@@ -202,7 +202,7 @@ final class TagSharesTest extends TestCase {
 
 	/** A removal takes the listed shares that still show her more, and none other. */
 	public function testARemovalTakesOnlyTheListedSharesThatStillCount(): void {
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 		$this->share(2, IShare::TYPE_GROUP, 'Documents/Paperless', 'family');
 		$this->share(4, IShare::TYPE_USER, 'Documents/Paperless', 'alice');
 
@@ -217,12 +217,12 @@ final class TagSharesTest extends TestCase {
 		self::assertNotNull($passed);
 		self::assertSame([ConnectionCheck::TAG_SHARES, ConnectionCheck::PASSED, 'No share of %s shows a user with tags more than their tags.', ['paperless']], [$passed->id, $passed->status, $passed->message, $passed->parameters]);
 
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 		$this->share(2, IShare::TYPE_GROUP, 'Documents', 'family');
 		$failed = $this->tagShares->check($config);
 		self::assertNotNull($failed);
 		self::assertSame(ConnectionCheck::FAILED, $failed->status);
-		self::assertSame(['paperless', '/Documents → Katja (family); /Documents/Paperless/Archive → Katja'], $failed->parameters);
+		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin'], $failed->parameters);
 		self::assertSame('user_tags', $failed->setting);
 		self::assertFalse($failed->blocks(), 'The copies are right, so a save goes on.');
 
@@ -230,7 +230,7 @@ final class TagSharesTest extends TestCase {
 		$both = $this->tagShares->check($config);
 		self::assertNotNull($both);
 		self::assertSame([ConnectionCheck::FAILED, 'These shares of %1$s show a user with tags every document in them: %2$s. These may too, as Nextcloud does not name who is in them: %3$s.'], [$both->status, $both->message]);
-		self::assertSame(['paperless', '/Documents → Katja (family); /Documents/Paperless/Archive → Katja', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], $both->parameters);
+		self::assertSame(['paperless', '/Documents → Robin (family); /Documents/Paperless/Archive → Robin', '/Documents/Paperless/Archive → the members of the Talk conversation Household'], $both->parameters);
 
 		$this->listFailure = new \RuntimeException('The database is gone.');
 		$warning = $this->tagShares->check($config);
@@ -256,13 +256,13 @@ final class TagSharesTest extends TestCase {
 	 * paths of their files name, so it finds them and names the user as Nextcloud does (#461).
 	 */
 	public function testATargetUserInAnotherCaseFindsTheShares(): void {
-		$config = $this->configService->save(['target_user' => 'PaperLess', 'user_tags' => 'Katja = Katja'] + self::validSettings(), 'test-token');
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$config = $this->configService->save(['target_user' => 'PaperLess', 'user_tags' => 'Robin = Robin'] + self::validSettings(), 'test-token');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 
 		self::assertSame(['ocinternal:1'], array_column($this->tagShares->find($config), 'id'));
 		$failed = $this->tagShares->check($config);
 		self::assertNotNull($failed);
-		self::assertSame([ConnectionCheck::FAILED, ['paperless', '/Documents/Paperless/Archive → Katja']], [$failed->status, $failed->parameters]);
+		self::assertSame([ConnectionCheck::FAILED, ['paperless', '/Documents/Paperless/Archive → Robin']], [$failed->status, $failed->parameters]);
 	}
 
 	/**
@@ -271,18 +271,18 @@ final class TagSharesTest extends TestCase {
 	 */
 	public function testTheChecklistNamesTheTagsAndTheShares(): void {
 		$paperless = new TestPaperlessClient();
-		$paperless->tagInfo = ['names' => ['11' => 'Katja'], 'inbox' => []];
+		$paperless->tagInfo = ['names' => ['11' => 'Robin'], 'inbox' => []];
 		$storage = $this->createStub(NextcloudStorageInterface::class);
 		$checklist = new ConnectionChecklist($paperless, $storage, $this->ownerMapping(), $this->tagShares);
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 
 		$checks = $checklist->checks($this->configService->get(), 'token');
 		self::assertSame([ConnectionCheck::PAPERLESS, ConnectionCheck::USER_TAGS, ConnectionCheck::FOLDER, ConnectionCheck::TAG_SHARES], array_map(static fn (ConnectionCheck $check): string => $check->id, $checks));
 		self::assertSame([ConnectionCheck::PASSED, ConnectionCheck::FAILED], [$checks[1]->status, $checks[3]->status]);
 
 		$this->usersOfNextcloud[] = 'bob';
-		$checks = $checklist->checks($this->save("Katja = Katja, Housework\nbob = Taxes"), 'token');
-		self::assertSame([ConnectionCheck::WARNING, ['Katja: "Housework"; bob: "Taxes"'], 'user_tags'], [$checks[1]->status, $checks[1]->parameters, $checks[1]->setting]);
+		$checks = $checklist->checks($this->save("Robin = Robin, Housework\nbob = Taxes"), 'token');
+		self::assertSame([ConnectionCheck::WARNING, ['Robin: "Housework"; bob: "Taxes"'], 'user_tags'], [$checks[1]->status, $checks[1]->parameters, $checks[1]->setting]);
 
 		$paperless->tagsException = new \RuntimeException('Paperless is down.');
 		$checks = $checklist->checks($this->configService->get(), 'token');
@@ -291,14 +291,14 @@ final class TagSharesTest extends TestCase {
 
 		// A tag that is gone, which a new tag of the name doesn't bring back, and the excluded tags.
 		$paperless->tagsException = null;
-		$paperless->tagInfo['names'] = ['12' => 'Katja', '5' => 'Personal'];
-		$known = ['user_tags' => [11 => ['Katja']], 'excluded_tags' => [5 => ['Private'], 6 => ['Secret']]];
+		$paperless->tagInfo['names'] = ['12' => 'Robin', '5' => 'Personal'];
+		$known = ['user_tags' => [11 => ['Robin']], 'excluded_tags' => [5 => ['Private'], 6 => ['Secret']]];
 		$lines = function (string $excluded) use ($checklist, $known): array {
-			$config = $this->configService->save(['excluded_tags' => $excluded, 'user_tags' => 'Katja = Katja'] + self::validSettings(), 'test-token');
+			$config = $this->configService->save(['excluded_tags' => $excluded, 'user_tags' => 'Robin = Robin'] + self::validSettings(), 'test-token');
 
 			return array_map(static fn (ConnectionCheck $check): array => [$check->id, $check->status, $check->parameters, $check->hint], array_slice($checklist->checks($config, 'token', $known), 1, 2));
 		};
-		$gone = [ConnectionCheck::USER_TAGS, ConnectionCheck::WARNING, ['Katja: "Katja"'], 'The runs leave the archive of such a user as it is. If the tag was deleted in Paperless, remove it from their row and save; a new tag of the same name can be added after that.'];
+		$gone = [ConnectionCheck::USER_TAGS, ConnectionCheck::WARNING, ['Robin: "Robin"'], 'The runs leave the archive of such a user as it is. If the tag was deleted in Paperless, remove it from their row and save; a new tag of the same name can be added after that.'];
 		self::assertSame([[ConnectionCheck::EXCLUDED_TAGS, ConnectionCheck::PASSED, [], ''], $gone], $lines('Private'), 'The runs follow a renamed tag.');
 		self::assertSame($paperless->tagInfo['names'], $checklist->listedTags);
 		self::assertSame([ConnectionCheck::EXCLUDED_TAGS, ConnectionCheck::WARNING, ['Drfat'], 'They keep no document out of the archive: correct the name, or create the tag in Paperless.'], $lines('Private, Drfat')[0]);
@@ -307,7 +307,7 @@ final class TagSharesTest extends TestCase {
 
 	/** The settings page lists the shares and removes those that it listed, with the password confirmed. */
 	public function testTheSettingsPageListsAndRemovesTheShares(): void {
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 		$this->share(2, IShare::TYPE_GROUP, 'Documents', 'family');
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
@@ -338,9 +338,9 @@ final class TagSharesTest extends TestCase {
 		$command->execute([]);
 		self::assertStringNotContainsString('These shares', $command->getDisplay());
 
-		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Katja');
+		$this->share(1, IShare::TYPE_USER, 'Documents/Paperless/Archive', 'Robin');
 		$command->execute([]);
-		self::assertStringContainsString("These shares of paperless show a user with tags every document in them; remove them under \"Tags that a user may see\" of the settings, or in Files:\n  /Documents/Paperless/Archive → Katja (share ocinternal:1)\n", $command->getDisplay());
+		self::assertStringContainsString("These shares of paperless show a user with tags every document in them; remove them under \"Tags that a user may see\" of the settings, or in Files:\n  /Documents/Paperless/Archive → Robin (share ocinternal:1)\n", $command->getDisplay());
 
 		$command->execute(['--output' => 'json']);
 		$json = json_decode($command->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
@@ -349,7 +349,7 @@ final class TagSharesTest extends TestCase {
 
 		$this->share(3, IShare::TYPE_ROOM, 'Documents/Paperless/Archive', 'k7x2p9qe', 'Household');
 		$command->execute([]);
-		self::assertStringContainsString("  /Documents/Paperless/Archive → Katja (share ocinternal:1)\nThese shares of paperless may show a user with tags every document in them, as Nextcloud does not name who is in them; check who is, and remove those that reach a user with tags under \"Tags that a user may see\" of the settings, or in Files:\n  /Documents/Paperless/Archive → the members of the Talk conversation Household (share ocinternal:3)\n", $command->getDisplay());
+		self::assertStringContainsString("  /Documents/Paperless/Archive → Robin (share ocinternal:1)\nThese shares of paperless may show a user with tags every document in them, as Nextcloud does not name who is in them; check who is, and remove those that reach a user with tags under \"Tags that a user may see\" of the settings, or in Files:\n  /Documents/Paperless/Archive → the members of the Talk conversation Household (share ocinternal:3)\n", $command->getDisplay());
 	}
 
 	private function save(string $userTags): SyncConfig {

@@ -770,7 +770,7 @@ OC.L10N.register(
 		"Paperless did not list its users, which a storage path that the archive follows needs for {{ owner_username }}; the user of the API token needs the permission to view users: %s": "Paperless 未列出其用户，而归档所遵循的保存路径中的 {{ owner_username }} 需要用户列表；API 令牌所属的用户需要查看用户的权限：%s",
 		"Paperless did not list its custom fields, which a storage path that the archive follows uses; the user of the API token needs the permission to view custom fields: %s": "Paperless 未列出其自定义字段，而归档所遵循的保存路径使用了自定义字段；API 令牌所属的用户需要查看自定义字段的权限：%s",
 		"Tags that a user may see": "用户可查看的标签",
-		"\"Tags that a user may see\", line %s: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as katja = Katja, Household.": "“用户可查看的标签”第 %s 行：请写入 Nextcloud 用户 ID、等号和以逗号分隔的 Paperless 标签，例如 katja = Katja, Household。",
+		"\"Tags that a user may see\", line %s: write the user ID of Nextcloud, an equals sign and the tags of Paperless, separated by commas, such as robin = Robin, Household.": "“用户可查看的标签”第 %s 行：请写入 Nextcloud 用户 ID、等号和以逗号分隔的 Paperless 标签，例如 robin = Robin, Household。",
 		"\"Tags that a user may see\", line %1$s: Nextcloud has no user with the ID %2$s.": "“用户可查看的标签”第 %1$s 行：Nextcloud 中没有 ID 为 %2$s 的用户。",
 		"\"Tags that a user may see\", line %1$s: the user %2$s has a line already.": "“用户可查看的标签”第 %1$s 行：用户 %2$s 已有一行。",
 		"\"Tags that a user may see\", line %1$s: %2$s is the target user, who gets every document.": "“用户可查看的标签”第 %1$s 行：%2$s 是目标用户，会获得每个文档。",

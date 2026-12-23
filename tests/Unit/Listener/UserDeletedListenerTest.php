@@ -39,16 +39,16 @@ final class UserDeletedListenerTest extends TestCase {
 	private array $log = [];
 
 	protected function setUp(): void {
-		$this->usersOfNextcloud = ['paperless', 'admin', 'Katja', 'bob'];
+		$this->usersOfNextcloud = ['paperless', 'admin', 'Robin', 'bob'];
 		$this->config = $this->configService();
 		$this->config->save([
 			'ownership' => 'per-user',
-			'user_map' => "jdoe = Katja\nMax Muster = bob",
-			'user_tags' => "Katja = Household\nbob = Bob",
+			'user_map' => "jdoe = Robin\nMax Muster = bob",
+			'user_tags' => "Robin = Household\nbob = Bob",
 		] + self::validSettings(), 'secret-token');
-		$this->config->keepTagArchives(['Katja', 'bob']);
+		$this->config->keepTagArchives(['Robin', 'bob']);
 		$this->state = new TestStateRepository();
-		foreach (['Katja', 'bob', TestStateRepository::OWNER] as $user) {
+		foreach (['Robin', 'bob', TestStateRepository::OWNER] as $user) {
 			$this->state->saveExport($user, 1, ['path' => "Documents/Paperless/{$user}.pdf"]);
 			$this->state->saveImport($user, "Documents/Paperless/Inbox/{$user}.pdf", ['etag' => 'e1']);
 			$this->state->saveSend($user, 42, ['path' => "Scans/{$user}.pdf"]);
@@ -64,16 +64,16 @@ final class UserDeletedListenerTest extends TestCase {
 	public function testADeletedUserLeavesTheirLinesAndTheirState(): void {
 		$this->usersOfNextcloud = ['paperless', 'admin', 'bob'];
 
-		$this->listener()->handle(new UserDeletedEvent($this->user('Katja')));
+		$this->listener()->handle(new UserDeletedEvent($this->user('Robin')));
 
 		self::assertSame(['bob = Bob', 'Max Muster = bob'], [$this->settings['user_tags'], $this->settings['user_map']]);
 		self::assertSame(['bob'], $this->config->tagArchives());
-		self::assertSame([[], [], null, null], [$this->state->allExports('Katja'), $this->state->allImports('Katja'), $this->state->findSend('Katja', 42), $this->state->findUploads('Katja', 'sha-1')[0] ?? null]);
+		self::assertSame([[], [], null, null], [$this->state->allExports('Robin'), $this->state->allImports('Robin'), $this->state->findSend('Robin', 42), $this->state->findUploads('Robin', 'sha-1')[0] ?? null]);
 		self::assertNotNull($this->state->findUploads('bob', 'sha-1')[0] ?? null, 'The records of the uploads of the others stay.');
 		self::assertSame(['bob', TestStateRepository::OWNER], $this->state->exportOwners());
 		self::assertNotNull($this->state->findSend('bob', 42));
 		self::assertSame([], $this->notifications);
-		self::assertSame(['info: Paperless Sync forgot the deleted user Katja: user_tags, user_map, tag_archives of its settings and 4 states.'], $this->log);
+		self::assertSame(['info: Paperless Sync forgot the deleted user Robin: user_tags, user_map, tag_archives of its settings and 4 states.'], $this->log);
 	}
 
 	/**
@@ -85,7 +85,7 @@ final class UserDeletedListenerTest extends TestCase {
 		$this->listener()->handle(new UserDeletedEvent($this->user('paperless')));
 
 		self::assertSame('paperless', $this->config->targetUser());
-		self::assertSame(['Katja', 'bob'], $this->state->exportOwners());
+		self::assertSame(['Robin', 'bob'], $this->state->exportOwners());
 		self::assertSame(['e2e-admin', 'second-admin'], $this->notifiedUsers(NotificationPublisher::SUBJECT_TARGET_USER_DELETED));
 		self::assertSame(['user' => 'paperless'], $this->notifications[0]->getSubjectParameters());
 		self::assertSame(['info: Paperless Sync forgot the deleted user paperless: none of its settings and 4 states.'], $this->log);
@@ -98,7 +98,7 @@ final class UserDeletedListenerTest extends TestCase {
 		$this->listener()->handle(new UserDeletedEvent($this->user('stranger')));
 
 		self::assertSame($tags, $this->settings['user_tags']);
-		self::assertSame(['Katja', 'bob', TestStateRepository::OWNER], $this->state->exportOwners());
+		self::assertSame(['Robin', 'bob', TestStateRepository::OWNER], $this->state->exportOwners());
 		self::assertSame([], $this->notifications);
 		self::assertSame([], $this->log);
 	}
