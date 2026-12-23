@@ -1177,10 +1177,40 @@ final class ImportExecutorTest extends TestCase {
 	/** In per-user ownership, the document of an upload becomes that of the user of Paperless whose inbox held the file. */
 	public function testTheDocumentOfAnUploadGetsTheOwnerOfTheInbox(): void {
 		$this->arrange(false, [], 5);
+		$this->paperless->documents = [['id' => 7, 'owner' => 1]];
 
 		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
 
 		self::assertSame([[7, 5]], $this->paperless->ownerChanges);
+		self::assertSame(['IMPORT SUCCESS: ' . self::FILE . ' -> P7'], $this->report->actions);
+	}
+
+	/**
+	 * The account of the app may lose sight of a document as it gives it to its user, without the
+	 * permission View on new documents. The file leaves the inbox and nothing brings it back, so the
+	 * report says it; a Paperless that doesn't answer the question says nothing of that.
+	 */
+	public function testADocumentThatTheAccountNoLongerSeesIsNamed(): void {
+		$this->arrange(false, [], 5);
+
+		foreach (range(1, 51) as $document) {
+			$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, $document, true));
+		}
+		$this->executor->finish();
+
+		$notices = array_values(array_filter($this->report->entries, static fn (array $entry): bool => $entry['type'] === SyncReport::TYPE_IMPORT_HIDDEN));
+		self::assertCount(1, $notices, 'One line for the run, however many documents.');
+		self::assertSame(51, $notices[0]['values']['count']);
+		self::assertStringStartsWith('P1, P2, P3, ', (string)$notices[0]['values']['documents']);
+		self::assertStringEndsWith(', P50, …', (string)$notices[0]['values']['documents']);
+		self::assertSame([51, 0], [$this->report->importsSucceeded, $this->report->errors]);
+
+		$this->arrange(false, [], 5);
+		$this->paperless->documentException = new PaperlessRequestException('Paperless answered HTTP 503.');
+
+		$this->executor->apply(new ImportSucceeded(self::context(), self::ETAG, true, 7, true));
+		$this->executor->finish();
+
 		self::assertSame(['IMPORT SUCCESS: ' . self::FILE . ' -> P7'], $this->report->actions);
 	}
 

@@ -55,6 +55,8 @@ final class ImportExecutor {
 	public const MAX_RETRY_DELAY = 86400;
 	/** The most files that the notice of the files set aside names; the lines of the report name the others. */
 	public const SET_ASIDE_NAMES = 5;
+	/** The most documents that the notice of the hidden ones names, as each needs a permission by hand. */
+	private const HIDDEN_DOCUMENTS = 50;
 
 	private bool $dryRun;
 	private InboxTags $tags;
@@ -67,6 +69,8 @@ final class ImportExecutor {
 	private ?array $onTheirWay = null;
 	/** @var list<string> the names of the first files that the run set aside */
 	private array $setAsideNames = [];
+	/** @var list<int> the imported documents that the account of the app no longer sees */
+	private array $hidden = [];
 
 	public function __construct(
 		private SyncConfig $config,
@@ -126,6 +130,7 @@ final class ImportExecutor {
 		$this->noticeOfFilesSetAside();
 		$this->noticeOfUnknownTags();
 		$this->noticeOfUnknownFields();
+		$this->noticeOfHiddenDocuments();
 		foreach ($this->tags->renamed() as $tag) {
 			$this->report->tagRenamed('inbox_folder_tags', $tag['from'], $tag['to'], "which the folders named {$tag['from']} go on giving their files.");
 		}
@@ -524,12 +529,41 @@ final class ImportExecutor {
 		}
 		try {
 			$this->paperless->setOwner($action->document, (int)$this->owner);
+			$this->noteWhenHidden($action->document);
 		} catch (\Throwable $exception) {
 			if (!PaperlessOwnerException::endsTheWait($exception, (int)($action->context->pending['submitted_at'] ?? 0), $this->now())) {
 				throw $exception;
 			}
 			$this->keepsItsOwner($path, $action->document, $exception);
 		}
+	}
+
+	/**
+	 * Notes a document that the account of the app no longer sees since it gave it to its user, as
+	 * without the permission View on new documents: the file leaves the inbox, and no run would
+	 * ever bring its document back, without a word. A question that Paperless doesn't answer says
+	 * nothing of that.
+	 */
+	private function noteWhenHidden(int $document): void {
+		try {
+			if ($this->paperless->document($document) === null) {
+				$this->hidden[] = $document;
+			}
+		} catch (\Throwable $exception) {
+			$this->logger->debug('Paperless did not say whether the account of the app still sees the document {document}: {error}', ['document' => $document, 'error' => SyncErrors::message($exception)]);
+		}
+	}
+
+	/** The imported documents that no archive gets, as the account of the app no longer sees them, once for the run. */
+	private function noticeOfHiddenDocuments(): void {
+		if ($this->hidden === []) {
+			return;
+		}
+		$documents = 'P' . implode(', P', array_slice($this->hidden, 0, self::HIDDEN_DOCUMENTS)) . (count($this->hidden) > self::HIDDEN_DOCUMENTS ? ', …' : '');
+		$this->report->notice(SyncReport::TYPE_IMPORT_HIDDEN, "NO COPY COMES BACK: the account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: {$documents}. Give the account the permission View on new documents, such as with a workflow of Paperless.", [
+			'documents' => $documents,
+			'count' => count($this->hidden),
+		]);
 	}
 
 	/** The report and the log name the document of a file of the inbox that keeps the owner that Paperless gave it, and why. */

@@ -1441,6 +1441,7 @@ try {
 		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Split.pdf', values: { parts: 1 } }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Split.pdf: split by its barcodes into 1 documents, which stay with the account of the app until someone in Paperless gives them their owner'],
 		[{ type: 'import-success', path: 'Documents/Paperless/Inbox/Parts.pdf', values: { parts: 0 } }, 'IMPORT SUCCESS: Documents/Paperless/Inbox/Parts.pdf: split by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner'],
 		[{ type: 'documents-waiting', values: { user: DELEGATE, documents: 'P77', count: 1 } }, 'DOCUMENTS WAITING: no archive gets the documents of the account of the app that may come from uploads of ' + DELEGATE + ' until someone in Paperless gives them their owner: P77.'],
+		[{ type: 'import-hidden', values: { documents: 'P88, P89', count: 2 } }, 'NO COPY COMES BACK: the account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: P88, P89.'],
 		[{ type: 'import-error', path: 'Documents/Paperless/Inbox/Broken.pdf', target: 'Documents/Paperless/Inbox/Error/Broken.pdf' }, 'IMPORT ERROR: Documents/Paperless/Inbox/Broken.pdf'],
 		[{ type: 'import-rejected', path: 'Documents/Paperless/Inbox/Twice.pdf' }, 'IMPORT REJECTED: Documents/Paperless/Inbox/Twice.pdf'],
 		// Names and reasons with the characters of HTML, which Nextcloud would clean out of a text.
