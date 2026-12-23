@@ -1522,6 +1522,7 @@ try {
 		'Paperless split it by its barcodes into 1 document, which stays with the account of the app until someone in Paperless gives it its owner.',
 		'Paperless split it by its barcodes into documents, which stay with the account of the app until someone in Paperless gives them their owner.',
 		`No archive gets the document P77 of the account of the app, which may come from an upload of ${DELEGATE}, until someone in Paperless gives it its owner.`,
+		'The account of the app may not view these imported documents, which belong to their user in Paperless now, so no archive gets a copy: P88, P89. Give the account the permission View on new documents, such as with a workflow of Paperless.',
 		'Paperless could not import it, so it moves to the error folder: ',
 		'Paperless refused it, so it stays in the inbox until it changes: ',
 		'Paperless refused it, so it stays in the inbox until it changes: Costs <2026> & more [P412].pdf is a duplicate.',
