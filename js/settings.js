@@ -1103,6 +1103,8 @@
 			'fields-unknown': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'tag-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'view-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			'copies-go': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
+			// The same in a report that version 1.14.0 stored, for a saved view alone.
 			'view-copies-go': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'view-copies-stay': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
 			'field-renamed': { label: translate('Notice'), tone: 'warning', rank: 1, filter: 'notice' },
@@ -1204,8 +1206,14 @@
 			}
 			case 'view-renamed':
 				return translate('Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.', { from: values.from, to: values.to })
+			case 'copies-go':
 			case 'view-copies-go':
-				return translate('The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.', { count: values.count, name: values.name, limit: values.limit })
+				return translatePlural(
+					'The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each.',
+					'The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.',
+					Number(values.count) || 0,
+					{ limit: values.limit },
+				)
 			case 'view-copies-stay': {
 				const count = Number(values.count) || 0
 				if (values.reason === 'empty') {

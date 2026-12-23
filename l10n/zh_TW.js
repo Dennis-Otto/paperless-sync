@@ -692,7 +692,9 @@ OC.L10N.register(
 		"The saved view %s filters by \"More like this\", whose result changes with every new document, so the archive can't follow it. Choose a view without that filter.": "已儲存檢視表 %s 按「檢視相似文件」篩選，其結果會隨每個新文件而變化，因此封存無法跟隨它。請選擇沒有該篩選條件的檢視表。",
 		"The saved view %1$s has a filter that Paperless Sync does not know (rule %2$s of Paperless), so a run can't tell which documents it shows. Every copy stays as it is. Update Paperless Sync, or choose a view without that filter.": "已儲存檢視表 %1$s 含有 Paperless Sync 不認識的篩選條件（Paperless 規則 %2$s），因此執行無法判斷它顯示哪些文件。所有副本保持原樣。請更新 Paperless Sync，或選擇沒有該篩選條件的檢視表。",
 		"Paperless renamed the saved view {from} to {to}: the archive mirrors its documents as before.": "Paperless 已將已儲存檢視表 {from} 重新命名為 {to}：封存照常鏡像其文件。",
-		"The archive has copies of {count} documents that the saved view {name} does not show. They go to the trash bin of their user in Nextcloud, at most {limit} in each run.": "封存中有 {count} 個文件的副本，而已儲存檢視表 {name} 未顯示這些文件。它們會進入其使用者在 Nextcloud 中的垃圾桶，每次執行最多 {limit} 個。",
+		"_The archive loses %n copy, as the settings or Paperless no longer give it the document. It goes to the trash bin of its user in Nextcloud with one of the next runs, at most {limit} in each._::_The archive loses %n copies in all, as the settings or Paperless no longer give it their documents. They go to the trash bin of their user in Nextcloud, at most {limit} in each run._": [
+			"封存將總共失去 %n 個副本，因為設定或 Paperless 不再向它提供這些文件。它們會進入其使用者在 Nextcloud 中的垃圾桶，每次執行最多 {limit} 個。"
+		],
 		"_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copy stays until the view shows a document again._::_Paperless shows no document in the saved view {name}. An empty view never empties the archive, so %n copies stay until the view shows a document again._": [
 			"Paperless 在已儲存檢視表 {name} 中未顯示任何文件。空的檢視表絕不會清空封存，因此 %n 個副本會保留，直到檢視表再次顯示文件。"
 		],

@@ -4218,11 +4218,38 @@ final class SyncServiceTest extends TestCase {
 		$first = $this->service->run();
 		$second = $this->service->run();
 
-		self::assertSame(['REMOVE EXCLUDED P3: ' . $this->archivePath(3)], $first->actions, 'The batch of one leaves the second removal to the next run.');
+		self::assertSame([
+			'REMOVE EXCLUDED P3: ' . $this->archivePath(3),
+			'COPIES GO (2): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most 1 in each run.',
+		], $first->actions, 'The batch of one leaves the second removal to the next run, and the report says how many there are.');
 		self::assertSame(['REMOVE EXCLUDED P1: ' . $this->archivePath(1)], $second->actions);
 		self::assertSame([1, 0], [$second->removedExcluded, $second->exported]);
 		self::assertSame([2], array_keys($this->state->exports));
 		self::assertSame([$this->archivePath(2)], array_keys($this->storage->files));
+	}
+
+	/**
+	 * The lines of a report end with the batch, so a dry-run says how many copies a list of tags takes
+	 * away in all, before anyone saves it, also when the exports of the run took the batch first. One
+	 * run that removes them all needs no such line, and the run of one document says nothing of others.
+	 */
+	public function testADryRunSaysHowManyCopiesAListOfTagsTakesAwayInAll(): void {
+		$this->paperless->tagInfo = ['names' => ['5' => 'Nextcloud'], 'inbox' => []];
+		$this->exportDocuments($this->documents(4));
+		$report = fn (int $batchSize): SyncReport => $this->service->run(true, $this->configService->validateForDryRun(['included_tags' => 'Nextcloud', 'batch_size' => $batchSize]));
+
+		$three = $report(3);
+		self::assertSame(['type' => SyncReport::TYPE_COPIES_GO, 'values' => ['count' => 4, 'limit' => 3]], $three->entries[3]);
+		self::assertSame(3, $three->removedExcluded);
+		self::assertCount(4, $report(4)->entries, 'Four lines say it themselves.');
+		$this->paperless->documents[] = ['tags' => [5]] + $this->document(9);
+		$first = $report(1);
+		self::assertSame('EXPORT P9: ' . $this->archivePath(9), $first->actions[0]);
+		self::assertSame(['count' => 4, 'limit' => 1], $first->entries[1]['values'] ?? null, 'Also when none of them goes in this run.');
+		self::assertCount(4, $this->storage->files);
+
+		$this->configService->save(['included_tags' => 'Nextcloud', 'enabled' => true]);
+		self::assertSame(['REMOVE EXCLUDED P2: ' . $this->archivePath(2)], $this->service->syncDocument(2)->actions);
 	}
 
 	/**
@@ -4316,7 +4343,10 @@ final class SyncServiceTest extends TestCase {
 
 		$report = $this->service->run();
 
-		self::assertSame(['EXPORT P130: ' . $this->archivePath(130)], $report->actions);
+		self::assertSame([
+			'EXPORT P130: ' . $this->archivePath(130),
+			'COPIES GO (1): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most 1 in each run.',
+		], $report->actions);
 		self::assertSame(0, $report->removedExcluded, 'The batch is full, so the copy waits for the next run.');
 		self::assertArrayHasKey($this->archivePath(125), $this->storage->files);
 		self::assertSame(1, $report->unchanged, 'The document behind it is still counted.');

@@ -1,3 +1,7 @@
+### Features
+
+- **A dry-run says how much goes in all:** when the settings take more copies out of an archive than one run removes, such as after a new list of tags to mirror, an excluded tag or another choice of who gets the documents, the report says how many. Until now, it ended with the first hundred, and a list that empties an archive of thousands looked harmless.
+
 ### Bug fixes
 
 - **A file that you sent to Paperless always ends:** when Paperless answers every question but the one for the import with an error, *Send to Paperless* tells you after a week that it could not learn how the import ended. Until now, the file stayed on its way for good, without a word.

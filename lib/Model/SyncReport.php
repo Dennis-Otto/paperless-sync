@@ -81,8 +81,8 @@ final class SyncReport implements \JsonSerializable {
 	public const TYPE_VIEW_RENAMED = 'view-renamed';
 	/** A notice: copies stay although the saved view doesn't show their documents, as its answer may not be complete. */
 	public const TYPE_VIEW_COPIES_STAY = 'view-copies-stay';
-	/** A notice: the saved view doesn't show more documents with a copy than one run removes, so the next runs go on. */
-	public const TYPE_VIEW_COPIES_GO = 'view-copies-go';
+	/** A notice: more copies leave an archive than the run removes, so the next runs go on. */
+	public const TYPE_COPIES_GO = 'copies-go';
 	/** A notice: Paperless has no tag of the names of excluded tags, which keep no document out. */
 	public const TYPE_EXCLUDED_TAGS_MISSING = 'excluded-tags-missing';
 	/** A notice: documents of the account of the app may come from uploads of a user, so no archive gets them until someone in Paperless gives them their owner. */
@@ -309,7 +309,7 @@ final class SyncReport implements \JsonSerializable {
 	 * line in English, $values the numbers and names that the settings page puts into its
 	 * translation.
 	 *
-	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_FIELDS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING|self::TYPE_VIEW_RENAMED|self::TYPE_VIEW_COPIES_STAY|self::TYPE_VIEW_COPIES_GO $type
+	 * @param self::TYPE_SCAN_INCOMPLETE|self::TYPE_EXPORT_STOPPED|self::TYPE_TRASH_EMPTY|self::TYPE_TAGS_UNKNOWN|self::TYPE_FIELDS_UNKNOWN|self::TYPE_TAGS_TAKEN|self::TYPE_TAGS_NOT_CREATED|self::TYPE_INBOX_SET_ASIDE|self::TYPE_STORAGE_PATHS_UNSUPPORTED|self::TYPE_UPLOADS_WAITING|self::TYPE_DOCUMENTS_WAITING|self::TYPE_TAG_RENAMED|self::TYPE_FIELD_RENAMED|self::TYPE_USER_RENAMED|self::TYPE_EXCLUDED_TAGS_MISSING|self::TYPE_VIEW_RENAMED|self::TYPE_VIEW_COPIES_STAY|self::TYPE_COPIES_GO $type
 	 * @param array<string, int|string> $values
 	 */
 	public function notice(string $type, string $message, array $values = []): void {

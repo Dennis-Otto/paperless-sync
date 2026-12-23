@@ -458,6 +458,10 @@ final class SyncService {
 		// The tags of Nextcloud follow those of Paperless; only a run of the whole archive sees every tag
 		// that a file of the app still has.
 		$archiveTags?->finish(!$single);
+		$leaving = $planner->leavingOverSeveralRuns();
+		if ($leaving > 0) {
+			$report->notice(SyncReport::TYPE_COPIES_GO, "COPIES GO ({$leaving}): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most {$config->batchSize} in each run.", ['count' => $leaving, 'limit' => $config->batchSize]);
+		}
 
 		return $planner->missingActive();
 	}
@@ -1053,8 +1057,7 @@ final class SyncService {
 	/**
 	 * Keeps the saved view as Paperless has it now, says its new name, and gives the documents that
 	 * the view doesn't show but whose copies stay all the same, by their IDs: Paperless may have left
-	 * them out of its answer, which MirroredView::staying() tells, and a notice says so, as one does
-	 * for more copies that go than one run removes.
+	 * them out of its answer, which MirroredView::staying() tells, and a notice says so.
 	 *
 	 * @param list<array<string, mixed>> $documents
 	 * @return array<int, array<string, mixed>>
@@ -1078,11 +1081,6 @@ final class SyncService {
 				MirroredView::SEARCH => "the saved view {$name} doesn't show their documents, but the search of Paperless doesn't find them at all, as while Paperless builds its search index anew. If this lasts, run document_index reindex in Paperless.",
 				default => "the list of the saved view {$name} came back incomplete or changed while the run read it.",
 			}, ['name' => $name, 'count' => $count, 'reason' => $staying['reason']]);
-		}
-		$leaving = count($leftOut) - $count;
-		if ($leaving > $config->batchSize) {
-			// The lines of the report end with the batch, so that a new view, or a dry-run of one, wouldn't say how much goes.
-			$report->notice(SyncReport::TYPE_VIEW_COPIES_GO, "COPIES GO: the archive has copies of {$leaving} documents that the saved view {$name} doesn't show. They go to the trash bin of their user in Nextcloud, at most {$config->batchSize} in each run.", ['name' => $name, 'count' => $leaving, 'limit' => $config->batchSize]);
 		}
 
 		return array_intersect_key($leftOut, $staying['ids']);

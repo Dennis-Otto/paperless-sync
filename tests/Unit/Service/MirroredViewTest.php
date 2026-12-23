@@ -98,8 +98,8 @@ final class MirroredViewTest extends TestCase {
 
 		$report = $this->service->run(true, $settings);
 
-		self::assertSame(["COPIES GO: the archive has copies of 2 documents that the saved view Taxes doesn't show. They go to the trash bin of their user in Nextcloud, at most 1 in each run.", 'REMOVE EXCLUDED P2: ' . self::LETTERS[1]], $report->actions);
-		self::assertSame(['type' => SyncReport::TYPE_VIEW_COPIES_GO, 'values' => ['name' => 'Taxes', 'count' => 2, 'limit' => 1]], $report->entries[0]);
+		self::assertSame(['REMOVE EXCLUDED P2: ' . self::LETTERS[1], 'COPIES GO (2): the settings or Paperless no longer give the archive their documents. They go to the trash bin of their user in Nextcloud, at most 1 in each run.'], $report->actions);
+		self::assertSame(['type' => SyncReport::TYPE_COPIES_GO, 'values' => ['count' => 2, 'limit' => 1]], $report->entries[1]);
 		self::assertSame(self::LETTERS, $this->copies());
 		self::assertCount(2, $this->service->run(true, $this->configService->validateForDryRun(['saved_view' => 3, 'batch_size' => 2]))->entries, 'Two lines say it themselves.');
 	}
