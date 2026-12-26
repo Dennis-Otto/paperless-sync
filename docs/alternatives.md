@@ -128,7 +128,7 @@ The mount shows the files of Paperless in the folders of `PAPERLESS_FILENAME_FOR
 | `{{ created }}`, `{{ created_year }}`, `{{ created_month }}` | the same |
 | `{{ added }}`, `{{ added_year }}` | the same |
 | `{{ doc_pk }}`, `{{ original_name }}` | the same; `{{ doc_pk }}` has the seven digits of Paperless, such as `0000123` |
-| a document with a [storage path](https://docs.paperless-ngx.com/advanced_usage/#storage-paths), which Paperless files by the template of that path | the same, with [*Use the storage path of a document in Paperless*](guide.md#storage-paths-of-paperless) on, unless its template uses Jinja logic or what this table doesn't take |
+| a document with a [storage path](https://docs.paperless-ngx.com/file-names/#storage-paths), which Paperless files by the template of that path | the same, with [*Use the storage path of a document in Paperless*](guide.md#storage-paths-of-paperless) on, unless its template uses Jinja logic or what this table doesn't take |
 | `{{ created_year_short }}`, `{{ created_month_name }}`, `{{ created_month_name_short }}`, `{{ created_day }}` | the same; the name of a month is in the language of Nextcloud |
 | `{{ added_year_short }}`, `{{ added_month }}`, `{{ added_month_name }}`, `{{ added_month_name_short }}`, `{{ added_day }}` | the same; the name of a month is in the language of Nextcloud |
 | `{{ asn }}`, `{{ tag_list }}` | the same |
@@ -159,7 +159,7 @@ Checked on 23 December 2026:
 
 - [The Nextcloud App Store](https://apps.nextcloud.com/apps/integration_paperless) and the [repository of the Paperless integration](https://github.com/nextcloud/integration_paperless): version 1.0.14, its action *Upload to Paperless*, the settings of each user and its state of maintenance.
 - [The repository of paperless-nextcloud-sync](https://github.com/Flo-R1der/paperless-nextcloud-sync): its README, with a comparison of its own, and its scripts `sync_full.sh` and `sync_live.sh`.
-- [File name handling](https://docs.paperless-ngx.com/advanced_usage/#file-name-handling) and [adding documents](https://docs.paperless-ngx.com/usage/#adding-documents-to-paperless-ngx) in the documentation of Paperless-ngx.
+- [File name handling](https://docs.paperless-ngx.com/file-names/#file-name-handling) and [adding documents](https://docs.paperless-ngx.com/usage/#adding-documents-to-paperless-ngx) in the documentation of Paperless-ngx.
 - [External storage](https://docs.nextcloud.com/server/latest/admin_manual/configuration_files/external_storage_configuration_gui.html) in the administration manual of Nextcloud, and the documentation of [rclone sync](https://rclone.org/commands/rclone_sync/).
 
 A fact that changed? [Open an issue](https://github.com/Dennis-Otto/paperless-sync/issues/new?template=bug_report.yml) or a pull request, and the page follows.
