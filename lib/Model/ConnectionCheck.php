@@ -21,6 +21,8 @@ use OCP\IL10N;
  * token is refused, the documents can't be read or the folder in Nextcloud can't take files. A
  * save refuses settings with one. Every other failure concerns one module, and a save goes on
  * with it, so that an administrator can save first and fix the permissions in Paperless after.
+ *
+ * @psalm-type Line = array{id: string, label: string, status: string, message: string, hint: string, setting: string}
  */
 final class ConnectionCheck {
 	public const PASSED = 'passed';
@@ -106,7 +108,7 @@ final class ConnectionCheck {
 	/**
 	 * The line in the language of the administrator, as the settings page shows it.
 	 *
-	 * @return array{id: string, label: string, status: string, message: string, hint: string, setting: string}
+	 * @return Line
 	 */
 	public function translated(IL10N $l10n): array {
 		return [

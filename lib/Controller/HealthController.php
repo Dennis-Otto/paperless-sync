@@ -38,6 +38,8 @@ use OCP\Security\Bruteforce\IThrottler;
  * delays, until it refuses the address for a while, as for the webhook. It answers with the health
  * alone: no error of a run, which may name paths and documents, no counts and no user of Nextcloud.
  * docs/security.md has the whole threat model.
+ *
+ * @psalm-import-type State from HealthToken
  */
 final class HealthController extends Controller {
 	/** The action under which Nextcloud counts and delays the calls with a wrong token. */
@@ -63,6 +65,8 @@ final class HealthController extends Controller {
 	 * health and the state of the last run, when a run that was no dry-run last succeeded, how many
 	 * in a row did not since and when the first of them ended. It answers 200 whatever the health, so
 	 * that a monitor tells a mirror that fails from a health check that it can't reach.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{healthy: bool, health: string, state: string, lastSuccess: int, failedRuns: int, failingSince: int}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{message: string}, array{}>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -93,7 +97,11 @@ final class HealthController extends Controller {
 		]);
 	}
 
-	/** The health check as the settings page shows it, without the token. */
+	/**
+	 * The health check as the settings page shows it, without the token.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, State, array{}>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function state(): JSONResponse {
@@ -103,6 +111,8 @@ final class HealthController extends Controller {
 	/**
 	 * Creates the token, or a new one in place of the one before, which stops working at once, and
 	 * answers with it: the one time that anyone sees it.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{token: string, configured: bool, created: int, url: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -113,7 +123,11 @@ final class HealthController extends Controller {
 		return new JSONResponse(['token' => $token] + $this->token->state());
 	}
 
-	/** Revokes the token: the health check refuses every call until a new token is created. */
+	/**
+	 * Revokes the token: the health check refuses every call until a new token is created.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, State, array{}>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	#[PasswordConfirmationRequired]

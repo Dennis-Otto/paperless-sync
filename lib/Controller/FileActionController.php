@@ -48,6 +48,7 @@ final class FileActionController extends Controller {
 	 * Queues the files and the folders with the IDs, as the user sees them in Files.
 	 *
 	 * @param array<array-key, mixed> $fileIds
+	 * @return JSONResponse<Http::STATUS_OK, array{message: string, queued: int, waiting: int, skipped: int}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::RATE_LIMIT, period: self::RATE_PERIOD)]
@@ -103,7 +104,10 @@ final class FileActionController extends Controller {
 		]);
 	}
 
-	/** @param Http::STATUS_* $status */
+	/**
+	 * @param Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND $status
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 */
 	private function refusal(string $message, int $status): JSONResponse {
 		return new JSONResponse(['message' => $message], $status);
 	}

@@ -25,6 +25,9 @@ use OCP\IUserSession;
 /**
  * The note above the list of Files in a folder of the app, for every user of Files: which folders
  * have one for the user who asks, never for another, and which kinds of it they hid.
+ *
+ * @psalm-import-type Folder from FolderInfo
+ * @psalm-import-type Kind from FolderInfo
  */
 final class FolderInfoController extends Controller {
 	/** The clicks of a user in a minute at most, on the buttons that hide a note and bring it back. */
@@ -45,7 +48,11 @@ final class FolderInfoController extends Controller {
 		parent::__construct($appName, $request);
 	}
 
-	/** The folders of the app that the user sees, with what the note needs to say about them. */
+	/**
+	 * The folders of the app that the user sees, with what the note needs to say about them.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{folders: list<Folder>, lastSuccess: int, nextRun: int|null, dismissed: list<Kind>, stopped?: bool, waits?: bool, leaves?: bool}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{}, array{}>
+	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/v1/folder-info')]
 	public function show(): JSONResponse {
@@ -61,6 +68,8 @@ final class FolderInfoController extends Controller {
 	 * Why the document of $id, as people have it, such as 123 or P123, isn't there, and where its copy
 	 * is when the user sees one (MissingDocument), in the language of the user. Only whoever sees the
 	 * archive may ask, as the note above it does.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{message: string, file: array{id: int, path: string}|null}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{}, array{}>|JSONResponse<Http::STATUS_FORBIDDEN, array{}, array{}>
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::LOOKUP_LIMIT, period: self::RATE_PERIOD)]
@@ -82,7 +91,11 @@ final class FolderInfoController extends Controller {
 		return new JSONResponse(['message' => $found['answer']->translated($this->l10n), 'file' => $found['file']]);
 	}
 
-	/** Hides a kind of the note for the user, or with $dismissed false brings it back. */
+	/**
+	 * Hides a kind of the note for the user, or with $dismissed false brings it back.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{kind: Kind, dismissed: bool}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{}, array{}>
+	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::RATE_LIMIT, period: self::RATE_PERIOD)]
 	#[FrontpageRoute(verb: 'POST', url: '/api/v1/folder-info/dismissed')]

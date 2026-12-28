@@ -42,6 +42,9 @@ use OCP\Security\Bruteforce\IThrottler;
  * document: what the app does with it, it reads from Paperless with its own token, by the rules
  * of a run, so that a caller with the secret can make the app mirror a document of Paperless
  * sooner, and nothing else. docs/security.md has the whole threat model.
+ *
+ * @psalm-import-type LastCall from WebhookService
+ * @psalm-import-type State from WebhookService
  */
 final class WebhookController extends Controller {
 	/** The action under which Nextcloud counts and delays the calls with a wrong secret. */
@@ -74,6 +77,8 @@ final class WebhookController extends Controller {
 	 * jobs, also while another run holds the lock. Paperless waits five seconds for the answer; a
 	 * run that takes longer finishes all the same. The trash and the deleted documents stay with the
 	 * scheduled runs, which see the whole of Paperless.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{document: int, result: string, message?: string}, array{}>|JSONResponse<Http::STATUS_ACCEPTED, array{document: int, result: string}, array{}>|JSONResponse<Http::STATUS_CONFLICT, array{document: int, result: string, message: string}, array{}>|JSONResponse<Http::STATUS_INTERNAL_SERVER_ERROR, array{document: int, result: string, message: string}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{message: string}, array{}>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -132,7 +137,11 @@ final class WebhookController extends Controller {
 		});
 	}
 
-	/** The webhook as the settings page shows it, without the secret. */
+	/**
+	 * The webhook as the settings page shows it, without the secret.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, State, array{}>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function state(): JSONResponse {
@@ -142,6 +151,8 @@ final class WebhookController extends Controller {
 	/**
 	 * Creates the secret, or a new one in place of the one before, which stops working at once, and
 	 * answers with it: the one time that anyone sees it.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{secret: string, configured: bool, created: int, url: string, lastCall: LastCall|null}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -152,7 +163,11 @@ final class WebhookController extends Controller {
 		return new JSONResponse(['secret' => $secret] + $this->webhook->state());
 	}
 
-	/** Turns the webhook off: Paperless's calls are refused until a new secret is created. */
+	/**
+	 * Turns the webhook off: Paperless's calls are refused until a new secret is created.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, State, array{}>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	#[PasswordConfirmationRequired]
@@ -162,7 +177,11 @@ final class WebhookController extends Controller {
 		return new JSONResponse($this->webhook->state());
 	}
 
-	/** Queues the run of the document; Nextcloud queues it once, however often Paperless calls. */
+	/**
+	 * Queues the run of the document; Nextcloud queues it once, however often Paperless calls.
+	 *
+	 * @return JSONResponse<Http::STATUS_ACCEPTED, array{document: int, result: string}, array{}>
+	 */
 	private function queue(int $documentId): JSONResponse {
 		$this->jobList->add(DocumentSyncJob::class, ['document' => $documentId]);
 		$this->webhook->called($documentId, 'queued');
