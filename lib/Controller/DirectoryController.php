@@ -42,6 +42,8 @@ final class DirectoryController extends Controller {
 	/**
 	 * The users whose account name, display name or e-mail address holds $search. The limit counts
 	 * for each backend of users by itself, so the answer cuts them to it once more.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/users')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -54,7 +56,11 @@ final class DirectoryController extends Controller {
 		return new JSONResponse(['users' => $users]);
 	}
 
-	/** Whether Nextcloud has the user of the field: 404 when not, which the page marks. */
+	/**
+	 * Whether Nextcloud has the user of the field: 404 when not, which the page marks.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/users/{id}')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function user(string $id): JSONResponse {
@@ -63,7 +69,11 @@ final class DirectoryController extends Controller {
 		return new JSONResponse(['exists' => $exists], $exists ? Http::STATUS_OK : Http::STATUS_NOT_FOUND);
 	}
 
-	/** The groups whose ID or name holds $search, cut to the limit as for the users. */
+	/**
+	 * The groups whose ID or name holds $search, cut to the limit as for the users.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/groups')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function groups(string $search = ''): JSONResponse {

@@ -74,6 +74,8 @@ final class WebhookController extends Controller {
 	 * jobs, also while another run holds the lock. Paperless waits five seconds for the answer; a
 	 * run that takes longer finishes all the same. The trash and the deleted documents stay with the
 	 * scheduled runs, which see the whole of Paperless.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -132,7 +134,11 @@ final class WebhookController extends Controller {
 		});
 	}
 
-	/** The webhook as the settings page shows it, without the secret. */
+	/**
+	 * The webhook as the settings page shows it, without the secret.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function state(): JSONResponse {
@@ -142,6 +148,8 @@ final class WebhookController extends Controller {
 	/**
 	 * Creates the secret, or a new one in place of the one before, which stops working at once, and
 	 * answers with it: the one time that anyone sees it.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -152,7 +160,11 @@ final class WebhookController extends Controller {
 		return new JSONResponse(['secret' => $secret] + $this->webhook->state());
 	}
 
-	/** Turns the webhook off: Paperless's calls are refused until a new secret is created. */
+	/**
+	 * Turns the webhook off: Paperless's calls are refused until a new secret is created.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/webhook')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	#[PasswordConfirmationRequired]
@@ -162,7 +174,11 @@ final class WebhookController extends Controller {
 		return new JSONResponse($this->webhook->state());
 	}
 
-	/** Queues the run of the document; Nextcloud queues it once, however often Paperless calls. */
+	/**
+	 * Queues the run of the document; Nextcloud queues it once, however often Paperless calls.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	private function queue(int $documentId): JSONResponse {
 		$this->jobList->add(DocumentSyncJob::class, ['document' => $documentId]);
 		$this->webhook->called($documentId, 'queued');

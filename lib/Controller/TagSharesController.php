@@ -38,7 +38,11 @@ final class TagSharesController extends Controller {
 		parent::__construct($appName, $request);
 	}
 
-	/** The shares, as TagShares::find() names them. */
+	/**
+	 * The shares, as TagShares::find() names them.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/user-tags/shares')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function shares(): JSONResponse {
@@ -54,6 +58,7 @@ final class TagSharesController extends Controller {
 	 * than their tags, and answers how many it removed and the shares that are left.
 	 *
 	 * @param array<array-key, mixed> $ids the IDs of the shares, as the page listed them
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/user-tags/shares')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]

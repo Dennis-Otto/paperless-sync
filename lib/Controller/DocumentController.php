@@ -36,7 +36,11 @@ final class DocumentController extends Controller {
 		parent::__construct($appName, $request);
 	}
 
-	/** The lines of DocumentLookup for the document of $id, as people have it, such as P123, and its address in Paperless. */
+	/**
+	 * The lines of DocumentLookup for the document of $id, as people have it, such as P123, and its address in Paperless.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/document')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function explain(string $id = ''): JSONResponse {

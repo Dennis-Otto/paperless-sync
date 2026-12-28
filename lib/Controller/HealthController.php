@@ -63,6 +63,8 @@ final class HealthController extends Controller {
 	 * health and the state of the last run, when a run that was no dry-run last succeeded, how many
 	 * in a row did not since and when the first of them ended. It answers 200 whatever the health, so
 	 * that a monitor tells a mirror that fails from a health check that it can't reach.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -93,7 +95,11 @@ final class HealthController extends Controller {
 		]);
 	}
 
-	/** The health check as the settings page shows it, without the token. */
+	/**
+	 * The health check as the settings page shows it, without the token.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function state(): JSONResponse {
@@ -103,6 +109,8 @@ final class HealthController extends Controller {
 	/**
 	 * Creates the token, or a new one in place of the one before, which stops working at once, and
 	 * answers with it: the one time that anyone sees it.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -113,7 +121,11 @@ final class HealthController extends Controller {
 		return new JSONResponse(['token' => $token] + $this->token->state());
 	}
 
-	/** Revokes the token: the health check refuses every call until a new token is created. */
+	/**
+	 * Revokes the token: the health check refuses every call until a new token is created.
+	 *
+	 * @return JSONResponse<*, *, *>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/health-token')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	#[PasswordConfirmationRequired]

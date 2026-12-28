@@ -58,6 +58,7 @@ final class SyncController extends Controller {
 	 * may take longer than a proxy or the web server waits for an answer, and the status follows it.
 	 *
 	 * @param array<string, mixed>|null $settings
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/sync/run')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -99,6 +100,8 @@ final class SyncController extends Controller {
 	/**
 	 * The status of the last run, with its errors in the language of the person who reads
 	 * it: the run kept them in English, as the log shows them.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/sync/status')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -116,6 +119,7 @@ final class SyncController extends Controller {
 	 * command.
 	 *
 	 * @param list<mixed>|null $documents
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/sync/forget')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -165,6 +169,8 @@ final class SyncController extends Controller {
 	 * so at once. The status says "queued" before the job exists, so that a job that starts at once
 	 * says "running" after it, never before. The job names the person who queued it, whom
 	 * the Activity stream names as the author of the run, and Nextcloud queues it once for each.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	private function queue(): JSONResponse {
 		$config = $this->configService->get();
@@ -195,6 +201,7 @@ final class SyncController extends Controller {
 		return $status;
 	}
 
+	/** @return JSONResponse<*, *, *> */
 	private function locked(): JSONResponse {
 		return new JSONResponse(['message' => $this->l10n->t('Another synchronization run is already active.')], Http::STATUS_CONFLICT);
 	}

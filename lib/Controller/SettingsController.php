@@ -70,6 +70,7 @@ final class SettingsController extends Controller {
 	 * templates the archive can't follow; an invalid template is a message, as on save.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/preview')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -122,6 +123,7 @@ final class SettingsController extends Controller {
 	 * connectionTested, whether the connection was tested, and checks, the lines of the checklist.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -180,6 +182,7 @@ final class SettingsController extends Controller {
 	 * as well.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/test')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -203,6 +206,8 @@ final class SettingsController extends Controller {
 	/**
 	 * The answer to settings that the app can't use: what to do, in the language of the
 	 * administrator, and the setting that it names, which the page moves the focus to.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	private function invalid(InvalidArgumentException $exception): JSONResponse {
 		$answer = ['message' => $this->message($exception)];
@@ -236,6 +241,8 @@ final class SettingsController extends Controller {
 	 * break, which separate its names, is left out, and so is an empty one or one that comes twice.
 	 * The names are in the order of their letters, case aside. Only those who may open the settings
 	 * may ask, as for every route of the controller.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/paperless/tags')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -273,6 +280,8 @@ final class SettingsController extends Controller {
 	 * The saved views that Paperless shows the account of the app, for the page to offer for the
 	 * archive, in the order of their names, read with the stored URL and token as tags() reads the
 	 * tags. Two views may have one name, as of two owners, so each comes with its ID.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/paperless/views')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -305,6 +314,8 @@ final class SettingsController extends Controller {
 	/**
 	 * Disconnecting deletes the token, also only with the password confirmed. The answer is the
 	 * configuration that stays, for the page to show.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -333,6 +344,7 @@ final class SettingsController extends Controller {
 	 * setup can update it once the failure is fixed.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -400,6 +412,7 @@ final class SettingsController extends Controller {
 	 * turning the schedule off saves the settings, unless the check names a way of its own.
 	 *
 	 * @param list<ConnectionCheck> $checks
+	 * @return JSONResponse<*, *, *>
 	 */
 	private function refusal(ConnectionCheck $blocking, array $checks, bool $onlyForTheSchedule): JSONResponse {
 		$message = $blocking->translatedText($this->l10n);
