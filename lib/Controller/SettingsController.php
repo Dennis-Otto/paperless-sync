@@ -12,6 +12,7 @@ namespace OCA\PaperlessSync\Controller;
 use InvalidArgumentException;
 use OCA\PaperlessSync\Model\ConnectionCheck;
 use OCA\PaperlessSync\Model\PaperlessConnection;
+use OCA\PaperlessSync\Model\SyncConfig;
 use OCA\PaperlessSync\Service\AccountPermissions;
 use OCA\PaperlessSync\Service\AccountSetup;
 use OCA\PaperlessSync\Service\ConfigService;
@@ -33,6 +34,14 @@ use OCP\AppFramework\Http\JSONResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 
+/**
+ * The routes of the settings page: the settings, their test, what Paperless offers for them and
+ * the account of the app in Paperless. A refusal says what to do and, when it concerns one
+ * setting, names it, so that the page moves the focus there.
+ *
+ * @psalm-import-type Line from ConnectionCheck as Check
+ * @psalm-type Refusal = array{message: string, checks?: list<Check>, setting?: string}
+ */
 final class SettingsController extends Controller {
 	/** The newest documents of Paperless whose paths the preview of the path template shows. */
 	public const PREVIEW_DOCUMENTS = 5;
@@ -70,6 +79,7 @@ final class SettingsController extends Controller {
 	 * templates the archive can't follow; an invalid template is a message, as on save.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<Http::STATUS_OK, array{template: string, connected: bool, paths: list<array{id: int, title: string, path: string, skipped: bool}>, unsupportedStoragePaths: list<string>}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string, setting?: string}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/preview')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -122,6 +132,7 @@ final class SettingsController extends Controller {
 	 * connectionTested, whether the connection was tested, and checks, the lines of the checklist.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<Http::STATUS_OK, array{connectionTested: bool, checks: list<Check>, ...<string, bool|int|string>}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, Refusal, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -180,6 +191,7 @@ final class SettingsController extends Controller {
 	 * as well.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<Http::STATUS_OK, array{checks: list<Check>}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string, setting?: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/test')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -203,6 +215,8 @@ final class SettingsController extends Controller {
 	/**
 	 * The answer to settings that the app can't use: what to do, in the language of the
 	 * administrator, and the setting that it names, which the page moves the focus to.
+	 *
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string, setting?: string}, array{}>
 	 */
 	private function invalid(InvalidArgumentException $exception): JSONResponse {
 		$answer = ['message' => $this->message($exception)];
@@ -236,6 +250,8 @@ final class SettingsController extends Controller {
 	 * break, which separate its names, is left out, and so is an empty one or one that comes twice.
 	 * The names are in the order of their letters, case aside. Only those who may open the settings
 	 * may ask, as for every route of the controller.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{tags: list<string>}, array{}>|JSONResponse<Http::STATUS_CONFLICT, array{message: string}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string, setting?: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/paperless/tags')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -273,6 +289,8 @@ final class SettingsController extends Controller {
 	 * The saved views that Paperless shows the account of the app, for the page to offer for the
 	 * archive, in the order of their names, read with the stored URL and token as tags() reads the
 	 * tags. Two views may have one name, as of two owners, so each comes with its ID.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{views: list<array{id: int, name: string}>}, array{}>|JSONResponse<Http::STATUS_CONFLICT, array{message: string}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string, setting?: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/paperless/views')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -305,6 +323,8 @@ final class SettingsController extends Controller {
 	/**
 	 * Disconnecting deletes the token, also only with the password confirmed. The answer is the
 	 * configuration that stays, for the page to show.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, SyncConfig, array{}>
 	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -333,6 +353,7 @@ final class SettingsController extends Controller {
 	 * setup can update it once the failure is fixed.
 	 *
 	 * @param array<string, mixed> $settings
+	 * @return JSONResponse<Http::STATUS_OK, array{connectionTested: true, checks: list<Check>, account: array{username: string, created: bool, permissions: list<string>}, ...<string, bool|int|string>}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, Refusal, array{}>|JSONResponse<Http::STATUS_CONFLICT, array{message: string, exists: true}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string, setting?: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -372,7 +393,6 @@ final class SettingsController extends Controller {
 			foreach ($checks as $check) {
 				if ($check->blocks()) {
 					$refusal = $this->refusal($check, $checks, false);
-					/** @var array{message: string} $answer */
 					$answer = $refusal->getData();
 					$answer['message'] .= ' ' . $this->l10n->t('The account %s is ready in Paperless: once this is fixed, set it up again, which updates it.', [$account['username']]);
 
@@ -400,6 +420,7 @@ final class SettingsController extends Controller {
 	 * turning the schedule off saves the settings, unless the check names a way of its own.
 	 *
 	 * @param list<ConnectionCheck> $checks
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string, checks: list<Check>, setting?: string}, array{}>
 	 */
 	private function refusal(ConnectionCheck $blocking, array $checks, bool $onlyForTheSchedule): JSONResponse {
 		$message = $blocking->translatedText($this->l10n);
@@ -436,7 +457,7 @@ final class SettingsController extends Controller {
 	 * The lines of the checklist in the language of the administrator, as the page shows them.
 	 *
 	 * @param list<ConnectionCheck> $checks
-	 * @return list<array{id: string, label: string, status: string, message: string, hint: string, setting: string}>
+	 * @return list<Check>
 	 */
 	private function translated(array $checks): array {
 		return array_map(fn (ConnectionCheck $check): array => $check->translated($this->l10n), $checks);

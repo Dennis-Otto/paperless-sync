@@ -25,6 +25,8 @@ use OCP\IRequest;
  * The shares of the target user that show a user with tags more than their tags, under "Tags that
  * a user may see" of the settings page, for the saved settings: the list, and their removal, which
  * only a click of an administrator asks for, with the password confirmed, as it can't be undone.
+ *
+ * @psalm-import-type TagShare from TagShares
  */
 final class TagSharesController extends Controller {
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -38,7 +40,11 @@ final class TagSharesController extends Controller {
 		parent::__construct($appName, $request);
 	}
 
-	/** The shares, as TagShares::find() names them. */
+	/**
+	 * The shares, as TagShares::find() names them.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{shares: list<TagShare>}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string}, array{}>
+	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/user-tags/shares')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function shares(): JSONResponse {
@@ -54,6 +60,7 @@ final class TagSharesController extends Controller {
 	 * than their tags, and answers how many it removed and the shares that are left.
 	 *
 	 * @param array<array-key, mixed> $ids the IDs of the shares, as the page listed them
+	 * @return JSONResponse<Http::STATUS_OK, array{removed: int, shares: list<TagShare>}, array{}>|JSONResponse<Http::STATUS_BAD_GATEWAY, array{message: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/user-tags/shares')]
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
